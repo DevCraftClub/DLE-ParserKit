@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<dleplugin>
+	<name>DLE-ParserKit</name>
+	<description>Универсальный парсер новостей на донорах с автообнаружением полей и шаблонами заполнения (DevCraft Admin)</description>
+	<icon>devcraft/src/modules/ParserKit/Public/icon.png</icon>
+	<version>200.0.0</version>
+	<dleversion>20.0</dleversion>
+	<versioncompare>greater</versioncompare>
+	<upgradeurl/>
+	<filedelete>1</filedelete>
+	<needplugin>DevCraft Admin</needplugin>
+	<mnotice>1</mnotice>
+	<mysqlinstall><![CDATA[
+INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
+VALUES ('parserkit', 'DLE-ParserKit v200.0.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1,2')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v200.0.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png', allow_groups = '1,2';
+]]></mysqlinstall>
+	<mysqlupgrade><![CDATA[
+INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
+VALUES ('parserkit', 'DLE-ParserKit v200.0.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1,2')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v200.0.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png', allow_groups = '1,2';
+]]></mysqlupgrade>
+	<mysqlenable><![CDATA[
+INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
+VALUES ('parserkit', 'DLE-ParserKit v200.0.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1,2')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v200.0.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png', allow_groups = '1,2';
+]]></mysqlenable>
+	<mysqldisable><![CDATA[
+DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';
+]]></mysqldisable>
+	<mysqldelete><![CDATA[
+DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';
+]]></mysqldelete>
+	<phpinstall><![CDATA[]]></phpinstall>
+	<phpupgrade><![CDATA[]]></phpupgrade>
+	<phpenable><![CDATA[]]></phpenable>
+	<phpdisable><![CDATA[]]></phpdisable>
+	<phpdelete><![CDATA[]]></phpdelete>
+	<notice><![CDATA[<ul><li>Требуется <b>DevCraft Admin</b> ≥ 200.4.0.</li><li>Каркас модуля: логика парсера появится по спецификации <code>specs/001-parserkit</code>.</li></ul>]]></notice>
+	<file name="engine/inc/parserkit.php">
+		<operation action="create">
+			<replacecode><![CDATA[<?php
+
+if (!defined('DATALIFEENGINE') || !defined('LOGGED_IN')) {
+	die('Hacking attempt!');
+}
+
+header('Location: ?mod=devcraft&module=parserkit');
+die();
+
+?>]]></replacecode>
+			<enabled>1</enabled>
+		</operation>
+	</file>
+</dleplugin>
