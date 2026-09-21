@@ -70,3 +70,6 @@ upload/devcraft/.composer/*
 /.cursor/
 /specs/
 /.specify/
+/docs/
+CONTEXT.md
+AGENTS.md
