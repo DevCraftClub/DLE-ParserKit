@@ -1,4 +1,29 @@
 <div class="container-fluid">
-	<h1 class="text-light">{{ page_title }}</h1>
-	<p class="text-secondary">{{ message }}</p>
+	<h4 class="text-light">{{ page_title }}</h4>
+	<div class="grid mt-4">
+		<div class="row">
+			<div class="cell-md-4">
+				<div class="remark primary">
+					<h5>{{ 'Доноры'|trans }}</h5>
+					<p class="text-leader2 m-0">{{ stats.donors }}</p>
+					<a href="{{ links.donors }}">{{ 'Открыть список'|trans }}</a>
+				</div>
+			</div>
+			<div class="cell-md-4">
+				<div class="remark success">
+					<h5>{{ 'Шаблоны'|trans }}</h5>
+					<p class="text-leader2 m-0">{{ stats.templates }}</p>
+					<a href="{{ links.templates }}">{{ 'Открыть список'|trans }}</a>
+				</div>
+			</div>
+			<div class="cell-md-4">
+				<div class="remark {% if stats.broken_templates > 0 %}alert{% else %}info{% endif %}">
+					<h5>{{ 'Сломанные теги'|trans }}</h5>
+					<p class="text-leader2 m-0">{{ stats.broken_templates }}</p>
+					<a href="{{ links.templates }}">{{ 'Проверить шаблоны'|trans }}</a>
+				</div>
+			</div>
+		</div>
+	</div>
+	<p class="text-muted mt-4">{{ 'Универсальный парсер: доноры RSS/Atom/XML/JSON, шаблоны заполнения формы новости.'|trans }}</p>
 </div>

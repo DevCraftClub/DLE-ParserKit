@@ -1,0 +1,98 @@
+<div class="container-fluid">
+	<div class="d-flex flex-justify-between flex-align-center mb-4">
+		<h4 class="m-0">{{ page_title }}</h4>
+		<a href="{{ list_url }}" class="button">{{ 'К списку'|trans }}</a>
+	</div>
+
+	{% if item.has_broken_tags %}
+		<div class="remark alert mb-4">{{ 'В шаблоне есть сломанные теги после обновления схемы донора.'|trans }}</div>
+	{% endif %}
+
+	<form id="parserkit-template-form">
+		<input type="hidden" name="id" value="{{ item.id }}">
+		<input type="hidden" name="condition" id="parserkit-condition-json" value="{{ item.condition|e('html_attr') }}">
+		<input type="hidden" name="field_graph" id="parserkit-field-graph" value="">
+
+		<div class="grid">
+			<div class="row">
+				<div class="cell-md-6">
+					<label>{{ 'Название'|trans }}</label>
+					<input type="text" name="name" data-role="input" value="{{ item.name }}" required>
+				</div>
+				<div class="cell-md-6">
+					<label>{{ 'Донор'|trans }}</label>
+					<select name="donor_id" data-role="select" required>
+						<option value="0">—</option>
+						{% for id, name in donors %}
+							<option value="{{ id }}" {% if id == item.donor_id %}selected{% endif %}>{{ name }}</option>
+						{% endfor %}
+					</select>
+				</div>
+			</div>
+			<div class="row">
+				<div class="cell-md-6">
+					<label>{{ 'Тип события'|trans }}</label>
+					<select name="template_type[]" data-role="select" multiple>
+						<option value="addnews" {% if 'addnews' in item.type_list %}selected{% endif %}>addnews</option>
+						<option value="editnews" {% if 'editnews' in item.type_list %}selected{% endif %}>editnews</option>
+					</select>
+				</div>
+				<div class="cell-md-3">
+					<label>{{ 'Связь условий'|trans }}</label>
+					<select name="condition_relation" data-role="select">
+						<option value="and" {% if item.condition_relation == 'and' %}selected{% endif %}>AND</option>
+						<option value="or" {% if item.condition_relation == 'or' %}selected{% endif %}>OR</option>
+					</select>
+				</div>
+				<div class="cell-md-3 flex-align-end">
+					<input type="checkbox" data-role="checkbox" data-style="2" name="active" value="1" {% if item.active %}checked{% endif %} data-caption="{{ 'Активно'|trans }}">
+				</div>
+			</div>
+
+			<h5 class="mt-4">{{ 'Первичный ключ записи'|trans }}</h5>
+			<div class="row">
+				<div class="cell-md-6">
+					<select name="primary_key_path" id="parserkit-pk" data-role="select" required>
+						<option value="">{{ 'Выберите поле'|trans }}</option>
+						{% for path in primary_key_candidates %}
+							<option value="{{ path }}" {% if path == item.primary_key_path %}selected{% endif %}>{{ path }}</option>
+						{% endfor %}
+						{% for f in schema_fields %}
+							{% if f.path not in primary_key_candidates %}
+								<option value="{{ f.path }}" {% if f.path == item.primary_key_path %}selected{% endif %}>{{ f.path }}</option>
+							{% endif %}
+						{% endfor %}
+					</select>
+					<small class="text-muted">{{ 'Подтверждение ключа обязательно для fill по списку.'|trans }}</small>
+				</div>
+			</div>
+
+			<h5 class="mt-4">{{ 'Карта полей (конструктор)'|trans }}</h5>
+			<p class="text-small text-muted">{{ 'Узловой холст Drawflow; если скрипт недоступен — таблица соответствий ниже.'|trans }}</p>
+			<div id="drawflow" class="border bd-gray p-2 mb-3" style="min-height:180px;background:#fafafa"></div>
+			<div id="parserkit-mappings" data-schema='{{ schema_fields|json_encode|e('html_attr') }}' data-graph='{{ item.field_graph|e('html_attr') }}'></div>
+
+			<table class="table striped table-border" id="parserkit-map-table">
+				<thead>
+				<tr>
+					<th>{{ 'Поле донора'|trans }}</th>
+					<th>{{ 'Поле новости'|trans }}</th>
+					<th></th>
+				</tr>
+				</thead>
+				<tbody></tbody>
+			</table>
+			<button type="button" class="button small" id="parserkit-map-add">{{ 'Добавить соответствие'|trans }}</button>
+
+			<h5 class="mt-4">{{ 'Условия'|trans }}</h5>
+			<div id="parserkit-conditions" data-fields='{{ condition_fields|json_encode|e('html_attr') }}'></div>
+			<button type="button" class="button small" id="parserkit-cond-add">{{ 'Добавить условие'|trans }}</button>
+
+			<div class="row mt-4">
+				<div class="cell-12">
+					<button type="submit" class="button primary">{{ 'Сохранить'|trans }}</button>
+				</div>
+			</div>
+		</div>
+	</form>
+</div>

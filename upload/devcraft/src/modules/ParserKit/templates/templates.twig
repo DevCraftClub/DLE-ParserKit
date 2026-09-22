@@ -1,0 +1,39 @@
+<div class="container-fluid">
+	<div class="d-flex flex-justify-between flex-align-center mb-4">
+		<h4 class="m-0">{{ page_title }}</h4>
+		<a href="{{ new_url }}" class="button primary"><span class="mif-plus"></span> {{ 'Добавить'|trans }}</a>
+	</div>
+	<table class="table striped table-border row-hover">
+		<thead>
+		<tr>
+			<th>#</th>
+			<th>{{ 'Название'|trans }}</th>
+			<th>{{ 'Донор'|trans }}</th>
+			<th>{{ 'Ключ'|trans }}</th>
+			<th>{{ 'Сломанные теги'|trans }}</th>
+			<th>{{ 'Активно'|trans }}</th>
+			<th></th>
+		</tr>
+		</thead>
+		<tbody>
+		{% for item in items %}
+			<tr>
+				<td>{{ item.id }}</td>
+				<td><a href="{{ item.edit_url }}">{{ item.name }}</a>{% if item.has_broken_tags %} <span class="fg-orange">!</span>{% endif %}</td>
+				<td>{{ item.donor_name }}</td>
+				<td><code>{{ item.primary_key_path }}</code></td>
+				<td>{{ item.has_broken_tags ? 'Да'|trans : 'Нет'|trans }}</td>
+				<td>{{ item.active ? 'Да'|trans : 'Нет'|trans }}</td>
+				<td class="text-right">
+					<a href="{{ item.edit_url }}" class="button small">{{ 'Править'|trans }}</a>
+					<button type="button" class="button small" data-pk-copy="template" data-id="{{ item.id }}">{{ 'Копировать'|trans }}</button>
+					<button type="button" class="button small" data-pk-toggle="template" data-id="{{ item.id }}">{{ item.active ? 'Отключить'|trans : 'Включить'|trans }}</button>
+					<button type="button" class="button small alert" data-pk-delete="template" data-id="{{ item.id }}">{{ 'Удалить'|trans }}</button>
+				</td>
+			</tr>
+		{% else %}
+			<tr><td colspan="7">{{ 'Нет шаблонов'|trans }}</td></tr>
+		{% endfor %}
+		</tbody>
+	</table>
+</div>

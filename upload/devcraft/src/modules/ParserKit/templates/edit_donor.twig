@@ -1,0 +1,76 @@
+<div class="container-fluid">
+	<div class="d-flex flex-justify-between flex-align-center mb-4">
+		<h4 class="m-0">{{ page_title }}</h4>
+		<a href="{{ list_url }}" class="button">{{ 'К списку'|trans }}</a>
+	</div>
+
+	{% if item.last_probe_status == 'error' and item.last_probe_error %}
+		<div class="remark alert mb-4">{{ item.last_probe_error }}</div>
+	{% endif %}
+
+	<form id="parserkit-donor-form">
+		<input type="hidden" name="id" value="{{ item.id }}">
+		<div class="grid">
+			<div class="row">
+				<div class="cell-md-6">
+					<label>{{ 'Название'|trans }}</label>
+					<input type="text" name="name" data-role="input" value="{{ item.name }}" required>
+				</div>
+				<div class="cell-md-6">
+					<label>{{ 'URL'|trans }}</label>
+					<input type="url" name="url" data-role="input" value="{{ item.url }}" required>
+				</div>
+			</div>
+			<div class="row">
+				<div class="cell-md-6">
+					<label>{{ 'Узел списка (override)'|trans }}</label>
+					<input type="text" name="list_node" data-role="input" value="{{ item.list_node }}" placeholder="item / entry / …">
+				</div>
+				<div class="cell-md-6 flex-align-end">
+					<input type="checkbox" data-role="checkbox" data-style="2" name="active" value="1" {% if item.active %}checked{% endif %} data-caption="{{ 'Активно'|trans }}">
+				</div>
+			</div>
+			<div class="row mt-3">
+				<div class="cell-12">
+					<button type="submit" class="button primary">{{ 'Сохранить'|trans }}</button>
+					{% if item.id %}
+						<button type="button" class="button secondary" id="parserkit-donor-probe" data-id="{{ item.id }}">{{ 'Опросить схему'|trans }}</button>
+					{% endif %}
+				</div>
+			</div>
+		</div>
+	</form>
+
+	{% if item.schema_fields|length %}
+		<h5 class="mt-5">{{ 'Обнаруженные поля'|trans }}</h5>
+		<table class="table striped table-border">
+			<thead>
+			<tr>
+				<th>{{ 'Путь'|trans }}</th>
+				<th>{{ 'Подпись'|trans }}</th>
+				<th>{{ 'Пример'|trans }}</th>
+				<th>{{ 'Актуально'|trans }}</th>
+			</tr>
+			</thead>
+			<tbody>
+			{% for f in item.schema_fields %}
+				<tr class="{% if not f.present %}fg-gray{% endif %}">
+					<td><code>{{ f.path }}</code></td>
+					<td>{{ f.label }}</td>
+					<td class="text-small">{{ f.sample }}</td>
+					<td>{{ f.present ? 'Да'|trans : 'Нет'|trans }}</td>
+				</tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	{% endif %}
+
+	{% if primary_key_candidates|length %}
+		<div class="remark info mt-4">
+			<p class="m-0"><strong>{{ 'Кандидаты первичного ключа (подсказка)'|trans }}:</strong>
+				{{ primary_key_candidates|join(', ') }}
+			</p>
+			<p class="m-0 mt-2 text-small">{{ 'Подтверждение ключа — в конструкторе шаблона заполнения.'|trans }}</p>
+		</div>
+	{% endif %}
+</div>

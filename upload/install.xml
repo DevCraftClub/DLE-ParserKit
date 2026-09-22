@@ -30,13 +30,15 @@ DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';
 ]]></mysqldisable>
 	<mysqldelete><![CDATA[
 DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';
+DROP TABLE IF EXISTS {prefix}_parserkit_templates;
+DROP TABLE IF EXISTS {prefix}_parserkit_donors;
 ]]></mysqldelete>
 	<phpinstall><![CDATA[]]></phpinstall>
 	<phpupgrade><![CDATA[]]></phpupgrade>
 	<phpenable><![CDATA[]]></phpenable>
 	<phpdisable><![CDATA[]]></phpdisable>
 	<phpdelete><![CDATA[]]></phpdelete>
-	<notice><![CDATA[<ul><li>Требуется <b>DevCraft Admin</b> ≥ 200.4.0.</li><li>Каркас модуля: логика парсера появится по спецификации <code>specs/001-parserkit</code>.</li></ul>]]></notice>
+	<notice><![CDATA[<ul><li>Требуется <b>DevCraft Admin</b> ≥ 200.4.0.</li><li>Таблицы создаёт Cycle SchemaSync из ORM-моделей при первом заходе в модуль.</li></ul>]]></notice>
 	<file name="engine/inc/parserkit.php">
 		<operation action="create">
 			<replacecode><![CDATA[<?php
@@ -49,6 +51,56 @@ header('Location: ?mod=devcraft&module=parserkit');
 die();
 
 ?>]]></replacecode>
+			<enabled>1</enabled>
+		</operation>
+	</file>
+	<file name="engine/inc/addnews.php">
+		<operation action="replace">
+			<searchcode><![CDATA[								{$rss_option}
+							  </div>
+							 </div>
+
+					</div>
+					{$xf_tabs_body}]]></searchcode>
+			<replacecode><![CDATA[								{$rss_option}
+							  </div>
+							 </div>
+HTML;
+// DevCraft ParserKit: start
+include_once (DLEPlugins::Check(ROOT_DIR . '/devcraft/src/modules/ParserKit/Controller/news_form.php'));
+if (function_exists('parserkitNewsFormHtml')) { echo parserkitNewsFormHtml('addnews'); }
+// DevCraft ParserKit: end
+echo <<<HTML
+
+					</div>
+					{$xf_tabs_body}]]></replacecode>
+			<searchcount>1</searchcount>
+			<replacecount>1</replacecount>
+			<enabled>1</enabled>
+		</operation>
+	</file>
+	<file name="engine/inc/editnews.php">
+		<operation action="replace">
+			<searchcode><![CDATA[								{$rss_option}
+							  </div>
+							 </div>
+
+					</div>
+					{$xf_tabs_body}]]></searchcode>
+			<replacecode><![CDATA[								{$rss_option}
+							  </div>
+							 </div>
+HTML;
+// DevCraft ParserKit: start
+include_once (DLEPlugins::Check(ROOT_DIR . '/devcraft/src/modules/ParserKit/Controller/news_form.php'));
+if (function_exists('parserkitNewsFormHtml')) { echo parserkitNewsFormHtml('editnews'); }
+// DevCraft ParserKit: end
+echo <<<HTML
+
+					</div>
+					{$xf_tabs_body}]]></replacecode>
+			<searchcount>1</searchcount>
+			<replacecount>1</replacecount>
 			<enabled>1</enabled>
 		</operation>
 	</file>

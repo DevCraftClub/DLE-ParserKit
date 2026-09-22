@@ -2,14 +2,27 @@
 
 declare(strict_types=1);
 
-use DLEPlugins;
 use DevCraft\Types\AdminLink;
 use DevCraft\Types\ModuleManifest;
+use DevCraft\Builders\ModuleAssetsBuilder;
+use DevCraft\Builders\ModuleAjaxConfigBuilder;
 use DevCraft\Builders\ModuleManifestBuilder;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
+use DevCraft\Modules\ParserKit\Pages\DashboardPage;
+use DevCraft\Modules\ParserKit\Pages\DonorsPage;
+use DevCraft\Modules\ParserKit\Pages\EditDonorPage;
+use DevCraft\Modules\ParserKit\Pages\TemplatesPage;
+use DevCraft\Modules\ParserKit\Pages\EditTemplatePage;
+use DevCraft\Modules\ParserKit\Pages\SettingsPage;
+use DevCraft\Modules\ParserKit\Pages\ChangelogPage;
+use DevCraft\Modules\ParserKit\Ajax\DonorHandler;
+use DevCraft\Modules\ParserKit\Ajax\ProbeHandler;
+use DevCraft\Modules\ParserKit\Ajax\TemplateHandler;
+use DevCraft\Modules\ParserKit\Ajax\SettingsHandler;
+use DevCraft\Modules\ParserKit\Ajax\FillHandler;
 
 /**
- * Манифест модуля ParserKit (каркас без страниц парсера).
+ * Манифест модуля ParserKit.
  *
  * @return ModuleManifest
  */
@@ -21,13 +34,38 @@ return ModuleManifestBuilder::create()
 	->description(__('Универсальный парсер новостей на донорах'))
 	->icon('mif-search')
 	->menu([
-		AdminLink::page(
-			__('Главная'),
-			'dashboard',
-			\DevCraft\Modules\ParserKit\Pages\DashboardPage::class,
-			'mif-home',
-			ParserKitIdentity::mod()
-		),
+		AdminLink::page(__('Главная'), 'dashboard', DashboardPage::class, 'mif-home', ParserKitIdentity::mod()),
+		AdminLink::page(__('Доноры'), 'donors', DonorsPage::class, 'mif-feed', ParserKitIdentity::mod()),
+		AdminLink::hidden('edit_donor', EditDonorPage::class),
+		AdminLink::page(__('Шаблоны'), 'templates', TemplatesPage::class, 'mif-files-empty', ParserKitIdentity::mod()),
+		AdminLink::hidden('edit_template', EditTemplatePage::class),
+		AdminLink::page(__('Настройки'), 'settings', SettingsPage::class, 'mif-cog', ParserKitIdentity::mod()),
+		AdminLink::page(__('Журнал изменений'), 'changelog', ChangelogPage::class, 'mif-library', ParserKitIdentity::mod()),
 	])
+	->ajax(
+		ModuleAjaxConfigBuilder::create('admin')
+			->methods([
+				'donor_save'       => DonorHandler::class,
+				'donor_delete'     => DonorHandler::class,
+				'donor_toggle'     => DonorHandler::class,
+				'donor_probe'      => ProbeHandler::class,
+				'template_save'    => TemplateHandler::class,
+				'template_delete'  => TemplateHandler::class,
+				'template_toggle'  => TemplateHandler::class,
+				'template_copy'    => TemplateHandler::class,
+				'settings_save'    => SettingsHandler::class,
+				'fill_donors'      => FillHandler::class,
+				'fill_templates'   => FillHandler::class,
+				'fill_list'        => FillHandler::class,
+				'fill_fetch'       => FillHandler::class,
+				'fill_apply'       => FillHandler::class,
+			])
+			->publicMethod('fill_donors', FillHandler::class)
+			->publicMethod('fill_templates', FillHandler::class)
+			->publicMethod('fill_list', FillHandler::class)
+			->publicMethod('fill_fetch', FillHandler::class)
+			->publicMethod('fill_apply', FillHandler::class)
+	)
+	->assets(ModuleAssetsBuilder::create()->js('parserkit.js'))
 	->changelog(require DLEPlugins::Check(DEVCRAFT_MODULES . '/ParserKit/changelog.data.php'))
 	->build(__DIR__);

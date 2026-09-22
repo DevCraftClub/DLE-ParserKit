@@ -73,3 +73,5 @@ upload/devcraft/.composer/*
 /docs/
 CONTEXT.md
 AGENTS.md
+.phpunit.result.cache
+.phpunit.cache/
