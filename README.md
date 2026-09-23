@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="banner.png" alt="Баннер" width="1920" />
+</p>
+
 # DLE-ParserKit
 
 Универсальный парсер новостей для DataLife Engine на базе DevCraft Admin: доноры с автообнаружением полей по URL, несколько шаблонов заполнения, демо через RSS-ленту.

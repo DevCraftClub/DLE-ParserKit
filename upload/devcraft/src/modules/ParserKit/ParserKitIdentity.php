@@ -9,8 +9,8 @@ use DevCraft\Core\Abstracts\AbstractModuleIdentity;
 /**
  * Identity модуля ParserKit.
  *
- * MODULE/CODE = DLE mod (`engine/inc/parserkit.php` → `?mod=parserkit`).
- * Каталог модуля: `devcraft/src/modules/ParserKit/`.
+ * MODULE/CODE = DLE mod (`?mod=parserkit`).
+ * Каталог модуля: `devcraft/src/modules/ParserKit/` (`runAdmin(moduleDir: 'ParserKit')`).
  */
 final class ParserKitIdentity extends AbstractModuleIdentity {
 

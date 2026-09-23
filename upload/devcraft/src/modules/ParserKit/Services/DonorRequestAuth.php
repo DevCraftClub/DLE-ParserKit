@@ -1,0 +1,346 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DevCraft\Modules\ParserKit\Services;
+
+use RuntimeException;
+
+/**
+ * Авторизация запроса к API донора: заголовки и параметр адреса.
+ */
+final class DonorRequestAuth {
+
+	public const TYPES = ['none', 'bearer', 'basic', 'query', 'header', 'oauth2'];
+
+	/**
+	 * @param   array<string, mixed>  $raw
+	 *
+	 * @return array{
+	 *     type:string,token:string,username:string,password:string,
+	 *     param_name:string,param_value:string,header_name:string,header_value:string,
+	 *     token_url:string,client_id:string,client_secret:string,scope:string
+	 * }
+	 */
+	public function normalize(array $raw): array {
+		$type = (string) ($raw['type'] ?? 'none');
+
+		if(!in_array($type, self::TYPES, true)) {
+			$type = 'none';
+		}
+
+		return [
+			'type'          => $type,
+			'token'         => $this->clean((string) ($raw['token'] ?? '')),
+			'username'      => $this->clean((string) ($raw['username'] ?? '')),
+			'password'      => $this->clean((string) ($raw['password'] ?? '')),
+			'param_name'    => $this->clean((string) ($raw['param_name'] ?? '')),
+			'param_value'   => $this->clean((string) ($raw['param_value'] ?? '')),
+			'header_name'   => $this->clean((string) ($raw['header_name'] ?? '')),
+			'header_value'  => $this->clean((string) ($raw['header_value'] ?? '')),
+			'token_url'     => $this->clean((string) ($raw['token_url'] ?? '')),
+			'client_id'     => $this->clean((string) ($raw['client_id'] ?? '')),
+			'client_secret' => $this->clean((string) ($raw['client_secret'] ?? '')),
+			'scope'         => $this->clean((string) ($raw['scope'] ?? '')),
+		];
+	}
+
+	/**
+	 * Подставляет авторизацию в уже собранный адрес.
+	 *
+	 * @param   array<string, mixed>  $auth
+	 * @param   array<string, mixed>  $options
+	 *
+	 * @return array{url:string,options:array<string, mixed>}
+	 */
+	public function apply(array $auth, string $url, array $options): array {
+		$plan = $this->decorate($auth, $url);
+
+		if(($plan['oauth'] ?? false) === true) {
+			$token = $this->fetchAccessToken($this->normalize($auth), $options);
+			$plan['headers'][] = 'Authorization: Bearer ' . $token;
+		}
+
+		unset($plan['oauth']);
+		$options['http_headers'] = $plan['headers'];
+
+		return [
+			'url'     => $plan['url'],
+			'options' => $options,
+		];
+	}
+
+	/**
+	 * @param   array<string, mixed>  $auth
+	 *
+	 * @return array{url:string,headers:list<string>,oauth?:bool}
+	 */
+	public function decorate(array $auth, string $url): array {
+		$auth = $this->normalize($auth);
+
+		return match ($auth['type']) {
+			'bearer' => $this->bearer($url, $auth['token']),
+			'basic'  => $this->basic($url, $auth['username'], $auth['password']),
+			'query'  => $this->query($url, $auth['param_name'], $auth['param_value']),
+			'header' => $this->header($url, $auth['header_name'], $auth['header_value']),
+			'oauth2' => $this->oauthPlan($url, $auth),
+			default  => ['url' => $url, 'headers' => []],
+		};
+	}
+
+	public static function selfCheck(): bool {
+		$auth = new self();
+		$bearer = $auth->decorate(['type' => 'bearer', 'token' => 'abc'], 'https://api.example/v1');
+
+		if(($bearer['headers'][0] ?? '') !== 'Authorization: Bearer abc') {
+			return false;
+		}
+
+		$basic = $auth->decorate(
+			['type' => 'basic', 'username' => 'u', 'password' => 'p'],
+			'https://api.example/v1',
+		);
+
+		if(($basic['headers'][0] ?? '') !== 'Authorization: Basic ' . base64_encode('u:p')) {
+			return false;
+		}
+
+		$query = $auth->decorate(
+			['type' => 'query', 'param_name' => 'api_key', 'param_value' => 'k v'],
+			'https://api.example/v1?fmt=json',
+		);
+
+		if($query['url'] !== 'https://api.example/v1?fmt=json&api_key=' . rawurlencode('k v')) {
+			return false;
+		}
+
+		$header = $auth->decorate(
+			['type' => 'header', 'header_name' => 'X-Api-Key', 'header_value' => "a\r\nb"],
+			'https://api.example/v1',
+		);
+
+		if(($header['headers'][0] ?? '') !== 'X-Api-Key: ab') {
+			return false;
+		}
+
+		$none = $auth->decorate([], 'https://api.example/v1');
+
+		if($none['url'] !== 'https://api.example/v1' || $none['headers'] !== []) {
+			return false;
+		}
+
+		if($auth->normalize(['type' => 'nope'])['type'] !== 'none') {
+			return false;
+		}
+
+		try {
+			$auth->decorate(['type' => 'bearer', 'token' => ''], 'https://api.example/v1');
+
+			return false;
+		} catch(RuntimeException) {
+			return true;
+		}
+	}
+
+	/**
+	 * @return array{url:string,headers:list<string>}
+	 */
+	private function bearer(string $url, string $token): array {
+		if($token === '') {
+			throw new RuntimeException(__('Укажите ключ Bearer'));
+		}
+
+		return [
+			'url'     => $url,
+			'headers' => ['Authorization: Bearer ' . $token],
+		];
+	}
+
+	/**
+	 * @return array{url:string,headers:list<string>}
+	 */
+	private function basic(string $url, string $username, string $password): array {
+		if($username === '') {
+			throw new RuntimeException(__('Укажите имя пользователя'));
+		}
+
+		return [
+			'url'     => $url,
+			'headers' => ['Authorization: Basic ' . base64_encode($username . ':' . $password)],
+		];
+	}
+
+	/**
+	 * @return array{url:string,headers:list<string>}
+	 */
+	private function query(string $url, string $name, string $value): array {
+		if($name === '' || !preg_match('/^[A-Za-z0-9_.-]+$/', $name)) {
+			throw new RuntimeException(__('Укажите имя параметра из букв, цифр, точки, _ или -'));
+		}
+
+		if($value === '') {
+			throw new RuntimeException(__('Укажите значение параметра'));
+		}
+
+		return [
+			'url'     => $this->appendQuery($url, $name, $value),
+			'headers' => [],
+		];
+	}
+
+	/**
+	 * @return array{url:string,headers:list<string>}
+	 */
+	private function header(string $url, string $name, string $value): array {
+		if($name === '' || !preg_match('/^[A-Za-z0-9-]+$/', $name)) {
+			throw new RuntimeException(__('Укажите имя заголовка из букв, цифр или -'));
+		}
+
+		if($value === '') {
+			throw new RuntimeException(__('Укажите значение заголовка'));
+		}
+
+		return [
+			'url'     => $url,
+			'headers' => [$name . ': ' . $value],
+		];
+	}
+
+	/**
+	 * @param   array{token_url:string,client_id:string,client_secret:string}  $auth
+	 *
+	 * @return array{url:string,headers:list<string>,oauth:bool}
+	 */
+	private function oauthPlan(string $url, array $auth): array {
+		$this->assertTokenUrl($auth['token_url']);
+
+		if($auth['client_id'] === '' || $auth['client_secret'] === '') {
+			throw new RuntimeException(__('Укажите идентификатор и секрет клиента'));
+		}
+
+		return [
+			'url'     => $url,
+			'headers' => [],
+			'oauth'   => true,
+		];
+	}
+
+	/**
+	 * @param   array{token_url:string,client_id:string,client_secret:string,scope:string}  $auth
+	 * @param   array<string, mixed>  $options
+	 */
+	private function fetchAccessToken(array $auth, array $options): string {
+		$fields = [
+			'grant_type'    => 'client_credentials',
+			'client_id'     => $auth['client_id'],
+			'client_secret' => $auth['client_secret'],
+		];
+
+		if($auth['scope'] !== '') {
+			$fields['scope'] = $auth['scope'];
+		}
+
+		$timeout = max(1, (int) ($options['timeout_sec'] ?? 30));
+		[$code, $body] = $this->postForm($auth['token_url'], http_build_query($fields), $timeout);
+		$decoded = json_decode($body, true);
+		$token = is_array($decoded)? $this->clean((string) ($decoded['access_token'] ?? '')) : '';
+
+		if($code >= 400 || $token === '') {
+			throw new RuntimeException(__('Не удалось получить ключ OAuth2') . ($code > 0? ' (HTTP ' . $code . ')' : ''));
+		}
+
+		return $token;
+	}
+
+	/**
+	 * @return array{0:int,1:string}
+	 */
+	private function postForm(string $url, string $body, int $timeout): array {
+		if(function_exists('curl_init')) {
+			$ch = curl_init($url);
+
+			if($ch === false) {
+				throw new RuntimeException(__('Не удалось инициализировать curl'));
+			}
+
+			curl_setopt_array($ch, [
+				CURLOPT_RETURNTRANSFER => true,
+				CURLOPT_POST           => true,
+				CURLOPT_POSTFIELDS     => $body,
+				CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
+				CURLOPT_FOLLOWLOCATION => true,
+				CURLOPT_MAXREDIRS      => 3,
+				CURLOPT_TIMEOUT        => $timeout,
+				CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
+				CURLOPT_SSL_VERIFYPEER => true,
+			]);
+
+			$raw = curl_exec($ch);
+			$err = curl_error($ch);
+			$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+			curl_close($ch);
+
+			if($raw === false) {
+				throw new RuntimeException($err !== ''? $err : __('Ошибка запроса ключа OAuth2'));
+			}
+
+			return [$code, (string) $raw];
+		}
+
+		$context = stream_context_create([
+			'http' => [
+				'method'        => 'POST',
+				'timeout'       => $timeout,
+				'header'        => "Content-Type: application/x-www-form-urlencoded\r\n",
+				'content'       => $body,
+				'ignore_errors' => true,
+			],
+			'ssl' => [
+				'verify_peer'      => true,
+				'verify_peer_name' => true,
+			],
+		]);
+		$raw = @file_get_contents($url, false, $context);
+
+		if($raw === false) {
+			throw new RuntimeException(__('Ошибка запроса ключа OAuth2'));
+		}
+
+		$code = 0;
+		$responseHeaders = function_exists('http_get_last_response_headers')? http_get_last_response_headers() : NULL;
+
+		if(isset($responseHeaders[0]) && preg_match('/\s(\d{3})\s/', (string) $responseHeaders[0], $m)) {
+			$code = (int) $m[1];
+		}
+
+		return [$code, $raw];
+	}
+
+	private function assertTokenUrl(string $url): void {
+		$scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+
+		if(!in_array($scheme, ['http', 'https'], true)) {
+			throw new RuntimeException(__('Адрес выдачи ключа должен начинаться с http:// или https://'));
+		}
+	}
+
+	private function appendQuery(string $url, string $name, string $value): string {
+		$hash = '';
+		$hashPos = strpos($url, '#');
+
+		if($hashPos !== false) {
+			$hash = substr($url, $hashPos);
+			$url = substr($url, 0, $hashPos);
+		}
+
+		$pair = rawurlencode($name) . '=' . rawurlencode($value);
+		$joiner = str_contains($url, '?')? '&' : '?';
+
+		return $url . $joiner . $pair . $hash;
+	}
+
+	private function clean(string $value): string {
+		return str_replace(["\r", "\n"], '', trim($value));
+	}
+
+}
