@@ -6,6 +6,7 @@ namespace DevCraft\Modules\ParserKit\Pages;
 
 use DevCraft\Core\Application;
 use DevCraft\Core\Abstracts\AbstractPage;
+use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 

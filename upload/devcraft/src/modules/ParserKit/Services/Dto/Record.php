@@ -18,20 +18,13 @@ final class Record {
 	) {}
 
 	/**
-	 * @return array{key:string,fields:array<string,string>,title?:string}
+	 * @return array{key:string,fields:array<string,string>,fields_preview?:string}
 	 */
 	public function toListArray(): array {
 		$row = [
 			'key'    => $this->key,
 			'fields' => $this->fields,
 		];
-
-		foreach(['title', 'name'] as $titlePath) {
-			if(isset($this->fields[$titlePath]) && $this->fields[$titlePath] !== '') {
-				$row['title'] = $this->fields[$titlePath];
-				break;
-			}
-		}
 
 		$preview = [];
 

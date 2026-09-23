@@ -22,7 +22,7 @@ final class SchemaSnapshot {
 	) {}
 
 	/**
-	 * @return list<array{path:string,label:string,sample:?string,present:bool}>
+	 * @return list<array{path:string,label:string,sample:?string,present:bool,role:string,is_terminal:bool}>
 	 */
 	public function fieldsToArray(): array {
 		return array_map(static fn(DiscoveredField $f): array => $f->toArray(), $this->fields);

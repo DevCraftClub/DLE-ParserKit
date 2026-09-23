@@ -24,11 +24,11 @@ final class ProbeService {
 
 		$timeout   = max(1, (int) ($options['timeout_sec'] ?? 30));
 		$maxBytes  = max(1024, (int) ($options['max_bytes'] ?? 2097152));
-		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/200'));
+		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/210.1.0'));
 		$started   = hrtime(true);
 
 		try {
-			$body = $this->download($url, $timeout, $maxBytes, $userAgent);
+			$body = $this->download($url, $timeout, $maxBytes, $userAgent, $options);
 			$elapsed = (int) round((hrtime(true) - $started) / 1_000_000);
 
 			if($body === '') {
@@ -66,15 +66,42 @@ final class ProbeService {
 		return in_array($scheme, ['http', 'https'], true);
 	}
 
-	private function download(string $url, int $timeout, int $maxBytes, string $userAgent): string {
+	/**
+	 * @param   array<string, mixed>  $options
+	 */
+	private function download(string $url, int $timeout, int $maxBytes, string $userAgent, array $options): string {
+		$headers = $this->headerLines($options);
+
 		if(function_exists('curl_init')) {
-			return $this->downloadCurl($url, $timeout, $maxBytes, $userAgent);
+			return $this->downloadCurl($url, $timeout, $maxBytes, $userAgent, $headers);
 		}
 
-		return $this->downloadStream($url, $timeout, $maxBytes, $userAgent);
+		return $this->downloadStream($url, $timeout, $maxBytes, $userAgent, $headers);
 	}
 
-	private function downloadCurl(string $url, int $timeout, int $maxBytes, string $userAgent): string {
+	/**
+	 * @param   array<string, mixed>  $options
+	 *
+	 * @return list<string>
+	 */
+	private function headerLines(array $options): array {
+		$out = [];
+
+		foreach((array) ($options['http_headers'] ?? []) as $line) {
+			$line = str_replace(["\r", "\n"], '', trim((string) $line));
+
+			if($line !== '') {
+				$out[] = $line;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param   list<string>  $headers
+	 */
+	private function downloadCurl(string $url, int $timeout, int $maxBytes, string $userAgent, array $headers = []): string {
 		$ch = curl_init($url);
 
 		if($ch === false) {
@@ -90,6 +117,7 @@ final class ProbeService {
 			CURLOPT_TIMEOUT        => $timeout,
 			CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
 			CURLOPT_USERAGENT      => $userAgent,
+			CURLOPT_HTTPHEADER     => $headers,
 			CURLOPT_SSL_VERIFYPEER => true,
 			CURLOPT_WRITEFUNCTION  => static function($handle, string $chunk) use (&$buffer, $maxBytes): int {
 				$len = strlen($chunk);
@@ -126,14 +154,23 @@ final class ProbeService {
 		return $buffer;
 	}
 
-	private function downloadStream(string $url, int $timeout, int $maxBytes, string $userAgent): string {
+	/**
+	 * @param   list<string>  $headers
+	 */
+	private function downloadStream(string $url, int $timeout, int $maxBytes, string $userAgent, array $headers = []): string {
+		$http = [
+			'method'        => 'GET',
+			'timeout'       => $timeout,
+			'user_agent'    => $userAgent,
+			'ignore_errors' => true,
+		];
+
+		if($headers !== []) {
+			$http['header'] = implode("\r\n", $headers) . "\r\n";
+		}
+
 		$context = stream_context_create([
-			'http' => [
-				'method'        => 'GET',
-				'timeout'       => $timeout,
-				'user_agent'    => $userAgent,
-				'ignore_errors' => true,
-			],
+			'http' => $http,
 			'ssl' => [
 				'verify_peer'      => true,
 				'verify_peer_name' => true,

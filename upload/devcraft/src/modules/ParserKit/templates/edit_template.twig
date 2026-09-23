@@ -1,14 +1,35 @@
 <div class="container-fluid">
 	<div class="d-flex flex-justify-between flex-align-center mb-4">
 		<h4 class="m-0">{{ page_title }}</h4>
-		<a href="{{ list_url }}" class="button">{{ 'К списку'|trans }}</a>
+		<div>
+			{% if item.id %}
+				<button type="button" class="button mr-2" data-pk-export="template" data-id="{{ item.id }}">{{ 'Выгрузить'|trans }}</button>
+			{% endif %}
+			<button type="button" class="button mr-2" data-pk-import="template" data-pk-import-mode="form">{{ 'Загрузить'|trans }}</button>
+			<a href="{{ list_url }}" class="button">{{ 'К списку'|trans }}</a>
+		</div>
 	</div>
 
 	{% if item.has_broken_tags %}
-		<div class="remark alert mb-4">{{ 'В шаблоне есть сломанные теги после обновления схемы донора.'|trans }}</div>
+		<div class="remark alert mb-4" id="parserkit-broken-banner">
+			{{ 'В шаблоне есть сломанные ссылки на поля после обновления схемы донора.'|trans }}
+			{% if broken_names is defined and broken_names|length > 0 %}
+				<ul class="mt-2 mb-0">
+					{% for name in broken_names %}
+						<li><code>{{ name }}</code></li>
+					{% endfor %}
+				</ul>
+			{% endif %}
+		</div>
 	{% endif %}
 
-	<form id="parserkit-template-form">
+	{% if schema_empty %}
+		<div class="remark warning mb-4">{{ 'У выбранного донора нет leaf-полей схемы. Сначала опросите донора на карточке донора.'|trans }}</div>
+	{% endif %}
+
+	<form id="parserkit-template-form" method="post" action="#"
+		  data-broken-targets='{{ (broken_targets|default([]))|json_encode|e('html_attr') }}'
+		  data-pk-broken="{{ pk_broken|default(false) ? '1' : '0' }}">
 		<input type="hidden" name="id" value="{{ item.id }}">
 		<input type="hidden" name="condition" id="parserkit-condition-json" value="{{ item.condition|e('html_attr') }}">
 		<input type="hidden" name="field_graph" id="parserkit-field-graph" value="">
@@ -21,7 +42,7 @@
 				</div>
 				<div class="cell-md-6">
 					<label>{{ 'Донор'|trans }}</label>
-					<select name="donor_id" data-role="select" required>
+					<select name="donor_id" id="parserkit-donor-select" data-role="select" required>
 						<option value="0">—</option>
 						{% for id, name in donors %}
 							<option value="{{ id }}" {% if id == item.donor_id %}selected{% endif %}>{{ name }}</option>
@@ -40,8 +61,8 @@
 				<div class="cell-md-3">
 					<label>{{ 'Связь условий'|trans }}</label>
 					<select name="condition_relation" data-role="select">
-						<option value="and" {% if item.condition_relation == 'and' %}selected{% endif %}>AND</option>
-						<option value="or" {% if item.condition_relation == 'or' %}selected{% endif %}>OR</option>
+						<option value="and" {% if item.condition_relation == 'and' %}selected{% endif %}>{{ 'И (and)'|trans }}</option>
+						<option value="or" {% if item.condition_relation == 'or' %}selected{% endif %}>{{ 'Или (or)'|trans }}</option>
 					</select>
 				</div>
 				<div class="cell-md-3 flex-align-end">
@@ -54,12 +75,11 @@
 				<div class="cell-md-6">
 					<select name="primary_key_path" id="parserkit-pk" data-role="select" required>
 						<option value="">{{ 'Выберите поле'|trans }}</option>
-						{% for path in primary_key_candidates %}
-							<option value="{{ path }}" {% if path == item.primary_key_path %}selected{% endif %}>{{ path }}</option>
-						{% endfor %}
-						{% for f in schema_fields %}
-							{% if f.path not in primary_key_candidates %}
-								<option value="{{ f.path }}" {% if f.path == item.primary_key_path %}selected{% endif %}>{{ f.path }}</option>
+						{% for f in leaf_fields %}
+							{% if f.present %}
+								<option value="{{ f.path }}" data-path="{{ f.path }}" {% if f.path == item.primary_key_path %}selected{% endif %}>
+									{{ f.alias|default(f.path) }}
+								</option>
 							{% endif %}
 						{% endfor %}
 					</select>
@@ -67,16 +87,31 @@
 				</div>
 			</div>
 
-			<h5 class="mt-4">{{ 'Карта полей (конструктор)'|trans }}</h5>
-			<p class="text-small text-muted">{{ 'Узловой холст Drawflow; если скрипт недоступен — таблица соответствий ниже.'|trans }}</p>
-			<div id="drawflow" class="border bd-gray p-2 mb-3" style="min-height:180px;background:#fafafa"></div>
-			<div id="parserkit-mappings" data-schema='{{ schema_fields|json_encode|e('html_attr') }}' data-graph='{{ item.field_graph|e('html_attr') }}'></div>
+			<h5 class="mt-4">{{ 'Подпись в списке'|trans }}</h5>
+			<div class="row" data-list-label-box>
+				<div class="cell-md-8">
+					<textarea name="list_label_expr" data-map-expr data-role="textarea" rows="2"
+							  placeholder="{{ '{{ alias }}'|e('html_attr') }}">{{ item.list_label_expr|default('') }}</textarea>
+				</div>
+				<div class="cell-md-4 flex-align-end">
+					<button type="button" class="button small" data-list-label-schema>{{ 'Схема'|trans }}</button>
+				</div>
+			</div>
+
+			<h5 class="mt-4">{{ 'Карта полей'|trans }}</h5>
+			<p class="text-small text-muted">{{ 'Таблица «поле новости | значение Twig». Кнопка «Схема» открывает редактор выражения по полям донора.'|trans }}</p>
+			<div id="parserkit-mappings"
+				 data-donor-id="{{ item.donor_id }}"
+				 data-schema='{{ leaf_fields|json_encode|e('html_attr') }}'
+				 data-graph='{{ item.field_graph|e('html_attr') }}'
+				 data-news-fields='{{ news_fields|json_encode|e('html_attr') }}'
+				 data-all-schema='{{ schema_fields|json_encode|e('html_attr') }}'></div>
 
 			<table class="table striped table-border" id="parserkit-map-table">
 				<thead>
 				<tr>
-					<th>{{ 'Поле донора'|trans }}</th>
 					<th>{{ 'Поле новости'|trans }}</th>
+					<th>{{ 'Значение (Twig)'|trans }}</th>
 					<th></th>
 				</tr>
 				</thead>

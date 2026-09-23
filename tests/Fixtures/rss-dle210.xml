@@ -1,22 +1,88 @@
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0">
-	<channel>
-		<title>DLE210 demo feed</title>
-		<link>http://dle210.test/</link>
-		<description>Fixture for ParserKit offline checks</description>
-		<item>
-			<guid>demo-1</guid>
-			<title>Первая демо-новость</title>
-			<link>http://dle210.test/news/1.html</link>
-			<description>Краткий текст первой записи для проверки fill.</description>
-			<pubDate>Mon, 21 Sep 2026 12:00:00 +0000</pubDate>
-		</item>
-		<item>
-			<guid>demo-2</guid>
-			<title>Вторая демо-новость</title>
-			<link>http://dle210.test/news/2.html</link>
-			<description>Краткий текст второй записи.</description>
-			<pubDate>Mon, 21 Sep 2026 13:00:00 +0000</pubDate>
-		</item>
-	</channel>
-</rss>
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>DataLife Engine</title>
+<link>http://dle210.test/</link>
+<atom:link href="http://dle210.test/rss.xml" rel="self" type="application/rss+xml" />
+<language>ru</language>
+<description>DataLife Engine</description><item>
+<title>Добро пожаловать в DataLife Engine</title>
+<guid isPermaLink="true">http://dle210.test/technology/3-welcome-datalife-engine.html</guid>
+<link>http://dle210.test/technology/3-welcome-datalife-engine.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Thu, 10 Sep 2026 16:12:07 +0000</pubDate>
+<category>Технологии</category>
+<description><![CDATA[<p>DataLife Engine — мощная и высокопроизводительная система управления контентом для медиапорталов, новостных ресурсов и проектов с большим объёмом данных. Гибкая архитектура, современная система шаблонизации, SEO-оптимизация и бережное отношение к ресурсам сервера помогают создавать сайты любой сложности и уверенно развивать их вместе с аудиторией.</p>]]></description>
+</item><item>
+<title>Шаблоны DataLife Engine: шесть характеров одного сайта</title>
+<guid isPermaLink="true">http://dle210.test/technology/4-datalife-engine-templates.html</guid>
+<link>http://dle210.test/technology/4-datalife-engine-templates.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Wed, 09 Sep 2026 16:12:07 +0000</pubDate>
+<category>Технологии</category>
+<description><![CDATA[<p>Шесть шаблонов DataLife Engine предлагают разные сценарии подачи контента — от лёгкой ленты и выразительной обложки до насыщенного информационного центра. Каждый поддерживает светлую и тёмную тему, позволяет выбрать акцентный цвет и использует современную адаптивную вёрстку, чтобы сайт выглядел цельно на любом экране.</p>]]></description>
+</item><item>
+<title>Город меняется вместе с нами</title>
+<guid isPermaLink="true">http://dle210.test/society/1-city-changes.html</guid>
+<link>http://dle210.test/society/1-city-changes.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Tue, 08 Sep 2026 16:12:07 +0000</pubDate>
+<category>Общество</category>
+<description><![CDATA[Город меняют не только большие проекты. Двор, маршрут до работы и привычная скамейка тоже меняются, когда жители замечают их и договариваются между собой. Разбираем, из чего складывается такое участие, с каких небольших действий его проще начать и как увидеть результат без громких слов и долгих согласований.]]></description>
+</item><item>
+<title>Почему общественные пространства становятся важнее</title>
+<guid isPermaLink="true">http://dle210.test/society/2-public-spaces.html</guid>
+<link>http://dle210.test/society/2-public-spaces.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Mon, 07 Sep 2026 16:12:07 +0000</pubDate>
+<category>Общество</category>
+<description><![CDATA[Общее место работает тогда, когда в нём одинаково удобно и тому, кто пришёл на час с книгой, и тому, кто просто идёт мимо. Собрали признаки, по которым видно удачное пространство, и объяснили, почему доступность и возможность выбрать сценарий здесь важнее эффектного оформления и дорогих материалов.]]></description>
+</item><item>
+<title>Как найти время для книг, фильмов и новых впечатлений</title>
+<guid isPermaLink="true">http://dle210.test/culture/5-time-for-culture.html</guid>
+<link>http://dle210.test/culture/5-time-for-culture.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Thu, 03 Sep 2026 16:12:07 +0000</pubDate>
+<category>Культура</category>
+<description><![CDATA[Небольшие регулярные окна работают лучше, чем редкие длинные вечера, которых всё равно не случается. Список ожидания, осознанный выбор и отказ от гонки за количеством помогают вернуть чтение и просмотр в обычную неделю без чувства вины и без специально освобождённого времени.]]></description>
+</item><item>
+<title>Книги, фильмы и события для спокойного вечера</title>
+<guid isPermaLink="true">http://dle210.test/culture/6-quiet-evening.html</guid>
+<link>http://dle210.test/culture/6-quiet-evening.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Thu, 27 Aug 2026 16:12:07 +0000</pubDate>
+<category>Культура</category>
+<description><![CDATA[<p>Это не рейтинг новинок, который устареет через месяц, а принципы, по которым складывается личная подборка на вечер: подходящий темп, честно оценённая длительность, настроение и компания. С такими ориентирами выбирать становится заметно быстрее, а вечер реже заканчивается разочарованием.</p>]]></description>
+</item><item>
+<title>Что мы слушаем в дороге: как изменились привычки за десять лет</title>
+<guid isPermaLink="true">http://dle210.test/culture/7-listening-on-the-road.html</guid>
+<link>http://dle210.test/culture/7-listening-on-the-road.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Wed, 19 Aug 2026 16:12:07 +0000</pubDate>
+<category>Культура</category>
+<description><![CDATA[Радио, музыка, аудиокниги, подкасты и тишина занимают дорогу по очереди и по разным причинам. Нейтральный обзор того, как менялся выбор звука в пути, почему ни один формат не вытеснил остальные и что на самом деле показывает момент переключения между ними.]]></description>
+</item><item>
+<title>Умные привычки без лишнего шума</title>
+<guid isPermaLink="true">http://dle210.test/lifestyle/8-smart-habits.html</guid>
+<link>http://dle210.test/lifestyle/8-smart-habits.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Mon, 10 Aug 2026 16:12:07 +0000</pubDate>
+<category>Образ жизни</category>
+<description><![CDATA[Одна привычка за раз, низкий порог входа, наблюдение без давления и настройка среды вокруг себя. Практичный подход для тех, кому не подходят жёсткие системы, ежедневные отчёты о самодисциплине и требование начинать новую жизнь строго с понедельника или с первого числа месяца.]]></description>
+</item><item>
+<title>Маршрут выходного дня: меньше планов, больше впечатлений</title>
+<guid isPermaLink="true">http://dle210.test/travel/9-weekend-route.html</guid>
+<link>http://dle210.test/travel/9-weekend-route.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Mon, 27 Jul 2026 16:12:07 +0000</pubDate>
+<category>Путешествия</category>
+<description><![CDATA[Одна точка интереса, свободное время между пунктами, запасной вариант и удобный темп. Простой конструктор прогулки на выходной, который не превращает отдых в расписание, оставляет место для случайных находок и не требует восстановления в понедельник.]]></description>
+</item><item>
+<title>Первый велосипед во взрослом возрасте: короткая инструкция без снобизма</title>
+<guid isPermaLink="true">http://dle210.test/lifestyle/10-first-adult-bike.html</guid>
+<link>http://dle210.test/lifestyle/10-first-adult-bike.html</link>
+<dc:creator>Admin</dc:creator>
+<pubDate>Sun, 12 Jul 2026 16:12:07 +0000</pubDate>
+<category>Образ жизни</category>
+<description><![CDATA[Сначала цель поездок, затем размер и посадка, базовая безопасность, пробная поездка и минимальный уход. Спокойный порядок действий для тех, кто выбирает велосипед впервые и не хочет разбираться в затяжных спорах о компонентах, материалах рамы и единственно верных решениях.]]></description>
+</item></channel></rss>

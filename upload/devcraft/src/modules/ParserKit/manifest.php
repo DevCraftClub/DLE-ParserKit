@@ -30,9 +30,10 @@ return ModuleManifestBuilder::create()
 	->mod(ParserKitIdentity::mod())
 	->code(ParserKitIdentity::code())
 	->name('ParserKit')
-	->version('200.0.0')
+	->version('210.1.0')
 	->description(__('Универсальный парсер новостей на донорах'))
 	->icon('mif-search')
+	->docsLink('https://readme.devcraft.club/latest/dev/parserkit/210.1.0/')
 	->menu([
 		AdminLink::page(__('Главная'), 'dashboard', DashboardPage::class, 'mif-home', ParserKitIdentity::mod()),
 		AdminLink::page(__('Доноры'), 'donors', DonorsPage::class, 'mif-feed', ParserKitIdentity::mod()),
@@ -48,11 +49,16 @@ return ModuleManifestBuilder::create()
 				'donor_save'       => DonorHandler::class,
 				'donor_delete'     => DonorHandler::class,
 				'donor_toggle'     => DonorHandler::class,
+				'donor_export'     => DonorHandler::class,
+				'donor_import'     => DonorHandler::class,
 				'donor_probe'      => ProbeHandler::class,
-				'template_save'    => TemplateHandler::class,
-				'template_delete'  => TemplateHandler::class,
-				'template_toggle'  => TemplateHandler::class,
-				'template_copy'    => TemplateHandler::class,
+				'template_save'         => TemplateHandler::class,
+				'template_preview_expr' => TemplateHandler::class,
+				'template_delete'       => TemplateHandler::class,
+				'template_toggle'       => TemplateHandler::class,
+				'template_copy'         => TemplateHandler::class,
+				'template_export'       => TemplateHandler::class,
+				'template_import'       => TemplateHandler::class,
 				'settings_save'    => SettingsHandler::class,
 				'fill_donors'      => FillHandler::class,
 				'fill_templates'   => FillHandler::class,
@@ -66,6 +72,14 @@ return ModuleManifestBuilder::create()
 			->publicMethod('fill_fetch', FillHandler::class)
 			->publicMethod('fill_apply', FillHandler::class)
 	)
-	->assets(ModuleAssetsBuilder::create()->js('parserkit.js'))
+	->assets(ModuleAssetsBuilder::create()
+		->js([
+			'parserkit.chain.js',
+			'parserkit.js',
+		])
+		->css([
+			'parserkit.css',
+		])
+	)
 	->changelog(require DLEPlugins::Check(DEVCRAFT_MODULES . '/ParserKit/changelog.data.php'))
 	->build(__DIR__);

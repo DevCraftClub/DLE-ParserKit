@@ -18,5 +18,5 @@ return FormSchemaBuilder::create('parserkit')
 		->number('probe_max_items', __('Макс. записей списка'))
 			->default(100)
 		->text('http_user_agent', __('User-Agent HTTP'))
-			->default('DLE-ParserKit/200')
+			->default('DLE-ParserKit/210.1.0')
 	->build();

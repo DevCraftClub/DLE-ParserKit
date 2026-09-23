@@ -7,22 +7,55 @@ namespace DevCraft\Modules\ParserKit\Services;
 use DevCraft\Modules\ParserKit\Services\Dto\DiscoveredField;
 
 /**
- * Сведение плоских путей полей и пометка исчезнувших полей.
+ * Слияние плоских путей полей, роли leaf/group и пометка исчезнувших полей.
  */
 final class SchemaDiscoveryService {
 
 	/**
-	 * @param   list<array<string, string>>  $recordFieldMaps
-	 * @param   list<array{path:string,label:string,sample:?string,present:bool}>|null  $previous
+	 * @param   list<array<string, string>>  $recordFieldMaps  Leaf-path => sample из flatten
+	 * @param   list<array<string, mixed>>|null  $previous
+	 * @param   list<string>  $terminalPaths  Path group-узлов «последний узел»
 	 *
 	 * @return list<DiscoveredField>
 	 */
-	public function buildFields(array $recordFieldMaps, ?array $previous = NULL): array {
+	public function buildFields(
+		array $recordFieldMaps,
+		?array $previous = NULL,
+		array $terminalPaths = [],
+		string $schemaMerge = 'keep',
+	): array {
+		$useKeepMeta = $schemaMerge !== 'heuristic';
+		$terminals = [];
+
+		foreach($terminalPaths as $tp) {
+			$t = trim((string) $tp);
+
+			if($t !== '') {
+				$terminals[$t] = true;
+			}
+		}
+
+		if($previous !== NULL) {
+			foreach($previous as $row) {
+				if(!is_array($row)) {
+					continue;
+				}
+
+				$path = (string) ($row['path'] ?? '');
+
+				if($path !== '' && !empty($row['is_terminal']) && (($row['role'] ?? '') === DiscoveredField::ROLE_GROUP || !isset($row['role']))) {
+					$terminals[$path] = true;
+				}
+			}
+		}
+
 		$paths = [];
 
 		foreach($recordFieldMaps as $map) {
 			foreach($map as $path => $value) {
-				if($path === '') {
+				$path = (string) $path;
+
+				if($path === '' || $this->pathHasNumericSegment($path) || $this->isUnderTerminal($path, $terminals)) {
 					continue;
 				}
 
@@ -40,6 +73,10 @@ final class SchemaDiscoveryService {
 
 		if($previous !== NULL) {
 			foreach($previous as $row) {
+				if(!is_array($row)) {
+					continue;
+				}
+
 				$p = (string) ($row['path'] ?? '');
 
 				if($p !== '') {
@@ -48,37 +85,345 @@ final class SchemaDiscoveryService {
 			}
 		}
 
+		$groupPaths = [];
+
+		foreach(array_keys($paths) as $path) {
+			foreach($this->ancestorPaths($path) as $ancestor) {
+				if(!$this->isUnderTerminal($ancestor, $terminals)) {
+					$groupPaths[$ancestor] = true;
+				}
+			}
+		}
+
+		foreach(array_keys($terminals) as $tp) {
+			$groupPaths[$tp] = true;
+		}
+
 		$fields = [];
 
-		foreach($paths as $path => $sample) {
+		foreach($groupPaths as $path => $_) {
+			$prev = $previousMap[$path] ?? NULL;
+			$keepMeta = $useKeepMeta && is_array($prev);
+			$isListGroup = $this->pathHasListChildren($path, $paths);
+			$heuristicType = DiscoveredField::heuristicDataType(NULL, DiscoveredField::ROLE_GROUP, $isListGroup);
 			$fields[] = new DiscoveredField(
-				path   : $path,
-				label  : $this->labelForPath($path),
-				sample : $sample !== ''? $sample : NULL,
-				present: true,
+				path       : $path,
+				label      : $keepMeta? (string) ($prev['label'] ?? $this->labelForPath($path)) : $this->labelForPath($path),
+				sample     : NULL,
+				present    : true,
+				role       : DiscoveredField::ROLE_GROUP,
+				is_terminal: isset($terminals[$path]),
+				alias      : $this->resolveAlias($path, $prev, $useKeepMeta),
+				data_type  : $keepMeta
+					? DiscoveredField::normalizeDataType((string) ($prev['data_type'] ?? 'object'), DiscoveredField::ROLE_GROUP)
+					: $heuristicType,
+				description: $this->keptDescription($prev, $keepMeta),
+			);
+		}
+
+		foreach($paths as $path => $sample) {
+			if(isset($groupPaths[$path])) {
+				continue;
+			}
+
+			$prev = $previousMap[$path] ?? NULL;
+			$keepMeta = $useKeepMeta && is_array($prev);
+			$heuristic = DiscoveredField::heuristicDataType($sample !== ''? $sample : NULL, DiscoveredField::ROLE_LEAF);
+			$alias = $this->resolveAlias($path, $prev, $useKeepMeta);
+
+			$dataType = $keepMeta && isset($prev['data_type'])
+				? DiscoveredField::normalizeDataType((string) $prev['data_type'], DiscoveredField::ROLE_LEAF)
+				: $heuristic;
+
+			$fields[] = new DiscoveredField(
+				path       : $path,
+				label      : $this->labelForPath($path),
+				sample     : $sample !== ''? $sample : NULL,
+				present    : true,
+				role       : DiscoveredField::ROLE_LEAF,
+				is_terminal: false,
+				alias      : $alias,
+				data_type  : $dataType,
+				description: $this->keptDescription($prev, $keepMeta),
 			);
 		}
 
 		foreach($previousMap as $path => $row) {
-			if(isset($paths[$path])) {
+			if(isset($paths[$path]) || isset($groupPaths[$path])) {
 				continue;
 			}
 
+			if($this->pathHasNumericSegment($path) || $this->isUnderTerminal($path, $terminals)) {
+				continue;
+			}
+
+			$role = (string) ($row['role'] ?? DiscoveredField::ROLE_LEAF);
+			$roleNorm = $role === DiscoveredField::ROLE_GROUP? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF;
+
 			$fields[] = new DiscoveredField(
-				path   : $path,
-				label  : (string) ($row['label'] ?? $this->labelForPath($path)),
-				sample : isset($row['sample'])? (string) $row['sample'] : NULL,
-				present: false,
+				path       : $path,
+				label      : (string) ($row['label'] ?? $this->labelForPath($path)),
+				sample     : isset($row['sample'])? (string) $row['sample'] : NULL,
+				present    : false,
+				role       : $roleNorm,
+				is_terminal: $roleNorm === DiscoveredField::ROLE_GROUP && isset($terminals[$path]),
+				alias      : isset($row['alias']) && trim((string) $row['alias']) !== ''? (string) $row['alias'] : NULL,
+				data_type  : DiscoveredField::normalizeDataType((string) ($row['data_type'] ?? 'string'), $roleNorm),
+				description: $this->keptDescription($row, true),
 			);
 		}
 
-		usort($fields, static fn(DiscoveredField $a, DiscoveredField $b): int => strcmp($a->path, $b->path));
+		$rows = [];
 
-		return $fields;
+		foreach($fields as $field) {
+			$rows[] = $field->toArray();
+		}
+
+		return array_map(
+			static fn(array $row): DiscoveredField => DiscoveredField::fromArray($row),
+			DiscoveredField::dedupeList($rows),
+		);
+	}
+
+	/**
+	 * Наложить schema_terminals на уже собранные поля (без повторного probe).
+	 *
+	 * @param   list<array<string, mixed>>  $fields
+	 * @param   list<string>                $terminalPaths
+	 *
+	 * @return list<array{path:string,label:string,sample:?string,present:bool,role:string,is_terminal:bool}>
+	 */
+	public function applyTerminals(array $fields, array $terminalPaths): array {
+		$terminals = [];
+
+		foreach($terminalPaths as $tp) {
+			$t = trim((string) $tp);
+
+			if($t !== '') {
+				$terminals[$t] = true;
+			}
+		}
+
+		$out = [];
+
+		foreach($fields as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$path = (string) ($row['path'] ?? '');
+
+			if($path === '' || $this->isUnderTerminal($path, $terminals)) {
+				continue;
+			}
+
+			$role = (string) ($row['role'] ?? DiscoveredField::ROLE_LEAF);
+			$isGroup = $role === DiscoveredField::ROLE_GROUP;
+			$out[] = [
+				'path'        => $path,
+				'label'       => (string) ($row['label'] ?? $path),
+				'sample'      => array_key_exists('sample', $row) && $row['sample'] !== NULL? (string) $row['sample'] : NULL,
+				'present'     => array_key_exists('present', $row)? !empty($row['present']) : true,
+				'role'        => $isGroup? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF,
+				'is_terminal' => $isGroup && isset($terminals[$path]),
+				'description' => trim((string) ($row['description'] ?? '')),
+				'alias'       => isset($row['alias']) && trim((string) $row['alias']) !== ''? (string) $row['alias'] : NULL,
+				'data_type'   => DiscoveredField::normalizeDataType(
+					(string) ($row['data_type'] ?? ($isGroup? 'object' : 'string')),
+					$isGroup? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF,
+				),
+			];
+		}
+
+		foreach($terminals as $tp => $_) {
+			$found = false;
+
+			foreach($out as $row) {
+				if($row['path'] === $tp) {
+					$found = true;
+					break;
+				}
+			}
+
+			if(!$found) {
+				$out[] = [
+					'path'        => $tp,
+					'label'       => $this->labelForPath($tp),
+					'sample'      => NULL,
+					'present'     => true,
+					'role'        => DiscoveredField::ROLE_GROUP,
+					'is_terminal' => true,
+					'alias'       => DiscoveredField::aliasFromPath($tp),
+					'data_type'   => 'object',
+					'description' => '',
+				];
+			}
+		}
+
+		return DiscoveredField::dedupeList($out);
+	}
+
+	/**
+	 * Добавляет листья карточки, которых нет в схеме списка.
+	 *
+	 * @param   list<array<string, mixed>>  $fields
+	 * @param   array<string, string>       $flat
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	public function addMissingLeaves(array $fields, array $flat): array {
+		$known = [];
+
+		foreach($fields as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$path = (string) ($row['path'] ?? '');
+
+			if($path !== '') {
+				$known[$path] = true;
+			}
+		}
+
+		$extra = [];
+
+		foreach($flat as $path => $sample) {
+			$path = (string) $path;
+
+			if($path === '' || isset($known[$path]) || $this->pathHasNumericSegment($path)) {
+				continue;
+			}
+
+			$extra[$path] = (string) $sample;
+		}
+
+		if($extra === []) {
+			return $fields;
+		}
+
+		foreach($this->buildFields([$extra]) as $field) {
+			$row = $field->toArray();
+			$path = $row['path'];
+
+			if(isset($known[$path])) {
+				continue;
+			}
+
+			$fields[] = $row;
+			$known[$path] = true;
+		}
+
+		return DiscoveredField::dedupeList($fields);
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public function terminalPathsFromFields(array $fields): array {
+		$out = [];
+
+		foreach($fields as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			if(!empty($row['is_terminal']) && (string) ($row['role'] ?? '') === DiscoveredField::ROLE_GROUP) {
+				$path = trim((string) ($row['path'] ?? ''));
+
+				if($path !== '') {
+					$out[] = $path;
+				}
+			}
+		}
+
+		return array_values(array_unique($out));
+	}
+
+	/**
+	 * @param   array<string, true>  $terminals
+	 */
+	private function isUnderTerminal(string $path, array $terminals): bool {
+		foreach($terminals as $tp => $_) {
+			if($tp !== '' && str_starts_with($path, $tp . '.')) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Path содержит числовой сегмент индекса списка (запрещено в схеме). */
+	private function pathHasNumericSegment(string $path): bool {
+		return preg_match('/(?:^|\.)\d+(?:\.|$)/', $path) === 1;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function ancestorPaths(string $path): array {
+		$parts = explode('.', $path);
+
+		if(count($parts) < 2) {
+			return [];
+		}
+
+		$out = [];
+		$acc = '';
+
+		for($i = 0, $n = count($parts) - 1; $i < $n; $i++) {
+			$acc = $acc === ''? $parts[$i] : $acc . '.' . $parts[$i];
+			$out[] = $acc;
+		}
+
+		return $out;
 	}
 
 	private function labelForPath(string $path): string {
 		return str_replace(['.', '@'], [' → ', ' @'], $path);
+	}
+
+	/**
+	 * Описание копируется только с того же пути. Чужому полю не достаётся.
+	 *
+	 * @param   array<string, mixed>|null  $prev
+	 */
+	private function keptDescription(?array $prev, bool $keepMeta): string {
+		if(!$keepMeta || !is_array($prev)) {
+			return '';
+		}
+
+		return trim((string) ($prev['description'] ?? ''));
+	}
+
+	/**
+	 * @param   array<string, mixed>|null  $prev
+	 */
+	private function resolveAlias(string $path, ?array $prev, bool $useKeepMeta): ?string {
+		if($useKeepMeta && is_array($prev) && isset($prev['alias']) && trim((string) $prev['alias']) !== '') {
+			return (string) $prev['alias'];
+		}
+
+		if(!$useKeepMeta || !is_array($prev)) {
+			return DiscoveredField::aliasFromPath($path);
+		}
+
+		return NULL;
+	}
+
+	/**
+	 * @param   array<string, string>  $leafPaths
+	 */
+	private function pathHasListChildren(string $groupPath, array $leafPaths): bool {
+		$prefix = $groupPath . '.';
+
+		foreach(array_keys($leafPaths) as $leafPath) {
+			if(str_starts_with($leafPath, $prefix)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 }

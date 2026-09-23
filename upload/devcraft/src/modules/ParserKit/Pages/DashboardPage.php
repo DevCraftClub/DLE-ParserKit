@@ -4,39 +4,95 @@ declare(strict_types=1);
 
 namespace DevCraft\Modules\ParserKit\Pages;
 
-use DevCraft\Core\Application;
 use DevCraft\Core\Abstracts\AbstractPage;
+use DevCraft\Core\Application;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 
 /**
- * Главная страница ParserKit.
+ * Главная страница ParserKit по общей панели модуля, со сводкой счётчиков.
  */
 final class DashboardPage extends AbstractPage {
 
 	public function handle(): array {
-		$this->addBreadcrumb(__('ParserKit'));
+		$registry  = Application::instance()->registry();
+		$plugin    = $registry->forMod(ParserKitIdentity::mod());
+		$meta      = $plugin?->meta() ?? [];
+		$context   = $this->adminContext();
+		$changelog = $plugin?->changelog() ?? [];
+		$latest    = isset($changelog[0]) ? $changelog[0]->toArray() : null;
+		$mod       = $plugin?->mod() ?? ParserKitIdentity::mod();
+		$menu      = [];
 
-		$db = Application::instance()->database();
-		$donors = $db->repository(Donor::class)->select()->count();
+		if($latest !== null) {
+			$latest['teaser_items'] = $changelog[0]->teaserItems(3);
+		}
+
+		foreach($context->menu() as $link) {
+			if($link->type !== 'link' || $link->action === null || $link->action === 'dashboard') {
+				continue;
+			}
+
+			$menu[] = [
+				'name'   => $link->name,
+				'link'   => $link->link,
+				'icon'   => $link->extra,
+				'action' => $link->action,
+			];
+		}
+
+		$db        = Application::instance()->database();
+		$donors    = $db->repository(Donor::class)->select()->count();
 		$templates = $db->repository(FillTemplate::class)->select()->count();
-		$broken = $db->repository(FillTemplate::class)->select()->where('has_broken_tags', true)->count();
-		$mod = ParserKitIdentity::mod();
+		$broken    = $db->repository(FillTemplate::class)->select()->where('has_broken_tags', true)->count();
 
 		return [
-			'view' => 'parserkit/dashboard.twig',
+			'view' => 'pages/dashboard.twig',
 			'data' => [
-				'page_title' => __('ParserKit'),
-				'stats'      => [
-					'donors'          => $donors,
-					'templates'       => $templates,
-					'broken_templates'=> $broken,
-				],
-				'links' => [
-					'donors'    => '?mod=' . $mod . '&action=donors',
-					'templates' => '?mod=' . $mod . '&action=templates',
-					'settings'  => '?mod=' . $mod . '&action=settings',
+				'page_title' => (string) ($meta['name'] ?? 'ParserKit'),
+				'dashboard'  => [
+					'app'              => [
+						'name'        => (string) ($meta['name'] ?? 'ParserKit'),
+						'version'     => (string) ($meta['version'] ?? '0.0.0'),
+						'description' => (string) ($meta['description'] ?? ''),
+						'icon'        => (string) ($meta['icon'] ?? ''),
+						'docs_link'   => (string) ($meta['docsLink'] ?? ''),
+						'site_link'   => (string) ($meta['siteLink'] ?? ''),
+						'site_id'     => (int) ($meta['siteId'] ?? 0),
+						'code'        => (string) ($meta['module_code'] ?? ParserKitIdentity::code()),
+					],
+					'author'           => $context->author()->toArray(),
+					'lic_link'         => $context->licLink(),
+					'menu'             => $menu,
+					'changelog_latest' => $latest,
+					'changelog_url'    => '?mod=' . $mod . '&action=changelog',
+					'show_assets'      => false,
+					'show_update'      => false,
+					'stats_title'      => __('Сводка'),
+					'stats'            => [
+						[
+							'key'   => 'donors',
+							'label' => __('Доноры'),
+							'value' => $donors,
+							'icon'  => 'mif-feed',
+							'url'   => '?mod=' . $mod . '&action=donors',
+						],
+						[
+							'key'   => 'templates',
+							'label' => __('Шаблоны'),
+							'value' => $templates,
+							'icon'  => 'mif-files-empty',
+							'url'   => '?mod=' . $mod . '&action=templates',
+						],
+						[
+							'key'   => 'broken_templates',
+							'label' => __('Сломанные теги'),
+							'value' => $broken,
+							'icon'  => 'mif-warning',
+							'url'   => '?mod=' . $mod . '&action=templates',
+						],
+					],
 				],
 			],
 		];

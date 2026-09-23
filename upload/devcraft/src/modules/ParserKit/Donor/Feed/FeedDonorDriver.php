@@ -41,22 +41,33 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		return $this->probeService->fetch($url, $options);
 	}
 
-	public function discoverSchema(ProbeResult $probe, ?string $listNode = NULL): SchemaSnapshot {
+	/**
+	 * @param   list<string>  $terminalPaths
+	 */
+	public function discoverSchema(
+		ProbeResult $probe,
+		?string $listNode = NULL,
+		array $terminalPaths = [],
+		?array $previousFields = NULL,
+		string $schemaMerge = 'keep',
+	): SchemaSnapshot {
 		if(!$probe->isSuccess()) {
 			throw new RuntimeException($probe->error ?? __('Ошибка опроса'));
 		}
 
 		$parsed = $this->parseBody($probe->body, $probe->format);
 		$candidates = $this->detectListNodeCandidates($parsed);
-		$node = $listNode !== NULL && $listNode !== ''? $listNode : ($candidates[0] ?? 'item');
+		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
 		$items = $this->extractItems($parsed, $node, 100);
 		$maps = [];
 
 		foreach($items as $item) {
-			$maps[] = $this->flatten($item);
+			if(is_array($item)) {
+				$maps[] = $this->flatten($item);
+			}
 		}
 
-		$fields = $this->schemaDiscovery->buildFields($maps);
+		$fields = $this->schemaDiscovery->buildFields($maps, $previousFields, $terminalPaths, $schemaMerge);
 
 		return new SchemaSnapshot(
 			list_node              : $node,
@@ -82,24 +93,84 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		}
 
 		$parsed = $this->parseBody($probe->body, $probe->format);
-		$node = $listNode !== NULL && $listNode !== ''? $listNode : $this->defaultListNode($parsed);
+		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
 		$items = $this->extractItems($parsed, $node, $maxItems);
 		$records = [];
+		$seen = [];
 
 		foreach($items as $item) {
+			if(!is_array($item)) {
+				continue;
+			}
+
 			$fields = $this->flatten($item);
 			$key = trim((string) ($fields[$primaryKeyPath] ?? ''));
 
-			if($key === '') {
-				throw new RuntimeException(
-					__('Пустой первичный ключ у записи списка (поле «') . $primaryKeyPath . '»)',
-				);
+			if($key === '' || isset($seen[$key])) {
+				continue;
 			}
 
+			$seen[$key] = true;
 			$records[] = new Record($key, $fields);
 		}
 
 		return $records;
+	}
+
+	/**
+	 * Корень карточки с тем же префиксом, что у записи списка.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public function treeFromRoot(ProbeResult $probe, ?string $listNode = NULL): ?array {
+		if(!$probe->isSuccess()) {
+			return NULL;
+		}
+
+		$parsed = $this->parseBody($probe->body, $probe->format);
+		$root = $parsed['__root'] ?? NULL;
+
+		if(!is_array($root)) {
+			return NULL;
+		}
+
+		$node = trim((string) $listNode);
+		$prefix = $node === ''? '' : $this->folderRecordName($node);
+
+		if($prefix !== '' && isset($root[$prefix]) && is_array($root[$prefix]) && !array_is_list($root[$prefix])) {
+			$tree = [$prefix => $root[$prefix]];
+		} elseif($node === '' || str_contains($node, '.')) {
+			$tree = $root;
+		} else {
+			$tree = [$prefix !== ''? $prefix : $node => $root];
+		}
+
+		return $tree;
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 *
+	 * @return array<string, string>
+	 */
+	public function flattenRecord(array $data): array {
+		return $this->flatten($data);
+	}
+
+	/**
+	 * @return array<string, mixed>|null
+	 */
+	public function extractFirstItemTree(ProbeResult $probe, ?string $listNode = NULL): ?array {
+		if(!$probe->isSuccess()) {
+			return NULL;
+		}
+
+		$parsed = $this->parseBody($probe->body, $probe->format);
+		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
+		$items = $this->extractItems($parsed, $node, 1);
+		$first = $items[0] ?? NULL;
+
+		return is_array($first)? $first : NULL;
 	}
 
 	public function fetchRecord(
@@ -211,19 +282,19 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		}
 
 		$root = is_array($parsed['__root'] ?? NULL)? $parsed['__root'] : [];
-		$candidates = [];
+		$candidates = [''];
 
-		foreach(['item', 'entry'] as $name) {
+		foreach(['item', 'entry', 'artist', 'release', 'recording', 'work', 'event', 'place'] as $name) {
 			if($this->hasListNode($root, $name)) {
 				$candidates[] = $name;
 			}
 		}
 
-		if($candidates === []) {
-			$candidates[] = 'item';
+		foreach($this->scanArrayKeys($root) as $key) {
+			$candidates[] = $key;
 		}
 
-		return array_values(array_unique($candidates));
+		return $this->orderCandidates($candidates);
 	}
 
 	/**
@@ -231,20 +302,58 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 */
 	private function jsonListCandidates(mixed $root): array {
 		if(!is_array($root)) {
-			return ['items'];
+			return [''];
 		}
 
 		if(array_is_list($root)) {
 			return [''];
 		}
 
-		foreach(['items', 'entries', 'data', 'results', 'channel'] as $key) {
+		$candidates = [''];
+
+		foreach(['items', 'entries', 'data', 'results', 'channel', 'item', 'entry'] as $key) {
 			if(isset($root[$key]) && is_array($root[$key])) {
-				return [$key];
+				$candidates[] = $key;
 			}
 		}
 
-		return ['items'];
+		foreach($this->scanArrayKeys($root) as $key) {
+			$candidates[] = $key;
+		}
+
+		return $this->orderCandidates($candidates);
+	}
+
+	/**
+	 * @param   array<string, mixed>  $root
+	 *
+	 * @return list<string>
+	 */
+	private function scanArrayKeys(array $root, int $depth = 0): array {
+		if($depth > 3) {
+			return [];
+		}
+
+		$found = [];
+
+		foreach($root as $key => $value) {
+			if(!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text') {
+				continue;
+			}
+
+			if(is_array($value) && array_is_list($value) && $value !== [] && is_array($value[0] ?? NULL)) {
+				$found[] = $key;
+				continue;
+			}
+
+			if(is_array($value) && !array_is_list($value)) {
+				foreach($this->scanArrayKeys($value, $depth + 1) as $child) {
+					$found[] = $key . '.' . $child;
+				}
+			}
+		}
+
+		return $found;
 	}
 
 	/**
@@ -253,7 +362,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function defaultListNode(array $parsed): string {
 		$candidates = $this->detectListNodeCandidates($parsed);
 
-		return $candidates[0] ?? 'item';
+		foreach($candidates as $c) {
+			if($c !== '') {
+				return $c;
+			}
+		}
+
+		return $candidates[0] ?? '';
 	}
 
 	/**
@@ -269,6 +384,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		}
 
 		$root = is_array($parsed['__root'] ?? NULL)? $parsed['__root'] : [];
+
+		if($listNode === '') {
+			return [$root];
+		}
+
 		$items = $this->resolveListNode($root, $listNode);
 
 		return array_slice($items, 0, $maxItems);
@@ -282,16 +402,18 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return [];
 		}
 
-		if($listNode === '' && array_is_list($root)) {
-			return array_slice(array_values(array_filter($root, 'is_array')), 0, $maxItems);
+		if($listNode === '') {
+			if(array_is_list($root)) {
+				return array_slice(array_values(array_filter($root, 'is_array')), 0, $maxItems);
+			}
+
+			return [$root];
 		}
 
-		if(isset($root[$listNode]) && is_array($root[$listNode])) {
-			$list = $root[$listNode];
+		$target = $this->resolvePath($root, $listNode);
 
-			if(array_is_list($list)) {
-				return array_slice(array_values(array_filter($list, 'is_array')), 0, $maxItems);
-			}
+		if(is_array($target)) {
+			return array_slice($this->recordsFromNode($target, $listNode), 0, $maxItems);
 		}
 
 		if(array_is_list($root)) {
@@ -299,6 +421,31 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		}
 
 		return [];
+	}
+
+	/**
+	 * @param   array<string, mixed>  $root
+	 */
+	private function resolvePath(array $root, string $path): mixed {
+		if($path === '') {
+			return $root;
+		}
+
+		if(isset($root[$path])) {
+			return $root[$path];
+		}
+
+		$cur = $root;
+
+		foreach(explode('.', $path) as $seg) {
+			if(!is_array($cur) || !array_key_exists($seg, $cur)) {
+				return NULL;
+			}
+
+			$cur = $cur[$seg];
+		}
+
+		return $cur;
 	}
 
 	/**
@@ -317,6 +464,10 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return true;
 		}
 
+		if(isset($root['metadata']) && is_array($root['metadata']) && isset($root['metadata'][$node])) {
+			return true;
+		}
+
 		return false;
 	}
 
@@ -326,9 +477,17 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<array<string, mixed>>
 	 */
 	private function resolveListNode(array $root, string $node): array {
+		if(str_contains($node, '.')) {
+			$resolved = $this->resolvePath($root, $node);
+
+			if(is_array($resolved)) {
+				return $this->recordsFromNode($resolved, $node);
+			}
+		}
+
 		$bases = [$root];
 
-		foreach(['channel', 'feed', 'rss'] as $wrap) {
+		foreach(['channel', 'feed', 'rss', 'metadata'] as $wrap) {
 			if(isset($root[$wrap]) && is_array($root[$wrap])) {
 				$bases[] = $root[$wrap];
 			}
@@ -341,12 +500,8 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 			$list = $base[$node];
 
-			if(is_array($list) && array_is_list($list)) {
-				return array_values(array_filter($list, 'is_array'));
-			}
-
 			if(is_array($list)) {
-				return [$list];
+				return $this->recordsFromNode($list, $node);
 			}
 		}
 
@@ -354,6 +509,127 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
+	 * Список карточек как есть. Папка без своих текстовых полей раскрывается в дочерний набор.
+	 *
+	 * @param   array<mixed>  $node
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	private function recordsFromNode(array $node, string $nodeName): array {
+		if(array_is_list($node)) {
+			return array_values(array_filter($node, 'is_array'));
+		}
+
+		if(!$this->isListFolder($node)) {
+			return [$node];
+		}
+
+		$sets = $this->cardSets($node);
+
+		if($sets === []) {
+			return [];
+		}
+
+		if(count($sets) === 1) {
+			$name = (string) array_key_first($sets);
+
+			return $this->prefixedCards($name, $sets[$name]);
+		}
+
+		$name = $this->folderRecordName($nodeName);
+
+		return $this->prefixedCards($name, $sets[$name] ?? []);
+	}
+
+	/**
+	 * Карточка остаётся записью, а путь поля сохраняет имя набора: artist.@id, не @id.
+	 *
+	 * @param   list<array<string, mixed>>  $cards
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	private function prefixedCards(string $name, array $cards): array {
+		$out = [];
+
+		foreach($cards as $card) {
+			if(!is_array($card)) {
+				continue;
+			}
+
+			$out[] = [$name => $card];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param   array<mixed>  $node
+	 */
+	private function isListFolder(array $node): bool {
+		foreach($node as $key => $value) {
+			if(!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text') {
+				continue;
+			}
+
+			if(!is_array($value)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param   array<mixed>  $node
+	 *
+	 * @return array<string, list<array<string, mixed>>>
+	 */
+	private function cardSets(array $node): array {
+		$sets = [];
+
+		foreach($node as $key => $value) {
+			if(!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text' || !is_array($value)) {
+				continue;
+			}
+
+			if(array_is_list($value)) {
+				if($this->isScalarList($value)) {
+					continue;
+				}
+
+				$cards = array_values(array_filter($value, 'is_array'));
+
+				if($cards !== []) {
+					$sets[$key] = $cards;
+				}
+
+				continue;
+			}
+
+			$sets[$key] = [$value];
+		}
+
+		return $sets;
+	}
+
+	private function folderRecordName(string $node): string {
+		$base = $node;
+
+		if(str_contains($node, '.')) {
+			$parts = explode('.', $node);
+			$base = (string) end($parts);
+		}
+
+		if(str_ends_with($base, '-list')) {
+			return substr($base, 0, -5);
+		}
+
+		return $base;
+	}
+
+	/**
+	 * Плоские leaf-path → sample. Объекты не схлопываются в JSON-строку.
+	 *
 	 * @param   array<string, mixed>  $data
 	 *
 	 * @return array<string, string>
@@ -362,34 +638,105 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		$out = [];
 
 		foreach($data as $key => $value) {
-			if($key === '' || is_int($key)) {
+			// Числовые индексы списка (int и строковые «0») не входят в path.
+			if(is_int($key) || (is_string($key) && ctype_digit($key))) {
 				continue;
 			}
 
-			$path = $prefix === ''? (string) $key : $prefix . '.' . $key;
+			$key = (string) $key;
 
-			if(is_array($value)) {
-				if($value === []) {
-					$out[$path] = '';
-					continue;
-				}
+			if($key === '') {
+				continue;
+			}
 
-				if(array_is_list($value)) {
+			$path = $prefix === ''? $key : $prefix . '.' . $key;
+
+			if(!is_array($value)) {
+				$out[$path] = is_scalar($value)? trim((string) $value) : '';
+				continue;
+			}
+
+			if($value === []) {
+				$out[$path] = '';
+				continue;
+			}
+
+			if(array_is_list($value)) {
+				if($this->isScalarList($value)) {
 					$out[$path] = implode(', ', array_map(
-						static fn(mixed $v): string => is_scalar($v)? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE),
+						static fn(mixed $v): string => is_scalar($v)? trim((string) $v) : '',
 						$value,
 					));
 					continue;
 				}
 
-				$out += $this->flatten($value, $path);
+				$merged = [];
+
+				foreach($value as $item) {
+					if(!is_array($item)) {
+						continue;
+					}
+
+					foreach($this->flatten($item, $path) as $leaf => $text) {
+						$text = trim($text);
+
+						if($text === '') {
+							continue;
+						}
+
+						if(!isset($merged[$leaf]) || $merged[$leaf] === '') {
+							$merged[$leaf] = $text;
+							continue;
+						}
+
+						if(is_numeric($merged[$leaf]) && is_numeric($text)) {
+							continue;
+						}
+
+						$parts = array_map(trim(...), explode(', ', $merged[$leaf]));
+
+						if(!in_array($text, $parts, true)) {
+							$merged[$leaf] .= ', ' . $text;
+						}
+					}
+				}
+
+				$out += $merged;
+
 				continue;
 			}
 
-			$out[$path] = is_scalar($value)? trim((string) $value) : '';
+			$out += $this->flatten($value, $path);
 		}
 
 		return $out;
+	}
+
+	/**
+	 * @param   list<mixed>  $list
+	 */
+
+	/**
+	 * @param   list<string>  $candidates
+	 *
+	 * @return list<string>
+	 */
+	private function orderCandidates(array $candidates): array {
+		$candidates = array_values(array_unique($candidates));
+		$nonEmpty = array_values(array_filter($candidates, static fn(string $c): bool => $c !== ''));
+		$hasRoot = in_array('', $candidates, true);
+
+		return $hasRoot? array_merge($nonEmpty, ['']) : $nonEmpty;
+	}
+
+	private function isScalarList(array $list): bool {
+		foreach($list as $item) {
+			if(is_array($item)) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 }
