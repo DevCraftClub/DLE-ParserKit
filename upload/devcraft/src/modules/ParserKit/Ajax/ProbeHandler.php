@@ -9,8 +9,8 @@ use DevCraft\Core\Http\AjaxRequest;
 use DevCraft\Core\Http\JsonResponse;
 use DevCraft\Core\Interfaces\AjaxHandlerInterface;
 use DevCraft\Core\Interfaces\ResponseInterface;
+use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
-use DevCraft\Modules\ParserKit\Services\BrokenTagService;
 use DevCraft\Modules\ParserKit\Services\DonorProbeCoordinator;
 
 /**
@@ -28,21 +28,9 @@ final class ProbeHandler implements AjaxHandlerInterface {
 			return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
 		}
 
-		$search = array_key_exists('search', $request->data)
-			? trim((string) $request->data['search'])
-			: NULL;
-		$schemaMerge = trim((string) ($request->data['schema_merge'] ?? 'keep'));
-
 		$coordinator = new DonorProbeCoordinator();
-
-		try {
-			$result = $coordinator->probeExisting($item, $search, $schemaMerge);
-		} catch(\Throwable $e) {
-			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
-		}
-
+		$result = $coordinator->probeExisting($item);
 		$repo->saveEntity($result['donor']);
-		(new BrokenTagService())->refreshForDonor($result['donor']);
 
 		if($result['snapshot'] === NULL) {
 			return JsonResponse::ok([
@@ -51,23 +39,13 @@ final class ProbeHandler implements AjaxHandlerInterface {
 			]);
 		}
 
-		$snap = $result['snapshot'];
-		$payload = [
-			'schema'                 => $snap->toArray(),
-			'fields'                 => $snap->fieldsToArray(),
-			'primary_key_candidates' => $snap->primary_key_candidates,
-			'list_node'              => $snap->list_node,
-			'list_node_candidates'   => $snap->list_node_candidates,
-			'last_probe_status'      => $result['donor']->last_probe_status,
-		];
-
-		$sample = $result['donor']->getSampleRecord();
-
-		if($sample !== NULL) {
-			$payload['sample_record'] = $sample;
-		}
-
-		return JsonResponse::ok($payload);
+		return JsonResponse::ok([
+			'schema'                => $result['snapshot']->fieldsToArray(),
+			'primary_key_candidates'=> $result['snapshot']->primary_key_candidates,
+			'list_node'             => $result['snapshot']->list_node,
+			'list_node_candidates'  => $result['snapshot']->list_node_candidates,
+			'last_probe_status'     => $result['donor']->last_probe_status,
+		]);
 	}
 
 }

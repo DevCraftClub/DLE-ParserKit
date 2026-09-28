@@ -1,0 +1,616 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DevCraft\Modules\ParserKit\Services\UserAgent;
+
+use DevCraft\Core\Application;
+use DevCraft\Core\Support\DataManager;
+use DevCraft\Modules\ParserKit\Models\UserAgent;
+use DevCraft\Modules\ParserKit\ParserKitIdentity;
+use DevCraft\Modules\ParserKit\Repositories\UserAgentRepository;
+
+/**
+ * Пул User-Agent: генерация, разбор, ротация, renew.
+ */
+final class UserAgentPoolService {
+
+	private readonly LocalUserAgentParser $parser;
+
+	private readonly UserAgentGeneratorFactory $factory;
+
+	private bool $migrated = false;
+
+	public function __construct(
+		?LocalUserAgentParser $parser = NULL,
+		?UserAgentGeneratorFactory $factory = NULL,
+	) {
+		$this->parser = $parser ?? new LocalUserAgentParser();
+		$this->factory = $factory ?? new UserAgentGeneratorFactory();
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	public function moduleConfig(): array {
+		$config = DataManager::getConfig(ParserKitIdentity::code());
+
+		return is_array($config)? $config : [];
+	}
+
+	/**
+	 * @return list<array<string, mixed>>
+	 */
+	public function listRows(int $limit = 500): array {
+		$this->migrateLegacyIfNeeded();
+		$out = [];
+
+		foreach($this->repo()->findAllNewestFirst($limit) as $row) {
+			$out[] = $this->rowToArray($row);
+		}
+
+		return $out;
+	}
+
+	public function count(): int {
+		$this->migrateLegacyIfNeeded();
+
+		return $this->repo()->countAll();
+	}
+
+	/**
+	 * @return array{ok:bool,added:int,error:?string,items:list<array<string, mixed>>}
+	 */
+	public function generateMany(int $n): array {
+		$this->migrateLegacyIfNeeded();
+		$config = $this->moduleConfig();
+		$batch = max(1, (int) ($config['ua_rotate_batch'] ?? 20));
+		$n = max(1, min($n, $batch));
+		$provider = (string) ($config['ua_provider'] ?? 'api_ninjas');
+
+		if($provider === 'local') {
+			return [
+				'ok'    => false,
+				'added' => 0,
+				'error' => __('Локальный режим не генерирует строки через API. Разберите или добавьте строки вручную.'),
+				'items' => [],
+			];
+		}
+
+		if(!$this->factory->hasKey($config)) {
+			return [
+				'ok'    => false,
+				'added' => 0,
+				'error' => __('Не задан ключ выбранного сервиса генерации'),
+				'items' => [],
+			];
+		}
+
+		$generator = $this->factory->make($config);
+		$source = $this->factory->providerToUaSource($config);
+		$added = 0;
+		$items = [];
+
+		try {
+			for($i = 0; $i < $n; $i++) {
+				$ua = UserAgentConfigHelper::applyDefaultSuffix($generator->generate($config), $config);
+				$row = $this->persistGenerated($ua, $source, false);
+
+				if($row !== NULL) {
+					$added++;
+					$items[] = $this->rowToArray($row);
+				}
+			}
+		} catch(\Throwable $e) {
+			return [
+				'ok'    => false,
+				'added' => $added,
+				'error' => $e->getMessage(),
+				'items' => $items,
+			];
+		}
+
+		return [
+			'ok'    => true,
+			'added' => $added,
+			'error' => NULL,
+			'items' => $items,
+		];
+	}
+
+	/**
+	 * @param   list<string>  $lines
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	public function parseLines(array $lines): array {
+		$out = [];
+
+		foreach($lines as $line) {
+			$line = trim((string) $line);
+
+			if($line === '') {
+				continue;
+			}
+
+			$out[] = $this->parser->parse($line)->toArray();
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Добавить строку: parse → local, as-is без parse meta → custom.
+	 *
+	 * @param   list<string>|null  $os
+	 * @param   list<string>|null  $browsers
+	 * @param   list<string>|null  $devices
+	 */
+	public function addEntry(
+		string $ua,
+		string $source = 'custom',
+		bool $parseMeta = true,
+		bool $autoRenew = false,
+		?array $os = NULL,
+		?array $browsers = NULL,
+		?array $devices = NULL,
+	): ?UserAgent {
+		$this->migrateLegacyIfNeeded();
+		$ua = trim($ua);
+
+		if($ua === '') {
+			return NULL;
+		}
+
+		if(!in_array($source, UserAgent::SOURCES, true)) {
+			$source = 'custom';
+		}
+
+		if($parseMeta && $source === 'custom') {
+			$source = 'local';
+		}
+
+		$entity = new UserAgent();
+		$entity->additional_info = $ua;
+		$entity->ua_source = $source;
+		$entity->auto_renew = $autoRenew && in_array($source, ['apininja', 'apilayer'], true);
+
+		if($os !== NULL) {
+			$entity->setOperatingSystems($os);
+		}
+
+		if($browsers !== NULL) {
+			$entity->setBrowsers($browsers);
+		}
+
+		if($devices !== NULL) {
+			$entity->setDevices($devices);
+		}
+
+		if($parseMeta) {
+			$this->applyParseToEntity($entity, $ua);
+		}
+
+		if($this->findDuplicate($entity) !== NULL) {
+			return NULL;
+		}
+
+		$this->repo()->saveEntity($entity);
+
+		return $entity;
+	}
+
+	/**
+	 * @param   list<string>|null  $os
+	 * @param   list<string>|null  $browsers
+	 * @param   list<string>|null  $devices
+	 */
+	public function updateEntry(
+		int $id,
+		?array $os = NULL,
+		?array $browsers = NULL,
+		?array $devices = NULL,
+		?string $additionalInfo = NULL,
+		?string $source = NULL,
+		?bool $autoRenew = NULL,
+	): bool {
+		$this->migrateLegacyIfNeeded();
+		$entity = $this->repo()->findOneById($id);
+
+		if($entity === NULL) {
+			return false;
+		}
+
+		if($os !== NULL) {
+			$entity->setOperatingSystems($os);
+		}
+
+		if($browsers !== NULL) {
+			$entity->setBrowsers($browsers);
+		}
+
+		if($devices !== NULL) {
+			$entity->setDevices($devices);
+		}
+
+		if($additionalInfo !== NULL) {
+			$entity->additional_info = $additionalInfo;
+		}
+
+		if($source !== NULL && in_array($source, UserAgent::SOURCES, true)) {
+			$entity->ua_source = $source;
+		}
+
+		if($autoRenew !== NULL) {
+			$entity->auto_renew = $autoRenew && in_array($entity->ua_source, ['apininja', 'apilayer'], true);
+		}
+
+		$this->repo()->saveEntity($entity);
+
+		return true;
+	}
+
+	/**
+	 * @param   list<int>  $ids
+	 */
+	public function deleteIds(array $ids): int {
+		$this->migrateLegacyIfNeeded();
+
+		return $this->repo()->deleteByIds($ids);
+	}
+
+	public function pickRandomString(): ?string {
+		$this->migrateLegacyIfNeeded();
+		$row = $this->repo()->pickRandom();
+
+		if($row === NULL) {
+			return NULL;
+		}
+
+		$ua = $row->generateUaString();
+
+		return $ua !== ''? $ua : NULL;
+	}
+
+	/**
+	 * Обновить строки с auto_renew через API.
+	 *
+	 * @return array{ok:bool,renewed:int,error:?string}
+	 */
+	public function renewAutoRows(): array {
+		$this->migrateLegacyIfNeeded();
+		$config = $this->moduleConfig();
+		$batch = max(1, (int) ($config['ua_rotate_batch'] ?? 20));
+		$rows = $this->repo()->findAutoRenewApi($batch);
+		$renewed = 0;
+
+		if($rows === []) {
+			return ['ok' => true, 'renewed' => 0, 'error' => NULL];
+		}
+
+		try {
+			foreach($rows as $row) {
+				$rowConfig = $config;
+				$rowConfig['ua_provider'] = $row->ua_source === 'apilayer'? 'apilayer' : 'api_ninjas';
+
+				if(!$this->factory->hasKey($rowConfig)) {
+					continue;
+				}
+
+				$overrides = [
+					'os'      => UserAgentConfigHelper::pickOne($row->getOperatingSystems()),
+					'browser' => UserAgentConfigHelper::pickOne($row->getBrowsers()),
+					'device'  => UserAgentConfigHelper::pickOne($row->getDevices()),
+				];
+				$generator = $this->factory->make($rowConfig);
+				$ua = UserAgentConfigHelper::applyDefaultSuffix(
+					$generator->generate($rowConfig, array_filter($overrides, static fn(string $v): bool => $v !== '')),
+					$config,
+				);
+				$row->additional_info = $ua;
+				$this->applyParseToEntity($row, $ua);
+				$this->repo()->saveEntity($row);
+				$renewed++;
+			}
+		} catch(\Throwable $e) {
+			return ['ok' => false, 'renewed' => $renewed, 'error' => $e->getMessage()];
+		}
+
+		return ['ok' => true, 'renewed' => $renewed, 'error' => NULL];
+	}
+
+	/**
+	 * @return array{ok:bool,message:string,count:int}
+	 */
+	public function rotate(): array {
+		$this->migrateLegacyIfNeeded();
+		$config = $this->moduleConfig();
+
+		if(empty($config['ua_rotate_enabled'])) {
+			$message = __('Ротация выключена в настройках');
+			$this->rememberRotate($message);
+
+			return ['ok' => false, 'message' => $message, 'count' => $this->count()];
+		}
+
+		$renew = $this->renewAutoRows();
+		$parts = [];
+
+		if($renew['renewed'] > 0) {
+			$parts[] = __('Обновлено строк: ') . $renew['renewed'];
+		}
+
+		if($renew['error'] !== NULL) {
+			$parts[] = $renew['error'];
+		}
+
+		$provider = (string) ($config['ua_provider'] ?? 'api_ninjas');
+
+		if($provider === 'local') {
+			$message = $parts !== []? implode('. ', $parts) : __('Локальный режим: только renew API-строк, пополнение пула пропущено');
+			$this->rememberRotate($message);
+
+			return ['ok' => $renew['ok'], 'message' => $message, 'count' => $this->count()];
+		}
+
+		if(!$this->factory->hasKey($config)) {
+			$message = __('Не задан ключ выбранного сервиса генерации');
+
+			if($parts !== []) {
+				$message = implode('. ', $parts) . '. ' . $message;
+			}
+
+			$this->rememberRotate($message);
+
+			return ['ok' => false, 'message' => $message, 'count' => $this->count()];
+		}
+
+		$mode = (string) ($config['ua_rotate_mode'] ?? 'topup');
+		$target = max(1, (int) ($config['ua_pool_size'] ?? 50));
+		$batch = max(1, (int) ($config['ua_rotate_batch'] ?? 20));
+		$repo = $this->repo();
+
+		if($mode === 'refill') {
+			$repo->deleteAll();
+		}
+
+		$need = max(0, $target - $repo->countAll());
+		$toGenerate = min($need, $batch);
+
+		if($toGenerate < 1) {
+			$message = $parts !== []? implode('. ', $parts) . '. ' . __('Пул уже заполнен') : __('Пул уже заполнен');
+			$this->rememberRotate($message);
+
+			return ['ok' => true, 'message' => $message, 'count' => $repo->countAll()];
+		}
+
+		$result = $this->generateMany($toGenerate);
+
+		if(!$result['ok']) {
+			$message = (string) ($result['error'] ?? __('Ошибка генерации'));
+
+			if($parts !== []) {
+				$message = implode('. ', $parts) . '. ' . $message;
+			}
+
+			$this->rememberRotate($message);
+
+			return ['ok' => false, 'message' => $message, 'count' => $repo->countAll()];
+		}
+
+		$count = $repo->countAll();
+		$parts[] = __('Добавлено строк: ') . $result['added'];
+		$parts[] = __('В пуле сейчас: ') . $count;
+		$message = implode('. ', $parts);
+		$this->rememberRotate($message);
+
+		return ['ok' => true, 'message' => $message, 'count' => $count];
+	}
+
+	/**
+	 * Одноразовый перенос legacy-колонок без DDL в install.xml.
+	 */
+	public function migrateLegacyIfNeeded(): void {
+		if($this->migrated) {
+			return;
+		}
+
+		$this->migrated = true;
+		$config = $this->moduleConfig();
+
+		if(!empty($config['ua_pool_schema_v2'])) {
+			return;
+		}
+
+		try {
+			$db = Application::instance()->database();
+			$prefix = DataManager::getPrefix();
+			$table = $prefix . '_parserkit_user_agents';
+			$colStmt = $db->query('SHOW COLUMNS FROM `' . str_replace('`', '``', $table) . '`');
+			$cols = [];
+
+			foreach($colStmt as $row) {
+				$name = is_array($row)? (string) ($row['Field'] ?? $row['field'] ?? '') : '';
+
+				if($name !== '') {
+					$cols[] = $name;
+				}
+			}
+
+			if($cols === [] || !in_array('user_agent', $cols, true)) {
+				$config['ua_pool_schema_v2'] = 1;
+				DataManager::saveConfig(ParserKitIdentity::code(), $config);
+
+				return;
+			}
+
+			$hasNew = in_array('additional_info', $cols, true);
+			$dataStmt = $db->query('SELECT * FROM `' . str_replace('`', '``', $table) . '`');
+
+			foreach($dataStmt as $raw) {
+				if(!is_array($raw)) {
+					continue;
+				}
+
+				$legacyUa = trim((string) ($raw['user_agent'] ?? ''));
+
+				if($legacyUa === '') {
+					continue;
+				}
+
+				$id = (int) ($raw['id'] ?? 0);
+				$entity = $id > 0? $this->repo()->findOneById($id) : NULL;
+
+				if($entity === NULL) {
+					if($hasNew) {
+						continue;
+					}
+
+					$entity = new UserAgent();
+				}
+
+				$entity->additional_info = $legacyUa;
+				$source = strtolower(trim((string) ($raw['source'] ?? 'custom')));
+				$entity->ua_source = match ($source) {
+					'ninjas', 'apininja', 'api_ninjas' => 'apininja',
+					'apilayer' => 'apilayer',
+					'local' => 'local',
+					default => 'custom',
+				};
+				$entity->auto_renew = false;
+				$metaJson = (string) ($raw['meta_json'] ?? '');
+				$meta = $metaJson !== ''? json_decode($metaJson, true) : NULL;
+
+				if(is_array($meta)) {
+					$os = trim((string) ($meta['os'] ?? ''));
+					$browser = trim((string) ($meta['browser'] ?? ''));
+					$device = trim((string) ($meta['device_type'] ?? $meta['device'] ?? ''));
+					$entity->setOperatingSystems($os !== ''? [$os] : []);
+					$entity->setBrowsers($browser !== ''? [$browser] : []);
+					$entity->setDevices($device !== ''? [$device] : []);
+				} else {
+					$this->applyParseToEntity($entity, $legacyUa);
+				}
+
+				$this->repo()->saveEntity($entity);
+			}
+
+			$config['ua_pool_schema_v2'] = 1;
+			DataManager::saveConfig(ParserKitIdentity::code(), $config);
+		} catch(\Throwable) {
+			// Таблицы ещё нет или Cycle ещё не создал — пропуск.
+		}
+	}
+
+	private function persistGenerated(string $ua, string $source, bool $autoRenew): ?UserAgent {
+		$ua = trim($ua);
+
+		if($ua === '') {
+			return NULL;
+		}
+
+		$entity = new UserAgent();
+		$entity->additional_info = $ua;
+		$entity->ua_source = $source;
+		$entity->auto_renew = $autoRenew;
+		$this->applyParseToEntity($entity, $ua);
+
+		if($this->findDuplicate($entity) !== NULL) {
+			return NULL;
+		}
+
+		$this->repo()->saveEntity($entity);
+
+		return $entity;
+	}
+
+	private function applyParseToEntity(UserAgent $entity, string $ua): void {
+		$parsed = $this->parser->parse($ua);
+
+		if(!$parsed->valid) {
+			return;
+		}
+
+		if($parsed->os !== '') {
+			$entity->setOperatingSystems([$parsed->os]);
+		}
+
+		if($parsed->browser !== '') {
+			$browser = $parsed->browser;
+
+			if($parsed->browser_version !== '') {
+				$browser .= ' ' . $parsed->browser_version;
+			}
+
+			$entity->setBrowsers([$browser]);
+		}
+
+		$device = $parsed->device_type !== ''? $parsed->device_type : $parsed->device;
+
+		if($device !== '') {
+			$entity->setDevices([$device]);
+		}
+	}
+
+	private function findDuplicate(UserAgent $entity): ?UserAgent {
+		$info = trim((string) ($entity->additional_info ?? ''));
+
+		if($info !== '') {
+			$byInfo = $this->repo()->findByAdditionalInfo($info);
+
+			if($byInfo !== NULL && ($entity->id() === 0 || $byInfo->id() !== $entity->id())) {
+				return $byInfo;
+			}
+		}
+
+		$needle = $entity->generateUaString();
+
+		if($needle === '') {
+			return NULL;
+		}
+
+		foreach($this->repo()->findAllNewestFirst(5000) as $row) {
+			if($entity->id() > 0 && $row->id() === $entity->id()) {
+				continue;
+			}
+
+			if($row->generateUaString() === $needle) {
+				return $row;
+			}
+		}
+
+		return NULL;
+	}
+
+	private function rememberRotate(string $message): void {
+		$config = $this->moduleConfig();
+		$config['ua_rotate_last_at'] = date('c');
+		$config['ua_rotate_last_message'] = $message;
+		DataManager::saveConfig(ParserKitIdentity::code(), $config);
+	}
+
+	private function repo(): UserAgentRepository {
+		/** @var UserAgentRepository $repo */
+		$repo = Application::instance()->database()->repository(UserAgent::class);
+
+		return $repo;
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function rowToArray(UserAgent $row): array {
+		return [
+			'id'                => $row->id(),
+			'operating_system'  => $row->getOperatingSystems(),
+			'browser'           => $row->getBrowsers(),
+			'device'            => $row->getDevices(),
+			'additional_info'   => $row->additional_info,
+			'ua_source'         => $row->ua_source,
+			'auto_renew'        => $row->auto_renew,
+			'ua_string'         => $row->generateUaString(),
+			'created_at'        => $row->createdAt()->format('c'),
+		];
+	}
+
+}

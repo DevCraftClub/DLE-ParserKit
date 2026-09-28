@@ -29,16 +29,15 @@ final class PrimaryKeyHintService {
 
 		foreach($fields as $field) {
 			if($field instanceof DiscoveredField) {
-				if($field->present && $field->path !== '' && $field->role === DiscoveredField::ROLE_LEAF) {
+				if($field->present && $field->path !== '') {
 					$paths[] = $field->path;
 				}
 				continue;
 			}
 
 			$path = (string) ($field['path'] ?? '');
-			$role = (string) ($field['role'] ?? DiscoveredField::ROLE_LEAF);
 
-			if($path !== '' && ($field['present'] ?? true) && $role !== DiscoveredField::ROLE_GROUP) {
+			if($path !== '' && ($field['present'] ?? true)) {
 				$paths[] = $path;
 			}
 		}
@@ -51,12 +50,7 @@ final class PrimaryKeyHintService {
 			$lower = strtolower($path);
 
 			foreach(self::RANK as $idx => $needle) {
-				$n = strtolower($needle);
-				if(
-					$lower === $n
-					|| str_starts_with($lower, $n . '.')
-					|| str_ends_with($lower, '.' . $n)
-				) {
+				if($lower === strtolower($needle) || str_ends_with($lower, '.' . strtolower($needle))) {
 					$score = $idx;
 					break;
 				}

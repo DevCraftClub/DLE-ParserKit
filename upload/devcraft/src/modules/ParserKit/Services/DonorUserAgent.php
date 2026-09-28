@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DevCraft\Modules\ParserKit\Services;
+
+use DevCraft\Core\Support\DataManager;
+use DevCraft\Modules\ParserKit\Models\Donor;
+use DevCraft\Modules\ParserKit\ParserKitIdentity;
+use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentConfigHelper;
+use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentGeneratorFactory;
+use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentPoolService;
+
+/**
+ * Выбор User-Agent для HTTP-запроса к донору.
+ */
+final class DonorUserAgent {
+
+	public const MODES = ['fixed', 'pool', 'fresh'];
+
+	/**
+	 * @param   array<string, mixed>|null  $config
+	 */
+	public function resolve(Donor $donor, ?array $config = NULL): string {
+		$config ??= $this->moduleConfig();
+		$mode = (string) ($donor->user_agent_mode ?? 'fixed');
+
+		if(!in_array($mode, self::MODES, true)) {
+			$mode = 'fixed';
+		}
+
+		return match ($mode) {
+			'pool'  => $this->fromPool($config),
+			'fresh' => $this->fresh($config),
+			default => $this->fixed($donor, $config),
+		};
+	}
+
+	/**
+	 * @param   array<string, mixed>  $config
+	 */
+	private function fixed(Donor $donor, array $config): string {
+		$custom = trim((string) ($donor->user_agent_custom ?? ''));
+
+		if($custom !== '') {
+			return $custom;
+		}
+
+		$fallback = trim((string) ($config['http_user_agent'] ?? ''));
+
+		return $fallback !== ''? $fallback : 'DLE-ParserKit/210.1.0';
+	}
+
+	/**
+	 * @param   array<string, mixed>  $config
+	 */
+	private function fromPool(array $config): string {
+		$picked = (new UserAgentPoolService())->pickRandomString();
+
+		if($picked !== NULL && $picked !== '') {
+			return $picked;
+		}
+
+		$fallback = trim((string) ($config['http_user_agent'] ?? ''));
+
+		return $fallback !== ''? $fallback : 'DLE-ParserKit/210.1.0';
+	}
+
+	/**
+	 * @param   array<string, mixed>  $config
+	 */
+	private function fresh(array $config): string {
+		$factory = new UserAgentGeneratorFactory();
+
+		if(!$factory->hasKey($config)) {
+			throw new \RuntimeException(__('Не задан ключ выбранного сервиса генерации'));
+		}
+
+		$ua = $factory->make($config)->generate($config);
+
+		return UserAgentConfigHelper::applyDefaultSuffix($ua, $config);
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function moduleConfig(): array {
+		$config = DataManager::getConfig(ParserKitIdentity::code());
+
+		return is_array($config)? $config : [];
+	}
+
+}

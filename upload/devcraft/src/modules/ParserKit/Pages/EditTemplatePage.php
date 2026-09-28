@@ -6,14 +6,11 @@ namespace DevCraft\Modules\ParserKit\Pages;
 
 use DevCraft\Core\Application;
 use DevCraft\Core\Abstracts\AbstractPage;
-use DevCraft\Core\Support\DleDataService;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
-use DevCraft\Modules\ParserKit\Services\BrokenTagService;
-use DevCraft\Modules\ParserKit\Services\Dto\DiscoveredField;
 use DevCraft\Modules\ParserKit\Services\PrimaryKeyHintService;
 
 /**
@@ -61,33 +58,15 @@ final class EditTemplatePage extends AbstractPage {
 			}
 		}
 
-		$leafFields = array_values(array_filter(
-			$schemaFields,
-			static fn(array $f): bool => (($f['role'] ?? DiscoveredField::ROLE_LEAF) !== DiscoveredField::ROLE_GROUP),
-		));
-
 		$graph = $item?->getFieldGraphArray() ?? [
-			'nodes'          => [],
-			'edges'          => [],
-			'primaryKeyPath' => '',
-			'mappings'       => [],
+			'nodes'           => [],
+			'edges'           => [],
+			'primaryKeyPath'  => '',
+			'mappings'        => [],
 		];
 
 		if($item !== NULL && $item->primary_key_path !== '') {
 			$graph['primaryKeyPath'] = $item->primary_key_path;
-		}
-
-		$schemaEmpty = $selectedDonorId > 0 && $leafFields === [];
-
-		$brokenService = new BrokenTagService();
-		$brokenNames = [];
-		$brokenTargets = [];
-		$pkBroken = false;
-
-		if($item !== NULL && $selectedDonorId > 0) {
-			$brokenNames = $brokenService->listBrokenNames($item, $schemaFields);
-			$brokenTargets = $brokenService->listBrokenTargets($item, $schemaFields);
-			$pkBroken = $brokenService->isPrimaryKeyBroken($item, $schemaFields);
 		}
 
 		return [
@@ -104,62 +83,16 @@ final class EditTemplatePage extends AbstractPage {
 					'type_list'          => $item?->typeList() ?? ['addnews', 'editnews'],
 					'field_graph'        => json_encode($graph, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
 					'primary_key_path'   => $item?->primary_key_path ?? ($pkCandidates[0] ?? ''),
-					'list_label_expr'    => $item?->list_label_expr ?? '',
 					'has_broken_tags'    => $item?->has_broken_tags ?? false,
 					'active'             => $item?->active ?? true,
 				],
-				'donors'                 => $donorOpts,
-				'schema_fields'          => $schemaFields,
-				'leaf_fields'            => $leafFields,
-				'schema_empty'           => $schemaEmpty,
-				'news_fields'            => $this->buildNewsFields(),
-				'primary_key_candidates' => $pkCandidates,
-				'condition_fields'       => $this->buildConditionFields($leafFields),
-				'broken_names'           => $brokenNames,
-				'broken_targets'         => $brokenTargets,
-				'pk_broken'              => $pkBroken,
-				'list_url'               => '?mod=' . $mod . '&action=templates',
+				'donors'               => $donorOpts,
+				'schema_fields'        => $schemaFields,
+				'primary_key_candidates'=> $pkCandidates,
+				'condition_fields'     => $this->buildConditionFields($schemaFields),
+				'list_url'             => '?mod=' . $mod . '&action=templates',
 			],
 		];
-	}
-
-	/**
-	 * @return list<array{value:string,label:string}>
-	 */
-	private function buildNewsFields(): array {
-		$fields = [
-			['value' => 'title', 'label' => __('Заголовок') . ' (title)'],
-			['value' => 'short_story', 'label' => __('Краткое описание') . ' (short_story)'],
-			['value' => 'full_story', 'label' => __('Полный текст') . ' (full_story)'],
-			['value' => 'tags', 'label' => __('Теги') . ' (tags)'],
-			['value' => 'keywords', 'label' => __('Ключевые слова') . ' (keywords)'],
-			['value' => 'descr', 'label' => __('Meta description') . ' (descr)'],
-			['value' => 'alt_name', 'label' => __('ЧПУ') . ' (alt_name)'],
-		];
-
-		try {
-			$xfields = DleDataService::postXfields();
-		} catch(\Throwable) {
-			$xfields = [];
-		}
-
-		foreach($xfields as $name => $meta) {
-			$name = (string) $name;
-
-			if($name === '') {
-				continue;
-			}
-
-			$type = is_array($meta)? (string) ($meta['type'] ?? $meta['typefield'] ?? '') : '';
-			$label = is_array($meta)? (string) ($meta['description'] ?? $meta['title'] ?? $name) : $name;
-			$suffix = $type !== ''? ' (' . $name . ', ' . $type . ')' : ' (' . $name . ')';
-			$fields[] = [
-				'value' => 'xfields.' . $name,
-				'label' => $label . $suffix,
-			];
-		}
-
-		return $fields;
 	}
 
 	/**

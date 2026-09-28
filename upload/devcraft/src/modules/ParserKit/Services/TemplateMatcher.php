@@ -8,9 +8,6 @@ use DevCraft\Modules\ParserKit\Models\FillTemplate;
 
 /**
  * Отбор шаблонов по условиям формы новости и полям записи донора.
- *
- * Связь условий: `condition_relation` = `and`|`or` (по умолчанию `and`).
- * Источники условия: news / category / xfields / donor_record.
  */
 final class TemplateMatcher {
 

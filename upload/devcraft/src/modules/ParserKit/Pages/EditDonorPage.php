@@ -29,26 +29,6 @@ final class EditDonorPage extends AbstractPage {
 
 		$fields = $item?->getSchemaFields() ?? [];
 		$pkHints = (new PrimaryKeyHintService())->rank($fields);
-		$listNode = $item?->list_node;
-		$choice = 'auto';
-
-		if($listNode === '') {
-			$choice = 'root';
-		} elseif($listNode !== NULL) {
-			$choice = 'custom';
-		}
-
-		$candidates = [''];
-
-		foreach($fields as $f) {
-			$path = (string) ($f['path'] ?? '');
-
-			if($path !== '' && !str_contains($path, '.')) {
-				$candidates[] = $path;
-			}
-		}
-
-		$candidates = array_values(array_unique($candidates));
 
 		return [
 			'view' => 'parserkit/edit_donor.twig',
@@ -58,20 +38,14 @@ final class EditDonorPage extends AbstractPage {
 					'id'                => $item?->id() ?? 0,
 					'name'              => $item?->name ?? '',
 					'url'               => $item?->url ?? '',
-					'record_url'        => $item?->record_url ?? '',
-					'list_node'         => $listNode ?? '',
-					'list_node_choice'  => $choice,
+					'list_node'         => $item?->list_node ?? '',
 					'last_probe_status' => $item?->last_probe_status ?? 'never',
 					'last_probe_error'  => $item?->last_probe_error ?? '',
 					'active'            => $item?->active ?? true,
 					'schema_fields'     => $fields,
-					'request_params'    => $item?->getRequestParams() ?? [],
-					'search_default'    => $item?->search_default ?? '',
-					'auth'              => $item?->getAuth() ?? ['type' => 'none'],
 				],
-				'list_node_candidates'   => $candidates,
 				'primary_key_candidates' => $pkHints,
-				'list_url'               => '?mod=' . $mod . '&action=donors',
+				'list_url'                 => '?mod=' . $mod . '&action=donors',
 			],
 		];
 	}

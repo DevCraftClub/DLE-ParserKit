@@ -69,20 +69,9 @@ final class FillHandler implements AjaxHandlerInterface {
 			return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 		}
 
-		$search = array_key_exists('search', $request->data)
-			? trim((string) $request->data['search'])
-			: NULL;
-
 		if($request->method === 'fill_list') {
 			try {
-				$result = $fill->listRecords($donor, $template, $search);
-
-				if($result['sample_tree'] !== NULL) {
-					$donor->setSampleRecord($result['sample_tree']);
-					$donorRepo->saveEntity($donor);
-				}
-
-				return JsonResponse::ok(['records' => $result['records']]);
+				return JsonResponse::ok(['records' => $fill->listRecords($donor, $template)]);
 			} catch(\Throwable $e) {
 				return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'parse_error', 422);
 			}
@@ -96,7 +85,7 @@ final class FillHandler implements AjaxHandlerInterface {
 			}
 
 			try {
-				return JsonResponse::ok(['record' => $fill->fetchRecord($donor, $template, $key, $search)->toArray()]);
+				return JsonResponse::ok(['record' => $fill->fetchRecord($donor, $template, $key)->toArray()]);
 			} catch(\Throwable $e) {
 				return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'parse_error', 422);
 			}
@@ -113,7 +102,7 @@ final class FillHandler implements AjaxHandlerInterface {
 			$confirm = !empty($request->data['confirm_overwrite']);
 
 			try {
-				$draft = $fill->applyDraft($donor, $template, $key, $formSnapshot, $confirm, $search);
+				$draft = $fill->applyDraft($donor, $template, $key, $formSnapshot, $confirm);
 
 				return JsonResponse::ok($draft->toArray());
 			} catch(\Throwable $e) {

@@ -1,0 +1,109 @@
+<div class="container-fluid" id="parserkit-user-agents-page"
+	 data-ua-batch="{{ ua_rotate_batch|default(20) }}">
+	<div class="d-flex flex-justify-between flex-align-center mb-4">
+		<h4 class="m-0">{{ page_title }}</h4>
+		<a href="{{ settings_url }}" class="button"><span class="mif-cog"></span> {{ 'Настройки'|trans }}</a>
+	</div>
+
+	<div class="remark info mb-4">
+		<p class="m-0">{{ 'Генерировать строки — через API (нужен ключ в настройках). Разбирать готовую строку можно без сети на этой странице.'|trans }}</p>
+	</div>
+
+	<div class="row mb-4">
+		<div class="cell-md-4">
+			<label>{{ 'Сгенерировать N строк'|trans }}</label>
+			<div class="d-flex flex-align-center">
+				<input type="number" id="parserkit-ua-generate-n" data-role="input" min="1" max="{{ ua_rotate_batch }}" value="5" class="mr-2">
+				<button type="button" class="button primary" id="parserkit-ua-generate-btn">{{ 'Сгенерировать'|trans }}</button>
+			</div>
+			<small class="text-muted">{{ 'Не больше лимита из настроек за один раз.'|trans }}</small>
+		</div>
+		<div class="cell-md-4">
+			<button type="button" class="button secondary mt-6" id="parserkit-ua-rotate-btn">{{ 'Ротация сейчас'|trans }}</button>
+		</div>
+		<div class="cell-md-4">
+			<p class="m-0 mt-4"><strong>{{ 'В пуле'|trans }}:</strong> <span id="parserkit-ua-count">{{ pool_count }}</span></p>
+			{% if ua_rotate_last_at %}
+				<p class="text-small text-muted m-0 mt-1">{{ 'Последняя ротация'|trans }}: {{ ua_rotate_last_at }}</p>
+			{% endif %}
+			{% if ua_rotate_last_message %}
+				<p class="text-small m-0">{{ ua_rotate_last_message }}</p>
+			{% endif %}
+		</div>
+	</div>
+
+	{% if cron_url %}
+		<div class="remark mb-4">
+			<label>{{ 'URL для внешнего крона'|trans }}</label>
+			<input type="text" data-role="input" readonly class="w-100" value="{{ cron_url|e('html_attr') }}">
+			<small class="text-muted">{{ 'Пример crontab: раз в сутки — curl -fsS «URL»'|trans }}</small>
+		</div>
+	{% else %}
+		<div class="remark warning mb-4">{{ 'Задайте секрет URL крона в настройках модуля, если нужен внешний вызов.'|trans }}</div>
+	{% endif %}
+
+	<div class="row mb-4">
+		<div class="cell-md-6">
+			<label>{{ 'Разобрать строки (по одной на строку)'|trans }}</label>
+			<textarea id="parserkit-ua-parse-text" data-role="textarea" rows="4" class="w-100" placeholder="Mozilla/5.0 …"></textarea>
+			<button type="button" class="button small mt-2" id="parserkit-ua-parse-btn">{{ 'Разобрать'|trans }}</button>
+		</div>
+		<div class="cell-md-6">
+			<label>{{ 'Добавить как есть (источник custom)'|trans }}</label>
+			<textarea id="parserkit-ua-add-text" data-role="textarea" rows="4" class="w-100" placeholder="Mozilla/5.0 …"></textarea>
+			<button type="button" class="button small mt-2" id="parserkit-ua-add-btn">{{ 'Добавить в пул'|trans }}</button>
+		</div>
+	</div>
+
+	<pre id="parserkit-ua-parse-result" class="p-2 bg-lightGray mb-4" style="display:none; white-space:pre-wrap;"></pre>
+
+	<div class="table-scrollable">
+		<table class="table striped table-border" id="parserkit-ua-table">
+			<thead>
+			<tr>
+				<th><input type="checkbox" data-role="checkbox" id="parserkit-ua-check-all"></th>
+				<th>#</th>
+				<th>{{ 'Строка UA'|trans }}</th>
+				<th>{{ 'ОС'|trans }}</th>
+				<th>{{ 'Браузер'|trans }}</th>
+				<th>{{ 'Устройство'|trans }}</th>
+				<th>{{ 'Источник'|trans }}</th>
+				<th>{{ 'Auto'|trans }}</th>
+				<th>{{ 'Создано'|trans }}</th>
+				<th>{{ 'Действие'|trans }}</th>
+			</tr>
+			</thead>
+			<tbody id="parserkit-ua-table-body">
+			{% for row in items %}
+				<tr data-ua-id="{{ row.id }}">
+					<td><input type="checkbox" data-role="checkbox" data-ua-select value="{{ row.id }}"></td>
+					<td>{{ row.id }}</td>
+					<td class="text-small"><code>{{ row.ua_string|default(row.additional_info)|default('') }}</code></td>
+					<td class="text-small">{{ row.operating_system|default([])|join(', ') }}</td>
+					<td class="text-small">{{ row.browser|default([])|join(', ') }}</td>
+					<td class="text-small">{{ row.device|default([])|join(', ') }}</td>
+					<td>{{ row.ua_source|default('') }}</td>
+					<td>{% if row.auto_renew %}<span class="mif-checkmark fg-green"></span>{% else %}—{% endif %}</td>
+					<td class="text-small">{{ row.created_at|default('') }}</td>
+					<td>
+						{% if row.ua_source in ['apininja', 'apilayer'] %}
+							<button type="button" class="button small"
+									data-ua-toggle-auto="{{ row.id }}"
+									data-ua-auto="{{ row.auto_renew ? '1' : '0' }}">
+								{{ row.auto_renew ? 'Выкл. auto'|trans : 'Вкл. auto'|trans }}
+							</button>
+						{% else %}
+							—
+						{% endif %}
+					</td>
+				</tr>
+			{% else %}
+				<tr><td colspan="10">{{ 'Пул пуст'|trans }}</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	<button type="button" class="button alert mt-2" id="parserkit-ua-delete-btn">{{ 'Удалить выбранные'|trans }}</button>
+</div>
+
+<script type="application/json" id="parserkit-ua-initial-json">{{ items|default([])|json_encode|raw }}</script>

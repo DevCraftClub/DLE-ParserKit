@@ -1,1 +1,19 @@
+<div class="container-fluid mb-4">
+	{% if ua_cron_url %}
+		<div class="remark info">
+			<p class="m-0 mb-2"><strong>{{ 'URL внешнего крона ротации User-Agent'|trans }}</strong></p>
+			<input type="text" data-role="input" readonly class="w-100" value="{{ ua_cron_url|e('html_attr') }}">
+			<small class="text-muted d-block mt-1">{{ 'Дополнительно к авто-cron DLE. Пример: curl -fsS «URL».'|trans }}</small>
+			{% if ua_rotate_last_at %}
+				<p class="text-small m-0 mt-2">{{ 'Последняя ротация'|trans }}: {{ ua_rotate_last_at }} — {{ ua_rotate_last_message }}</p>
+			{% endif %}
+		</div>
+	{% else %}
+		<div class="remark warning">
+			{{ 'Секрет URL крона пуст — внешний URL не примут. Авто-cron DLE настраивается полем ниже на вкладке User-Agent.'|trans }}
+			<a href="{{ user_agents_url }}">{{ 'Страница пула'|trans }}</a>
+		</div>
+	{% endif %}
+</div>
+
 {% include 'pages/settings.twig' %}

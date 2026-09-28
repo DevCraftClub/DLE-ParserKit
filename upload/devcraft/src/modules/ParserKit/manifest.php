@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use DevCraft\Types\AdminLink;
 use DevCraft\Types\ModuleManifest;
+use DevCraft\Builders\ComposerTypeBuilder;
 use DevCraft\Builders\ModuleAssetsBuilder;
 use DevCraft\Builders\ModuleAjaxConfigBuilder;
 use DevCraft\Builders\ModuleManifestBuilder;
@@ -14,12 +15,14 @@ use DevCraft\Modules\ParserKit\Pages\EditDonorPage;
 use DevCraft\Modules\ParserKit\Pages\TemplatesPage;
 use DevCraft\Modules\ParserKit\Pages\EditTemplatePage;
 use DevCraft\Modules\ParserKit\Pages\SettingsPage;
+use DevCraft\Modules\ParserKit\Pages\UserAgentsPage;
 use DevCraft\Modules\ParserKit\Pages\ChangelogPage;
 use DevCraft\Modules\ParserKit\Ajax\DonorHandler;
 use DevCraft\Modules\ParserKit\Ajax\ProbeHandler;
 use DevCraft\Modules\ParserKit\Ajax\TemplateHandler;
 use DevCraft\Modules\ParserKit\Ajax\SettingsHandler;
 use DevCraft\Modules\ParserKit\Ajax\FillHandler;
+use DevCraft\Modules\ParserKit\Ajax\UserAgentsHandler;
 
 /**
  * Манифест модуля ParserKit.
@@ -38,6 +41,7 @@ return ModuleManifestBuilder::create()
 		AdminLink::page(__('Главная'), 'dashboard', DashboardPage::class, 'mif-home', ParserKitIdentity::mod()),
 		AdminLink::page(__('Доноры'), 'donors', DonorsPage::class, 'mif-feed', ParserKitIdentity::mod()),
 		AdminLink::hidden('edit_donor', EditDonorPage::class),
+		AdminLink::page(__('User-Agents'), 'user_agents', UserAgentsPage::class, 'mif-laptop', ParserKitIdentity::mod()),
 		AdminLink::page(__('Шаблоны'), 'templates', TemplatesPage::class, 'mif-files-empty', ParserKitIdentity::mod()),
 		AdminLink::hidden('edit_template', EditTemplatePage::class),
 		AdminLink::page(__('Настройки'), 'settings', SettingsPage::class, 'mif-cog', ParserKitIdentity::mod()),
@@ -65,13 +69,27 @@ return ModuleManifestBuilder::create()
 				'fill_list'        => FillHandler::class,
 				'fill_fetch'       => FillHandler::class,
 				'fill_apply'       => FillHandler::class,
+				'fill_store_file'  => FillHandler::class,
+				'ua_list'          => UserAgentsHandler::class,
+				'ua_generate'      => UserAgentsHandler::class,
+				'ua_parse'         => UserAgentsHandler::class,
+				'ua_add'           => UserAgentsHandler::class,
+				'ua_save'          => UserAgentsHandler::class,
+				'ua_delete'        => UserAgentsHandler::class,
+				'ua_rotate_now'    => UserAgentsHandler::class,
+				'ua_rotate'        => UserAgentsHandler::class,
 			])
 			->publicMethod('fill_donors', FillHandler::class)
 			->publicMethod('fill_templates', FillHandler::class)
 			->publicMethod('fill_list', FillHandler::class)
 			->publicMethod('fill_fetch', FillHandler::class)
 			->publicMethod('fill_apply', FillHandler::class)
+			->publicMethod('fill_store_file', FillHandler::class)
+			->publicMethod('ua_rotate', UserAgentsHandler::class, true)
 	)
+	->composerRequired([
+		ComposerTypeBuilder::create('donatj/phpuseragentparser')->minVersion('^1.10')->hardRequired()->build(),
+	])
 	->assets(ModuleAssetsBuilder::create()
 		->js([
 			'parserkit.chain.js',

@@ -7,28 +7,22 @@ namespace DevCraft\Modules\ParserKit\Services;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\Services\Dto\NewsDraft;
 use DevCraft\Modules\ParserKit\Services\Dto\Record;
-use Throwable;
-use Twig\Environment;
-use Twig\Extension\SandboxExtension;
-use Twig\Loader\ArrayLoader;
-use Twig\Sandbox\SecurityPolicy;
 
 /**
- * Применение field_graph к полям новости DLE через Twig-песочницу.
+ * Применение field_graph к полям новости DLE.
  */
 final class FieldMapper {
 
-	private ?Environment $twig = NULL;
-
 	/**
-	 * @param   array<string, mixed>   $twigContext   Контекст от RecordContextBuilder
 	 * @param   array<string, string>  $formSnapshot  Текущие значения формы
+	 * @param   list<string>           $schemaPaths   Актуальные пути схемы
 	 */
 	public function apply(
 		FillTemplate $template,
-		array $twigContext,
+		Record $record,
 		array $formSnapshot,
 		bool $confirmOverwrite,
+		array $schemaPaths,
 	): NewsDraft {
 		$graph = $template->getFieldGraphArray();
 		$mappings = is_array($graph['mappings'] ?? NULL)? $graph['mappings'] : [];
@@ -47,12 +41,14 @@ final class FieldMapper {
 				continue;
 			}
 
-			$expr = (string) ($mapping['expr'] ?? '');
-			[$value, $warning] = $this->renderExpr($expr, $twigContext);
+			$expr = (string) ($mapping['expr'] ?? $mapping['value'] ?? '');
+			[$value, $broken] = $this->renderExpr($expr, $record->fields, $schemaPaths);
 
-			if($warning !== NULL) {
-				$warnings[] = __('Ошибка значения поля «') . $target . '»: ' . $warning;
-				$value = '';
+			if($broken !== []) {
+				foreach($broken as $tag) {
+					$warnings[] = __('Сломанный тег «') . $tag . '» — поле «' . $target . '» пропущено';
+				}
+				continue;
 			}
 
 			$current = trim((string) ($formSnapshot[$target] ?? ''));
@@ -77,82 +73,48 @@ final class FieldMapper {
 	}
 
 	/**
-	 * @param   array<string, string>        $flatFields
-	 * @param   list<array<string, mixed>>   $schemaFields
-	 */
-	public function applyRecord(
-		FillTemplate $template,
-		Record $record,
-		array $schemaFields,
-		array $formSnapshot,
-		bool $confirmOverwrite,
-		?array $nestedData = NULL,
-	): NewsDraft {
-		$context = (new RecordContextBuilder())->build($record->fields, $schemaFields, $nestedData);
-
-		return $this->apply($template, $context, $formSnapshot, $confirmOverwrite);
-	}
-
-	/**
-	 * @param   array<string, mixed>  $twigContext
+	 * @param   array<string, string>  $recordFields
+	 * @param   list<string>           $schemaPaths
 	 *
-	 * @return array{0:string,1:?string}
+	 * @return array{0:string,1:list<string>}
 	 */
-	public function renderExpr(string $expr, array $twigContext): array {
-		$expr = trim($expr);
+	private function renderExpr(string $expr, array $recordFields, array $schemaPaths): array {
+		$broken = [];
+		$out = preg_replace_callback(
+			'/\[if_([a-zA-Z0-9_.@]+)\](.*?)\[\/if_\1\]/s',
+			static function(array $m) use ($recordFields, $schemaPaths, &$broken): string {
+				$path = $m[1];
 
-		if($expr === '') {
-			return ['', NULL];
-		}
+				if(!in_array($path, $schemaPaths, true)) {
+					$broken[] = $path;
 
-		try {
-			$loader = new ArrayLoader(['expr' => $expr]);
-			$value = trim($this->twigEnvironment($loader)->render('expr', $this->stringsForTwig($twigContext)));
+					return '';
+				}
 
-			return [$value, NULL];
-		} catch(Throwable $e) {
-			return ['', $e->getMessage()];
-		}
-	}
+				$val = trim((string) ($recordFields[$path] ?? ''));
 
-	private function stringsForTwig(mixed $value): mixed {
-		if($value instanceof \DateTimeInterface) {
-			return $value->format($value->format('H:i:s') === '00:00:00'? 'Y-m-d' : 'Y-m-d H:i:s');
-		}
+				return $val !== ''? (string) $m[2] : '';
+			},
+			$expr,
+		) ?? $expr;
 
-		if(!is_array($value)) {
-			return $value;
-		}
+		$out = preg_replace_callback(
+			'/\{([a-zA-Z0-9_.@]+)\}/',
+			static function(array $m) use ($recordFields, $schemaPaths, &$broken): string {
+				$path = $m[1];
 
-		$out = [];
+				if(!in_array($path, $schemaPaths, true)) {
+					$broken[] = $path;
 
-		foreach($value as $key => $item) {
-			$out[$key] = $this->stringsForTwig($item);
-		}
+					return '';
+				}
 
-		return $out;
-	}
+				return (string) ($recordFields[$path] ?? '');
+			},
+			$out,
+		) ?? $out;
 
-	private function twigEnvironment(ArrayLoader $loader): Environment {
-		if($this->twig === NULL) {
-			$twig = new Environment($loader, [
-				'autoescape' => 'html',
-				'debug'      => false,
-			]);
-			$policy = new SecurityPolicy(
-				['if', 'for'],
-				['escape', 'default', 'date'],
-				[],
-				[],
-				[],
-			);
-			$twig->addExtension(new SandboxExtension($policy, true));
-			$this->twig = $twig;
-		} else {
-			$this->twig->setLoader($loader);
-		}
-
-		return $this->twig;
+		return [trim($out), array_values(array_unique($broken))];
 	}
 
 }

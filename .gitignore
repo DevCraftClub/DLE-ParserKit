@@ -75,10 +75,3 @@ CONTEXT.md
 AGENTS.md
 .phpunit.result.cache
 .phpunit.cache/
-
-# PHP
-vendor/
-*.log
-*.cache
-.env
-.env.*
