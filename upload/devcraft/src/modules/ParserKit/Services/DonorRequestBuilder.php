@@ -171,6 +171,10 @@ final class DonorRequestBuilder {
 			]], $formFields, true)[0]['value'] ?? '';
 		}
 
+		if($type === 'json') {
+			return $this->bodyJsonValue($value, $searchPhrase);
+		}
+
 		$value = str_replace(self::SEARCH_PLACEHOLDER, $searchPhrase, $value);
 
 		if($type === 'number') {
@@ -181,17 +185,67 @@ final class DonorRequestBuilder {
 			return in_array(strtolower($value), ['1', 'true', 'yes', 'да'], true);
 		}
 
-		if($type === 'json') {
-			$decoded = json_decode($value, true);
+		return $value;
+	}
 
-			if($value !== '' && json_last_error() !== JSON_ERROR_NONE) {
-				throw new RuntimeException(__('Вложенный JSON в теле не разбирается и не отправлен'));
-			}
-
-			return $decoded;
+	/**
+	 * Подставляет {search} в JSON-строку тела без поломки кавычек и «голого» токена.
+	 *
+	 * @return array<mixed>|scalar|null
+	 */
+	private function bodyJsonValue(string $template, string $searchPhrase): mixed {
+		if($template === '') {
+			return NULL;
 		}
 
-		return $value;
+		$sentinel = '__PK_SEARCH__';
+		$prepared = str_replace(self::SEARCH_PLACEHOLDER, $sentinel, $template);
+		// Голый токен (showId: {search}) — в кавычки, чтобы JSON разобрался; значение вернём ниже.
+		$prepared = (string) preg_replace(
+			'/(?<!["\\w])' . preg_quote($sentinel, '/') . '(?!["\\w])/',
+			'"' . $sentinel . '"',
+			$prepared,
+		);
+		$decoded = json_decode($prepared, true);
+
+		if(json_last_error() !== JSON_ERROR_NONE) {
+			throw new RuntimeException(__('Вложенный JSON в теле не разбирается и не отправлен'));
+		}
+
+		return $this->replaceSearchSentinel($decoded, $sentinel, $searchPhrase);
+	}
+
+	/**
+	 * @param   mixed  $node
+	 *
+	 * @return mixed
+	 */
+	private function replaceSearchSentinel(mixed $node, string $sentinel, string $searchPhrase): mixed {
+		if(is_string($node)) {
+			if($node === $sentinel) {
+				return is_numeric($searchPhrase) && !str_contains($searchPhrase, 'e') && !str_contains($searchPhrase, 'E')
+					? $searchPhrase + 0
+					: $searchPhrase;
+			}
+
+			if(!str_contains($node, $sentinel)) {
+				return $node;
+			}
+
+			return str_replace($sentinel, $searchPhrase, $node);
+		}
+
+		if(!is_array($node)) {
+			return $node;
+		}
+
+		$out = [];
+
+		foreach($node as $key => $child) {
+			$out[$key] = $this->replaceSearchSentinel($child, $sentinel, $searchPhrase);
+		}
+
+		return $out;
 	}
 
 	private function substitute(?string $text, string $token, string $replacement): ?string {
