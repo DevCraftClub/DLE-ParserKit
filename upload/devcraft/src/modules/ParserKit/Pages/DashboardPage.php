@@ -6,6 +6,7 @@ namespace DevCraft\Modules\ParserKit\Pages;
 
 use DevCraft\Core\Abstracts\AbstractPage;
 use DevCraft\Core\Application;
+use DevCraft\Modules\Admin\Services\DashboardPackageMetricService;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
@@ -23,6 +24,8 @@ final class DashboardPage extends AbstractPage {
 		$changelog = $plugin?->changelog() ?? [];
 		$latest    = isset($changelog[0]) ? $changelog[0]->toArray() : null;
 		$mod       = $plugin?->mod() ?? ParserKitIdentity::mod();
+		$appCode   = (string) ($meta['module_code'] ?? ParserKitIdentity::code());
+		$metrics   = new DashboardPackageMetricService();
 		$menu      = [];
 
 		if($latest !== null) {
@@ -47,6 +50,23 @@ final class DashboardPage extends AbstractPage {
 		$templates = $db->repository(FillTemplate::class)->select()->count();
 		$broken    = $db->repository(FillTemplate::class)->select()->where('has_broken_tags', true)->count();
 
+		$composerPackages = $metrics->packagesForDashboard($appCode);
+		$composer         = $composerPackages !== []
+			? [
+				'url'              => '?mod=devcraft&action=composer&' . http_build_query([
+						'filter_rules' => [
+							[
+								'field' => 'app_code',
+								'type'  => 'multi',
+								'value' => [$appCode],
+							],
+						],
+					]),
+				'missing_required' => $metrics->missingRequiredCount($appCode),
+				'packages'         => $composerPackages,
+			]
+			: null;
+
 		return [
 			'view' => 'pages/dashboard.twig',
 			'data' => [
@@ -57,10 +77,10 @@ final class DashboardPage extends AbstractPage {
 						'version'     => (string) ($meta['version'] ?? '0.0.0'),
 						'description' => (string) ($meta['description'] ?? ''),
 						'icon'        => (string) ($meta['icon'] ?? ''),
-						'docs_link'   => (string) ($meta['docsLink'] ?? ''),
-						'site_link'   => (string) ($meta['siteLink'] ?? ''),
-						'site_id'     => (int) ($meta['siteId'] ?? 0),
-						'code'        => (string) ($meta['module_code'] ?? ParserKitIdentity::code()),
+						'docsLink'    => (string) ($meta['docsLink'] ?? ''),
+						'siteLink'    => (string) ($meta['siteLink'] ?? ''),
+						'siteId'      => (int) ($meta['siteId'] ?? 0),
+						'code'        => $appCode,
 					],
 					'author'           => $context->author()->toArray(),
 					'lic_link'         => $context->licLink(),
@@ -69,6 +89,7 @@ final class DashboardPage extends AbstractPage {
 					'changelog_url'    => '?mod=' . $mod . '&action=changelog',
 					'show_assets'      => false,
 					'show_update'      => false,
+					'composer'         => $composer,
 					'stats_title'      => __('Сводка'),
 					'stats'            => [
 						[

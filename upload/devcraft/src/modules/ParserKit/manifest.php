@@ -36,7 +36,7 @@ return ModuleManifestBuilder::create()
 	->version('210.1.0')
 	->description(__('Универсальный парсер новостей на донорах'))
 	->icon('mif-search')
-	->docsLink('https://readme.devcraft.club/latest/dev/parserkit/210.1.0/')
+	->docsLink('https://readme.devcraft.club/dev/dle/parserkit/getting_started')
 	->menu([
 		AdminLink::page(__('Главная'), 'dashboard', DashboardPage::class, 'mif-home', ParserKitIdentity::mod()),
 		AdminLink::page(__('Доноры'), 'donors', DonorsPage::class, 'mif-feed', ParserKitIdentity::mod()),
