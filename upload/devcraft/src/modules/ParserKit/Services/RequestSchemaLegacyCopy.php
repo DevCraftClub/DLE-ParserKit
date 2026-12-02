@@ -56,6 +56,7 @@ final class RequestSchemaLegacyCopy {
 
 			$key = self::templateKey($db, $templates, $donorId);
 			$payloads = self::schemasFromLegacy($row, $key);
+			$baseUrl = trim((string) ($payloads[0]['base_url'] ?? ''));
 
 			foreach($payloads as $payload) {
 				self::insertSchema($db, $schemas, $donorId, $payload);
@@ -63,9 +64,10 @@ final class RequestSchemaLegacyCopy {
 
 			$pool = self::poolFromAuth(json_decode((string) ($row['auth_json'] ?? ''), true));
 			$db->query(
-				'UPDATE `' . $donors . '` SET auth_json = :auth WHERE id = :id',
+				'UPDATE `' . $donors . '` SET auth_json = :auth, url = :url WHERE id = :id',
 				[
 					'auth' => (string) json_encode($pool, JSON_UNESCAPED_UNICODE),
+					'url'  => $baseUrl !== ''? $baseUrl : (string) ($row['url'] ?? ''),
 					'id'   => $donorId,
 				],
 			);
@@ -159,6 +161,12 @@ final class RequestSchemaLegacyCopy {
 
 		$left = rtrim($listUrl, '/');
 		$right = rtrim($recordUrl, '/');
+
+		// Одинаковый адрес списка и карточки: путь не режем, иначе joinBase склеит хвост дважды.
+		if($left === $right) {
+			return ['base' => $listUrl, 'query' => '', 'single' => ''];
+		}
+
 		$len = min(strlen($left), strlen($right));
 		$index = 0;
 
