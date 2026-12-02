@@ -50,7 +50,6 @@ final class TemplatesPage extends AbstractPage {
 				'name'            => $item->name,
 				'donor_name'      => $donorMap[$item->donor_id] ?? ('#' . $item->donor_id),
 				'donor_id'        => $item->donor_id,
-				'primary_key_path'=> $item->primary_key_path,
 				'has_broken_tags' => $item->has_broken_tags,
 				'active'          => $item->active,
 				'edit_url'        => '?mod=' . $mod . '&action=edit_template&id=' . $item->id(),

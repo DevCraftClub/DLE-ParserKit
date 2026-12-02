@@ -1,5 +1,28 @@
+#parserkit-schema-table.view-table .caption {
+	width: auto;
+	flex: 1 1 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+#parserkit-schema-table.view-table .desc {
+	width: auto;
+	flex: 1 1 320px;
+	margin-left: 0;
+	gap: 8px;
+	align-items: flex-start;
+	flex-wrap: wrap;
+}
+
+#parserkit-schema-table.view-table .desc select {
+	max-width: 8rem;
+}
+
 #parserkit-schema-table .pk-schema-meta {
 	display: block;
+	width: 100%;
+	margin-top: 4px;
 }
 
 #parserkit-schema-table .pk-schema-alias-line,
@@ -9,7 +32,8 @@
 	gap: 4px;
 }
 
-#parserkit-schema-table .pk-schema-edit {
+#parserkit-schema-table .pk-schema-edit,
+#parserkit-schema-table .pk-schema-drop {
 	padding: 0 4px;
 	min-height: 0;
 	line-height: 1;
@@ -64,11 +88,17 @@
 	margin-bottom: 0;
 }
 
-.pk-chain-add {
+.pk-chain-tools {
 	position: sticky;
 	top: 8px;
 	left: 8px;
-	z-index: 3;
+	z-index: 4;
+	display: inline-block;
+	vertical-align: top;
+	width: max-content;
+}
+
+.pk-chain-add {
 	min-width: 36px;
 	font-weight: 700;
 }
@@ -82,8 +112,8 @@
 
 .pk-chain-menu {
 	position: absolute;
-	top: 44px;
-	left: 8px;
+	top: 100%;
+	left: 0;
 	z-index: 4;
 	min-width: 140px;
 	padding: 4px;
@@ -170,6 +200,12 @@
 	margin-bottom: 6px;
 	cursor: move;
 	font-weight: 600;
+}
+
+.pk-node-type {
+	max-width: 7.5rem;
+	margin-left: 8px;
+	font-weight: 400;
 }
 
 .pk-node-del {

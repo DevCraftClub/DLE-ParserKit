@@ -5,6 +5,140 @@
 (function (root) {
 	'use strict';
 
+	var categoryIds = {};
+	var LOOP_FLAGS = '{% set first = loop.first %}{% set last = loop.last %}';
+
+	function setCategoryIds(ids) {
+		categoryIds = {};
+		(ids || []).forEach(function (id) {
+			categoryIds[String(id)] = true;
+		});
+	}
+
+	function compactTwig(expr) {
+		return String(expr || '')
+			.replace(/\n\t*/g, '')
+			.replace(/\r/g, '')
+			.replace(/%\}\s+(\{%|\{\{)/g, '%}$1')
+			.replace(/\}\}\s+(\{%|\{\{)/g, '}}$1');
+	}
+
+	function prettifyTwig(expr) {
+		var src = compactTwig(expr);
+		var re = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g;
+		var parts = [];
+		var last = 0;
+		var found;
+
+		while ((found = re.exec(src))) {
+			if (found.index > last) {
+				parts.push({ kind: 'text', raw: src.slice(last, found.index) });
+			}
+
+			var raw = found[0];
+			var word = '';
+			var wordMatch = raw.match(/^\{%\s*([A-Za-z_]+)/);
+
+			if (wordMatch) {
+				word = wordMatch[1];
+			}
+
+			parts.push({
+				kind: raw.indexOf('{{') === 0 ? 'print' : 'tag',
+				raw: raw,
+				word: word
+			});
+			last = found.index + raw.length;
+		}
+
+		if (last < src.length) {
+			parts.push({ kind: 'text', raw: src.slice(last) });
+		}
+
+		var indent = 0;
+		var out = '';
+		var atLineStart = true;
+
+		function tabs() {
+			var spaces = '';
+			var n;
+
+			for (n = 0; n < indent; n++) {
+				spaces += '\t';
+			}
+
+			return spaces;
+		}
+
+		function nl() {
+			out += '\n' + tabs();
+			atLineStart = false;
+		}
+
+		function write(text) {
+			if (atLineStart) {
+				out += tabs();
+				atLineStart = false;
+			}
+
+			out += text;
+		}
+
+		parts.forEach(function (part) {
+			if (part.kind === 'tag' && (part.word === 'if' || part.word === 'for')) {
+				if (out !== '') {
+					nl();
+				}
+
+				write(part.raw);
+				indent += 1;
+				nl();
+				return;
+			}
+
+			if (part.kind === 'tag' && (part.word === 'else' || part.word === 'elseif')) {
+				if (indent > 0) {
+					indent -= 1;
+				}
+
+				if (out !== '') {
+					nl();
+				}
+
+				write(part.raw);
+				indent += 1;
+				nl();
+				return;
+			}
+
+			if (part.kind === 'tag' && (part.word === 'endif' || part.word === 'endfor')) {
+				if (indent > 0) {
+					indent -= 1;
+				}
+
+				if (out !== '') {
+					nl();
+				}
+
+				write(part.raw);
+				return;
+			}
+
+			if (part.kind === 'text') {
+				if (part.raw === '') {
+					return;
+				}
+
+				write(part.raw);
+				return;
+			}
+
+			write(part.raw);
+		});
+
+		return out.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]*$/g, '');
+	}
+
 	function compileChainToTwig(model) {
 		var nodes = (model && model.nodes) || [];
 		var edges = (model && model.edges) || [];
@@ -40,8 +174,17 @@
 		function compileOwn(node) {
 			var props = node.props || {};
 
+			if (node.type === 'break') {
+				return '{% break %}';
+			}
+			if (node.type === 'set') {
+				return '{% set ' + String(props.name || 'v') + ' = ' + String(props.expr || '') + ' %}';
+			}
 			if (node.type === 'text') {
-				return props.text || '';
+				return String(props.text || '').replace(/\r\n|\r|\n/g, '{br}');
+			}
+			if (node.type === 'category') {
+				return '{{ ' + (props.id || '') + ' }}';
 			}
 			if (node.type === 'field') {
 				return '{{ ' + (props.ref || '') + ' }}';
@@ -50,10 +193,30 @@
 				return '{{ ' + (props.ref || '') + "|date('" + (props.format || 'd.m.Y') + "') }}";
 			}
 			if (node.type === 'if') {
-				var cond = ((props.value || '') + ' ' + (props.compare || '')).trim();
+				var compare = String(props.compare || '').trim();
+
+				if (/^=(?!=)/.test(compare)) {
+					compare = '=' + compare;
+				}
+
+				var cond = ((props.value || '') + (compare !== '' ? ' ' + compare : '')).trim();
 				var yes = children(node.id, 'yes').map(compileNode).join('');
-				var no = children(node.id, 'no').map(compileNode).join('');
 				var out = '{% if ' + cond + ' %}' + yes;
+				var branches = props.branches || [];
+
+				branches.forEach(function (branch, index) {
+					var branchCompare = String((branch && branch.compare) || '').trim();
+
+					if (/^=(?!=)/.test(branchCompare)) {
+						branchCompare = '=' + branchCompare;
+					}
+
+					var branchCond = (((branch && branch.value) || '') + (branchCompare !== '' ? ' ' + branchCompare : '')).trim();
+					var branchBody = children(node.id, 'elseif' + index).map(compileNode).join('');
+					out += '{% elseif ' + branchCond + ' %}' + branchBody;
+				});
+
+				var no = children(node.id, 'no').map(compileNode).join('');
 
 				if (no !== '') {
 					out += '{% else %}' + no;
@@ -65,8 +228,19 @@
 				var item = props.item || 'item';
 				var list = props.list || '';
 				var body = children(node.id, 'body').map(compileNode).join('');
+				var head = '{% for ' + item + ' in ' + list + ' %}';
 
-				return '{% for ' + item + ' in ' + list + ' %}' + body + '{% endfor %}';
+				if (String(props.enumerate) === '1') {
+					var start = parseInt(props.start, 10);
+
+					if (isNaN(start)) {
+						start = 1;
+					}
+
+					head += '{% set n = loop.index0 + ' + start + ' %}';
+				}
+
+				return head + LOOP_FLAGS + body + '{% endfor %}';
 			}
 			if (node.type === 'while') {
 				var max = parseInt(props.max, 10);
@@ -78,7 +252,7 @@
 				var wcond = (props.cond || 'true').trim();
 				var wbody = children(node.id, 'body').map(compileNode).join('');
 
-				return '{% for __w in range(0, ' + max + ') if ' + wcond + ' %}' + wbody + '{% endfor %}';
+				return '{% for __w in range(0, ' + max + ') if ' + wcond + ' %}' + LOOP_FLAGS + wbody + '{% endfor %}';
 			}
 
 			return '';
@@ -143,7 +317,7 @@
 		}
 
 		function splitCond(cond) {
-			var matched = cond.match(/^(.+?)\s+((?:==|!=|>=|<=|>|<|is\b|not\b|in\b).+)$/);
+			var matched = cond.match(/^(.+?)\s+((?:==|!=|>=|<=|=|>|<|is\b|not\b|in\b).+)$/);
 
 			if (!matched) {
 				return { value: cond, compare: '' };
@@ -182,19 +356,66 @@
 			}
 
 			i += fieldMatch[0].length;
+			var printed = fieldMatch[1].trim();
 			var fieldId = uid();
+			var printType = 'field';
+			var printProps = { ref: printed };
+
+			if (/^\d+$/.test(printed) && categoryIds[printed]) {
+				printType = 'category';
+				printProps = { id: printed };
+			}
+
 			nodes.push({
 				id: fieldId,
-				type: 'field',
+				type: printType,
 				x: 40,
 				y: 40,
-				props: { ref: fieldMatch[1].trim() }
+				props: printProps
 			});
 			return fieldId;
 		}
 
+		function consumeLoopFlags() {
+			var flagMatch = peek().match(/^\s*\{%\s*set\s+first\s*=\s*loop\.first\s*%\}\s*\{%\s*set\s+last\s*=\s*loop\.last\s*%\}/);
+
+			if (flagMatch) {
+				i += flagMatch[0].length;
+			}
+		}
+
 		function parseControl() {
 			var rest = peek();
+			var breakMatch = rest.match(/^\{%\s*break\s*%\}/);
+
+			if (breakMatch) {
+				i += breakMatch[0].length;
+				var breakId = uid();
+				nodes.push({
+					id: breakId,
+					type: 'break',
+					x: 40,
+					y: 40,
+					props: {}
+				});
+				return breakId;
+			}
+
+			var setMatch = rest.match(/^\{%\s*set\s+([A-Za-z_]\w*)\s*=\s*([\s\S]*?)\s*%\}/);
+
+			if (setMatch) {
+				i += setMatch[0].length;
+				var setId = uid();
+				nodes.push({
+					id: setId,
+					type: 'set',
+					x: 40,
+					y: 40,
+					props: { name: setMatch[1], expr: setMatch[2].trim() }
+				});
+				return setId;
+			}
+
 			var whileMatch = rest.match(/^\{%\s*for\s+__w\s+in\s+range\(\s*0\s*,\s*(\d+)\s*\)\s+if\s+([\s\S]*?)\s*%\}/);
 
 			if (whileMatch) {
@@ -207,6 +428,7 @@
 					y: 40,
 					props: { cond: whileMatch[2].trim(), max: whileMatch[1] }
 				});
+				consumeLoopFlags();
 				var whileBody = parseSeq();
 
 				if (!consumeEnd('endfor')) {
@@ -222,13 +444,23 @@
 
 			if (forMatch) {
 				i += forMatch[0].length;
+				var forProps = { item: forMatch[1], list: forMatch[2].trim(), enumerate: '', start: '1' };
+				var setMatch = peek().match(/^\s*\{%\s*set\s+n\s*=\s*loop\.index0\s*\+\s*(-?\d+)\s*%\}/);
+
+				if (setMatch) {
+					i += setMatch[0].length;
+					forProps.enumerate = '1';
+					forProps.start = setMatch[1];
+				}
+
+				consumeLoopFlags();
 				var forId = uid();
 				nodes.push({
 					id: forId,
 					type: 'for',
 					x: 40,
 					y: 40,
-					props: { item: forMatch[1], list: forMatch[2].trim() }
+					props: forProps
 				});
 				var forBody = parseSeq();
 
@@ -260,6 +492,20 @@
 			});
 			var yesIds = parseSeq();
 			var noIds = [];
+			var branches = [];
+			var elseifBodies = [];
+
+			skipWs();
+			var elseifMatch = peek().match(/^\{%\s*elseif\s+([\s\S]*?)\s*%\}/);
+
+			while (elseifMatch) {
+				i += elseifMatch[0].length;
+				var elseifParts = splitCond(elseifMatch[1].trim());
+				branches.push({ value: elseifParts.value, compare: elseifParts.compare });
+				elseifBodies.push(parseSeq());
+				skipWs();
+				elseifMatch = peek().match(/^\{%\s*elseif\s+([\s\S]*?)\s*%\}/);
+			}
 
 			skipWs();
 			var elseMatch = peek().match(/^\{%\s*else\s*%\}/);
@@ -275,7 +521,15 @@
 			}
 
 			linkSeq(ifId, 'yes', yesIds);
+			elseifBodies.forEach(function (bodyIds, index) {
+				linkSeq(ifId, 'elseif' + index, bodyIds);
+			});
 			linkSeq(ifId, 'no', noIds);
+			nodes.forEach(function (node) {
+				if (node.id === ifId) {
+					node.props.branches = branches;
+				}
+			});
 			return ifId;
 		}
 
@@ -292,7 +546,7 @@
 
 				var rest = peek();
 
-				if (/^\{%\s*(endif|endfor|else)\b/.test(rest)) {
+				if (/^\{%\s*(endif|endfor|else|elseif)\b/.test(rest)) {
 					break;
 				}
 
@@ -493,15 +747,26 @@
 			return false;
 		}
 
-		var loop = '{% for item in tracks %}{{ item }}{% endfor %}';
-		var loopBack = compileChainToTwig(parseTwigToChain(loop)).replace(/\s+/g, ' ').trim();
+		var elseifSample = "{% if a %}1{% elseif b %}2{% elseif c %}3{% else %}4{% endif %}";
+		var elseifBack = compileChainToTwig(parseTwigToChain(elseifSample)).replace(/\s+/g, ' ').trim();
+
+		if (elseifBack !== elseifSample) {
+			return false;
+		}
+
+		var loop = '{% for item in tracks %}' + LOOP_FLAGS + '{{ item }}{% endfor %}';
+		var loopBack = compileChainToTwig(parseTwigToChain('{% for item in tracks %}{{ item }}{% endfor %}')).replace(/\s+/g, ' ').trim();
 
 		if (loopBack !== loop) {
 			return false;
 		}
 
-		var spin = '{% for __w in range(0, 50) if ready %}{{ title }}{% endfor %}';
-		var spinBack = compileChainToTwig(parseTwigToChain(spin)).replace(/\s+/g, ' ').trim();
+		if (compileChainToTwig(parseTwigToChain(loop)).replace(/\s+/g, ' ').trim() !== loop) {
+			return false;
+		}
+
+		var spin = '{% for __w in range(0, 50) if ready %}' + LOOP_FLAGS + '{{ title }}{% endfor %}';
+		var spinBack = compileChainToTwig(parseTwigToChain('{% for __w in range(0, 50) if ready %}{{ title }}{% endfor %}')).replace(/\s+/g, ' ').trim();
 
 		if (spinBack !== spin) {
 			return false;
@@ -513,7 +778,7 @@
 			return false;
 		}
 
-		var innerSrc = '{% for item in tracks %}{{ item.name }}{% endfor %}';
+		var innerSrc = '{% for item in tracks %}' + LOOP_FLAGS + '{{ item.name }}{% endfor %}';
 		var inner = parseTwigToChain(innerSrc);
 		var loopNode = inner.nodes.filter(function (node) { return node.type === 'for'; })[0];
 		var fieldNode = inner.nodes.filter(function (node) { return node.type === 'field'; })[0];
@@ -677,7 +942,100 @@
 			return false;
 		}
 
-		return !bareNo;
+		if (bareNo) {
+			return false;
+		}
+
+		var broken = compileChainToTwig({
+			nodes: [{ id: 't', type: 'text', x: 0, y: 0, props: { text: 'a\nb' } }],
+			edges: []
+		});
+
+		if (broken !== 'a{br}b') {
+			return false;
+		}
+
+		var enumSrc = '{% for item in tracks %}{% set n = loop.index0 + 1 %}' + LOOP_FLAGS + '{{ n }}{% endfor %}';
+		var enumModel = parseTwigToChain(enumSrc);
+		var enumNode = enumModel.nodes.filter(function (node) { return node.type === 'for'; })[0];
+
+		if (!enumNode || enumNode.props.enumerate !== '1' || String(enumNode.props.start) !== '1') {
+			return false;
+		}
+
+		if (compileChainToTwig(enumModel).replace(/\s+/g, ' ').trim() !== enumSrc) {
+			return false;
+		}
+
+		var plainLoop = '{% for item in tracks %}{{ item }}{% endfor %}';
+
+		if (compileChainToTwig(parseTwigToChain(plainLoop)).replace(/\s+/g, ' ').trim() !== loop) {
+			return false;
+		}
+
+		var breakSrc = '{% for item in tracks %}' + LOOP_FLAGS + '{{ a }}{% break %}{{ b }}{% endfor %}';
+		var breakModel = parseTwigToChain(breakSrc);
+		var breakNode = breakModel.nodes.filter(function (node) { return node.type === 'break'; })[0];
+
+		if (!breakNode || breakModel.nodes.length !== 4) {
+			return false;
+		}
+
+		if (compileChainToTwig(breakModel).replace(/\s+/g, ' ').trim() !== breakSrc) {
+			return false;
+		}
+
+		setCategoryIds(['12']);
+		var cat = parseTwigToChain('{{ 12 }}');
+
+		if (cat.nodes.length !== 1 || cat.nodes[0].type !== 'category' || cat.nodes[0].props.id !== '12') {
+			setCategoryIds([]);
+			return false;
+		}
+
+		if (compileChainToTwig(cat).replace(/\s+/g, ' ').trim() !== '{{ 12 }}') {
+			setCategoryIds([]);
+			return false;
+		}
+
+		var unknown = parseTwigToChain('{{ 99 }}');
+		setCategoryIds([]);
+
+		if (!(unknown.nodes.length === 1 && unknown.nodes[0].type === 'field' && unknown.nodes[0].props.ref === '99')) {
+			return false;
+		}
+
+		var eq = parseTwigToChain('{% if single_artist_area_life_span_ended = true %}{% endif %}');
+		var eqIf = eq.nodes.filter(function (node) { return node.type === 'if'; })[0];
+
+		if (!eqIf || eqIf.props.value !== 'single_artist_area_life_span_ended' || eqIf.props.compare !== '= true') {
+			return false;
+		}
+
+		if (compileChainToTwig(eq).replace(/\s+/g, ' ').trim() !== '{% if single_artist_area_life_span_ended == true %}{% endif %}') {
+			return false;
+		}
+
+		var setSrc = '{% for p in query %}' + LOOP_FLAGS + '{% if p.professionKey == "ACTOR" %}{% set name = p.nameRu %}{% if p.nameRu == "" %}{% if p.nameEn %}{% set name = p.nameEn %}{% endif %}{% endif %}{% if name != "" %}{{ name }}{% if loop.last == false %}, {% endif %}{% endif %}{% endif %}{% endfor %}';
+		var setModel = parseTwigToChain(setSrc);
+		var setNodes = setModel.nodes.filter(function (node) { return node.type === 'set'; });
+
+		if (setNodes.length !== 2 || setModel.nodes.length === 0) {
+			return false;
+		}
+
+		if (compileChainToTwig(setModel).replace(/\s+/g, ' ').trim() !== setSrc) {
+			return false;
+		}
+
+		var prettySrc = '{% if single_artist_name %}{{ single_artist_name }} ({{ single_artist_life_span_begin|date(\'Y\') }}{% if single_artist_area_life_span_ended = true %} - {{ single_artist_end_area_life_span_ended|date(\'Y\') }}{% endif %}){% else %}-{% endif %}';
+		var pretty = prettifyTwig(prettySrc);
+
+		if (pretty.indexOf('\n') === -1 || pretty.indexOf('{% endif %})') === -1) {
+			return false;
+		}
+
+		return compactTwig(pretty) === prettySrc;
 	}
 
 	function meetSpan(a0, a1, b0, b1) {
@@ -781,6 +1139,9 @@
 	var api = {
 		compileChainToTwig: compileChainToTwig,
 		parseTwigToChain: parseTwigToChain,
+		prettifyTwig: prettifyTwig,
+		compactTwig: compactTwig,
+		setCategoryIds: setCategoryIds,
 		chainSelfCheck: chainSelfCheck,
 		linkAnchors: linkAnchors,
 		borderToward: borderToward

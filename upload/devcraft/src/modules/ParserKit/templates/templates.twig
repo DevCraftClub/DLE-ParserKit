@@ -1,7 +1,10 @@
 <div class="container-fluid">
 	<div class="d-flex flex-justify-between flex-align-center mb-4">
 		<h4 class="m-0">{{ page_title }}</h4>
-		<a href="{{ new_url }}" class="button primary"><span class="mif-plus"></span> {{ 'Добавить'|trans }}</a>
+		<div>
+			<button type="button" class="button mr-2" data-pk-import="template" data-pk-import-mode="create"><span class="mif-import"></span> {{ 'Из файла'|trans }}</button>
+			<a href="{{ new_url }}" class="button primary"><span class="mif-plus"></span> {{ 'Добавить'|trans }}</a>
+		</div>
 	</div>
 	<table class="table striped table-border row-hover">
 		<thead>
@@ -9,7 +12,6 @@
 			<th>#</th>
 			<th>{{ 'Название'|trans }}</th>
 			<th>{{ 'Донор'|trans }}</th>
-			<th>{{ 'Ключ'|trans }}</th>
 			<th>{{ 'Сломанные теги'|trans }}</th>
 			<th>{{ 'Активно'|trans }}</th>
 			<th></th>
@@ -21,18 +23,24 @@
 				<td>{{ item.id }}</td>
 				<td><a href="{{ item.edit_url }}">{{ item.name }}</a>{% if item.has_broken_tags %} <span class="fg-orange">!</span>{% endif %}</td>
 				<td>{{ item.donor_name }}</td>
-				<td><code>{{ item.primary_key_path }}</code></td>
 				<td>{{ item.has_broken_tags ? 'Да'|trans : 'Нет'|trans }}</td>
 				<td>{{ item.active ? 'Да'|trans : 'Нет'|trans }}</td>
 				<td class="text-right">
-					<a href="{{ item.edit_url }}" class="button small">{{ 'Править'|trans }}</a>
-					<button type="button" class="button small" data-pk-copy="template" data-id="{{ item.id }}">{{ 'Копировать'|trans }}</button>
-					<button type="button" class="button small" data-pk-toggle="template" data-id="{{ item.id }}">{{ item.active ? 'Отключить'|trans : 'Включить'|trans }}</button>
-					<button type="button" class="button small alert" data-pk-delete="template" data-id="{{ item.id }}">{{ 'Удалить'|trans }}</button>
+					<div class="dropdown-button">
+						<button type="button" class="button small dropdown-toggle">{{ 'Действия'|trans }}</button>
+						<ul data-role="dropdown" class="d-menu drop-down-right">
+							<li><a href="{{ item.edit_url }}">{{ 'Править'|trans }}</a></li>
+							<li><a href="#" data-pk-copy="template" data-id="{{ item.id }}">{{ 'Копировать'|trans }}</a></li>
+							<li><a href="#" data-pk-toggle="template" data-id="{{ item.id }}">{{ item.active ? 'Отключить'|trans : 'Включить'|trans }}</a></li>
+							<li><a href="#" data-pk-delete="template" data-id="{{ item.id }}">{{ 'Удалить'|trans }}</a></li>
+							<li><a href="#" data-pk-export="template" data-id="{{ item.id }}">{{ 'Выгрузить'|trans }}</a></li>
+							<li><a href="#" data-pk-import="template" data-id="{{ item.id }}" data-pk-import-mode="replace">{{ 'Заменить из файла'|trans }}</a></li>
+						</ul>
+					</div>
 				</td>
 			</tr>
 		{% else %}
-			<tr><td colspan="7">{{ 'Нет шаблонов'|trans }}</td></tr>
+			<tr><td colspan="6">{{ 'Нет шаблонов'|trans }}</td></tr>
 		{% endfor %}
 		</tbody>
 	</table>

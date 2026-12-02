@@ -49,27 +49,34 @@ $exchange = new ConfigExchange();
 $donor = new Donor();
 $donor->name = 'Кино';
 $donor->url = 'https://example.test/list';
-$donor->setAuth([
-	'type'         => 'header',
-	'header_name'  => 'X-API-KEY',
-	'header_value' => 'secret-key',
+$donor->replaceAuthPool([
+	'random'  => false,
+	'methods' => [
+		[
+			'type'         => 'header',
+			'header_name'  => 'X-API-KEY',
+			'header_value' => 'secret-key',
+			'enabled'      => true,
+		],
+	],
 ]);
 
 $file = $exchange->donorFile($donor);
 assert($file['kind'] === ConfigExchange::KIND_DONOR);
-assert($file['auth']['header_name'] === 'X-API-KEY');
-assert($file['auth']['header_value'] === '');
+assert($file['version'] === 2);
+assert($file['auth']['methods'][0]['header_name'] === 'X-API-KEY');
+assert($file['auth']['methods'][0]['header_value'] === '');
 
 $incoming = $file;
-$incoming['auth']['header_value'] = 'from-file';
+$incoming['auth']['methods'][0]['header_value'] = 'from-file';
 $incoming['name'] = 'Кино 2';
 $exchange->fillDonor($donor, $incoming, true);
 assert($donor->name === 'Кино 2');
-assert($donor->getAuth()['header_value'] === 'secret-key');
+assert($donor->authPool()['methods'][0]['header_value'] === 'secret-key');
 
 $fresh = new Donor();
 $exchange->fillDonor($fresh, $incoming, false);
-assert($fresh->getAuth()['header_value'] === '');
+assert($fresh->authPool()['methods'][0]['header_value'] === '');
 
 $taken = ['Кино' => true];
 $free = $exchange->freeName('Кино', static fn(string $name): bool => isset($taken[$name]));

@@ -15,6 +15,7 @@ final class ProbeResult {
 		public readonly string $body = '',
 		public readonly ?string $error = NULL,
 		public readonly int $elapsed_ms = 0,
+		public readonly int $http_code = 0,
 	) {}
 
 	public function isSuccess(): bool {

@@ -72,8 +72,8 @@ final class DonorUserAgent {
 	private function fresh(array $config): string {
 		$factory = new UserAgentGeneratorFactory();
 
-		if(!$factory->hasKey($config)) {
-			throw new \RuntimeException(__('Не задан ключ выбранного сервиса генерации'));
+		if(!$factory->canGenerate($config)) {
+			throw new \RuntimeException(__('Не задан ключ API для генерации User-Agent'));
 		}
 
 		$ua = $factory->make($config)->generate($config);

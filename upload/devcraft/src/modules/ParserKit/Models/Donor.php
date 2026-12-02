@@ -7,9 +7,12 @@ namespace DevCraft\Modules\ParserKit\Models;
 use DateTimeImmutable;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
+use Cycle\Annotated\Annotation\Relation\HasMany;
 use Cycle\Annotated\Annotation\Table\Index;
 use DevCraft\Core\Abstracts\AbstractEntity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
+use DevCraft\Modules\ParserKit\Services\DonorRequestAuth;
+use DevCraft\Modules\ParserKit\Services\Dto\DiscoveredField;
 
 /**
  * Донор разбора (`{prefix}_parserkit_donors`).
@@ -27,62 +30,136 @@ class Donor extends AbstractEntity {
 	#[Column(type: 'string(32)', default: 'feed')]
 	public string $parse_type = 'feed';
 
-	#[Column(type: 'string(255)', nullable: true)]
-	public ?string $list_node = NULL;
+	#[Column(type: 'string(16)', default: 'fixed')]
+	public string $user_agent_mode = 'fixed';
 
-	/** JSON: list<DiscoveredField>. */
+	#[Column(type: 'string(512)', nullable: true)]
+	public ?string $user_agent_custom = NULL;
+
+	/** JSON набора способов входа. */
 	#[Column(type: 'text')]
-	public string $schema_json = '[]';
+	public string $auth_json = '{}';
 
-	#[Column(type: 'string(16)', default: 'never')]
-	public string $last_probe_status = 'never';
-
-	#[Column(type: 'text', nullable: true)]
-	public ?string $last_probe_error = NULL;
-
-	#[Column(type: 'datetime', nullable: true)]
-	public ?DateTimeImmutable $last_probed_at = NULL;
+	#[Column(type: 'boolean', default: false)]
+	public bool $allow_all_records = false;
 
 	#[Column(type: 'boolean', default: true)]
 	public bool $active = true;
+
+	/**
+	 * Схемы запроса этого донора.
+	 *
+	 * @var list<RequestSchema>
+	 */
+	#[HasMany(
+		target: RequestSchema::class,
+		outerKey: 'donor_id',
+		orderBy: ['sort_order' => 'ASC'],
+		fkCreate: false,
+		indexCreate: false,
+	)]
+	public array $requestSchemas = [];
 
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
 	}
 
 	/**
-	 * @return list<array{path:string,label:string,sample:?string,present:bool}>
+	 * Поля всех схем запроса донора.
+	 *
+	 * @return list<array{path:string,label:string,sample:?string,present:bool,role:string,is_terminal:bool,alias:?string,data_type:string}>
 	 */
 	public function getSchemaFields(): array {
-		$decoded = json_decode($this->schema_json, true);
+		$out = [];
 
-		return is_array($decoded)? $decoded : [];
+		foreach($this->requestSchemas as $schema) {
+			if(!$schema instanceof RequestSchema) {
+				continue;
+			}
+
+			foreach($schema->schemaFields() as $field) {
+				$out[] = $field;
+			}
+		}
+
+		return DiscoveredField::dedupeList($out);
 	}
 
 	/**
-	 * @param   list<array{path:string,label:string,sample:?string,present:bool}>  $fields
+	 * Набор способов входа: галка случайного выбора и список способов.
+	 *
+	 * @return array{random:bool,methods:list<array<string, mixed>>}
 	 */
-	public function setSchemaFields(array $fields): void {
-		$this->schema_json = (string) json_encode(array_values($fields), JSON_UNESCAPED_UNICODE);
+	public function authPool(): array {
+		$decoded = json_decode($this->auth_json, true);
+
+		return (new DonorRequestAuth())->normalizePool(is_array($decoded)? $decoded : []);
+	}
+
+	/**
+	 * @param   array<string, mixed>  $pool
+	 */
+	public function replaceAuthPool(array $pool): void {
+		$normalized = (new DonorRequestAuth())->normalizePool($pool);
+		$this->auth_json = (string) json_encode($normalized, JSON_UNESCAPED_UNICODE);
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	public function getAuth(): array {
+		foreach($this->authPool()['methods'] as $method) {
+			if(!empty($method['enabled'])) {
+				return $method;
+			}
+		}
+
+		return (new DonorRequestAuth())->normalize(['type' => 'none']);
+	}
+
+	/**
+	 * @param   array<string, mixed>  $auth
+	 */
+	public function setAuth(array $auth): void {
+		$this->replaceAuthPool($auth);
+	}
+
+	public function schemaByPrefix(string $prefix): ?RequestSchema {
+		foreach($this->requestSchemas as $schema) {
+			if($schema instanceof RequestSchema && $schema->prefix === $prefix) {
+				return $schema;
+			}
+		}
+
+		return NULL;
 	}
 
 	public function hasSchema(): bool {
-		return $this->getSchemaFields() !== [];
+		foreach($this->requestSchemas as $schema) {
+			if($schema instanceof RequestSchema && $schema->fieldSchemaReady()) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	public function hasCardSchema(): bool {
+		return $this->schemaByPrefix(RequestSchema::PREFIX_SINGLE) !== NULL;
 	}
 
 	public function getColumnVal(string $name): mixed {
 		return match ($name) {
-			'id'                 => $this->id(),
-			'name'               => $this->name,
-			'url'                => $this->url,
-			'parse_type'         => $this->parse_type,
-			'list_node'          => $this->list_node,
-			'schema_json'        => $this->schema_json,
-			'last_probe_status'  => $this->last_probe_status,
-			'last_probe_error'   => $this->last_probe_error,
-			'last_probed_at'     => $this->last_probed_at,
-			'active'             => $this->active,
-			default              => parent::getColumnVal($name),
+			'id'                => $this->id(),
+			'name'              => $this->name,
+			'url'               => $this->url,
+			'parse_type'        => $this->parse_type,
+			'user_agent_mode'   => $this->user_agent_mode,
+			'user_agent_custom' => $this->user_agent_custom,
+			'auth_json'         => $this->auth_json,
+			'allow_all_records' => $this->allow_all_records,
+			'active'            => $this->active,
+			default             => parent::getColumnVal($name),
 		};
 	}
 

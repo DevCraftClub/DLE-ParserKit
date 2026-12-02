@@ -9,9 +9,20 @@ use DevCraft\Core\Http\AjaxRequest;
 use DevCraft\Core\Http\JsonResponse;
 use DevCraft\Core\Interfaces\AjaxHandlerInterface;
 use DevCraft\Core\Interfaces\ResponseInterface;
+use DateTimeImmutable;
+use DevCraft\Modules\ParserKit\Donor\DonorDriverRegistry;
+use DevCraft\Modules\ParserKit\Donor\Feed\FeedDonorDriver;
 use DevCraft\Modules\ParserKit\Models\Donor;
+use DevCraft\Modules\ParserKit\Models\FillTemplate;
+use DevCraft\Modules\ParserKit\Models\RequestSchema;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
+use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
+use DevCraft\Modules\ParserKit\Repositories\RequestSchemaRepository;
+use DevCraft\Modules\ParserKit\Services\ConfigExchange;
 use DevCraft\Modules\ParserKit\Services\DonorProbeCoordinator;
+use DevCraft\Modules\ParserKit\Services\DonorRequestAuth;
+use DevCraft\Modules\ParserKit\Services\PrimaryKeyHintService;
+use InvalidArgumentException;
 
 /**
  * CRUD доноров (с опциональным опросом при сохранении).
@@ -21,6 +32,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 	public function handle(AjaxRequest $request): ResponseInterface {
 		/** @var DonorRepository $repo */
 		$repo = Application::instance()->database()->repository(Donor::class);
+
+		if($request->method === 'donor_export' || $request->method === 'donor_import') {
+			return $this->exchange($request, $repo);
+		}
 
 		if($request->method === 'donor_delete') {
 			$id   = (int) ($request->data['id'] ?? 0);
@@ -49,15 +64,378 @@ final class DonorHandler implements AjaxHandlerInterface {
 			return JsonResponse::ok(['id' => $item->id(), 'active' => $item->active]);
 		}
 
-		$id        = (int) ($request->data['id'] ?? 0);
-		$name      = trim((string) ($request->data['name'] ?? ''));
-		$url       = trim((string) ($request->data['url'] ?? ''));
-		$listNode  = trim((string) ($request->data['list_node'] ?? ''));
-		$runProbe  = !array_key_exists('run_probe', $request->data) || !empty($request->data['run_probe']);
-		$active    = !array_key_exists('active', $request->data) || !empty($request->data['active']);
+		if(array_key_exists('schemas', $request->data)) {
+			return $this->saveShell($request, $repo);
+		}
+
+		return JsonResponse::fail(
+			__('Ошибка'),
+			__('Обновите страницу: сохранение донора идёт через схемы запроса'),
+			'validation',
+			422,
+		);
+	}
+
+	private function exchange(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
+		$exchange = new ConfigExchange();
+
+		try {
+			if($request->method === 'donor_export') {
+				$item = $repo->findOneById((int) ($request->data['id'] ?? 0));
+
+				if($item === NULL) {
+					return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
+				}
+
+				return JsonResponse::ok([
+					'filename' => $exchange->downloadName($item->name, 'donor'),
+					'file'     => $exchange->donorFile($item),
+				]);
+			}
+
+			$file = $exchange->read($request->data['config'] ?? []);
+			$exchange->requireKind($file, ConfigExchange::KIND_DONOR);
+			$mode = (string) ($request->data['mode'] ?? 'create');
+			$id = (int) ($request->data['id'] ?? 0);
+
+			if($mode === 'replace') {
+				$item = $repo->findOneById($id);
+
+				if($item === NULL) {
+					return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
+				}
+
+				$exchange->fillDonor($item, $file, true);
+
+				if($repo->isNameTaken($item->name, $item->id())) {
+					return JsonResponse::fail(__('Ошибка'), __('Имя донора уже занято'), 'validation', 422);
+				}
+			} else {
+				$item = new Donor();
+				$exchange->fillDonor($item, $file, false);
+				$item->name = $exchange->freeName(
+					$item->name,
+					static fn(string $name): bool => $repo->isNameTaken($name),
+				);
+			}
+
+			$repo->saveEntity($item);
+			$this->saveSchemas($item);
+		} catch(\Throwable $e) {
+			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+		}
+
+		return JsonResponse::ok(['id' => $item->id()], __('Сохранено'));
+	}
+
+	/**
+	 * Сохраняет схемы запроса донора после импорта.
+	 */
+	private function saveSchemas(Donor $donor): void {
+		/** @var RequestSchemaRepository $schemas */
+		$schemas = Application::instance()->database()->repository(RequestSchema::class);
+		$existing = [];
+
+		foreach($schemas->findByDonor($donor->id()) as $old) {
+			$existing[$old->prefix] = $old;
+		}
+
+		foreach($donor->requestSchemas as $schema) {
+			$schema->donor_id = $donor->id();
+
+			if(isset($existing[$schema->prefix])) {
+				$dst = $existing[$schema->prefix];
+				$dst->kind         = $schema->kind;
+				$dst->cardinality  = $schema->cardinality;
+				$dst->title        = $schema->title;
+				$dst->endpoint     = $schema->endpoint;
+				$dst->http_method  = $schema->http_method;
+				$dst->search_source        = $schema->search_source;
+				$dst->search_schema_prefix = $schema->search_schema_prefix;
+				$dst->search_default = $schema->search_default;
+				$dst->primary_key_path = $schema->primary_key_path;
+				$dst->list_node    = $schema->list_node;
+				$dst->sort_order   = $schema->sort_order;
+				$dst->replaceRequestParams($schema->requestParams());
+				$dst->replaceRequestHeaders($schema->requestHeaders());
+				$dst->replaceBodyRows($schema->bodyRows());
+				$dst->replaceSchemaFields($schema->schemaFields());
+				$dst->replaceSampleTree($schema->sampleTree());
+				$schemas->saveEntity($dst);
+			} else {
+				$schemas->saveEntity($schema);
+			}
+		}
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 */
+	private function resolveListNode(array $data): ?string {
+		$choice = (string) ($data['list_node_choice'] ?? '');
+
+		if($choice === 'auto') {
+			return NULL;
+		}
+
+		if($choice === 'root') {
+			return '';
+		}
+
+		if(str_starts_with($choice, 'pick:')) {
+			return substr($choice, 5);
+		}
+
+		if(array_key_exists('list_node', $data)) {
+			return (string) $data['list_node'];
+		}
+
+		return NULL;
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 *
+	 * @return list<string>|null
+	 */
+	private function resolveTerminals(array $data): ?array {
+		if(!array_key_exists('schema_terminals', $data)) {
+			return NULL;
+		}
+
+		$raw = $data['schema_terminals'];
+
+		if(is_string($raw)) {
+			$decoded = json_decode($raw, true);
+			$raw = is_array($decoded)? $decoded : (preg_split('/\s*,\s*/', $raw) ?: []);
+		}
+
+		if(!is_array($raw)) {
+			return [];
+		}
+
+		$out = [];
+
+		foreach($raw as $item) {
+			$path = trim((string) $item);
+
+			if($path !== '') {
+				$out[] = $path;
+			}
+		}
+
+		return array_values(array_unique($out));
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 *
+	 * @return list<array{name:string,value:string}>|null
+	 */
+	private function resolveRequestParams(array $data): ?array {
+		if(!array_key_exists('request_params', $data)) {
+			return NULL;
+		}
+
+		$raw = $data['request_params'];
+
+		if(is_string($raw)) {
+			$decoded = json_decode($raw, true);
+			$raw = is_array($decoded)? $decoded : [];
+		}
+
+		if(!is_array($raw)) {
+			return [];
+		}
+
+		$out = [];
+
+		foreach($raw as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$name = trim((string) ($row['name'] ?? ''));
+
+			if($name === '') {
+				continue;
+			}
+
+			$out[] = [
+				'name'  => $name,
+				'value' => (string) ($row['value'] ?? ''),
+			];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 *
+	 * @return list<array{name:string,value:string}>|null
+	 */
+	private function resolveRequestHeaders(array $data, string $key = 'request_headers'): ?array {
+		if(!array_key_exists($key, $data)) {
+			return NULL;
+		}
+
+		$raw = $data[$key];
+
+		if(is_string($raw)) {
+			$decoded = json_decode($raw, true);
+			$raw = is_array($decoded)? $decoded : [];
+		}
+
+		if(!is_array($raw)) {
+			return [];
+		}
+
+		$out = [];
+
+		foreach($raw as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$name = trim((string) ($row['name'] ?? ''));
+
+			if($name === '') {
+				continue;
+			}
+
+			$out[] = [
+				'name'  => $name,
+				'value' => (string) ($row['value'] ?? ''),
+			];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 */
+	private function resolveHttpMethod(array $data, string $key = 'http_method'): ?string {
+		if(!array_key_exists($key, $data)) {
+			return NULL;
+		}
+
+		$method = strtoupper(trim((string) $data[$key]));
+
+		return in_array($method, ['GET', 'POST'], true)? $method : 'GET';
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 */
+	private function resolveUserAgentMode(array $data): ?string {
+		if(!array_key_exists('user_agent_mode', $data)) {
+			return NULL;
+		}
+
+		$mode = trim((string) $data['user_agent_mode']);
+
+		return in_array($mode, ['fixed', 'pool', 'fresh'], true)? $mode : 'fixed';
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function resolveAuth(array $data): ?array {
+		if(!array_key_exists('auth', $data)) {
+			return NULL;
+		}
+
+		$raw = $data['auth'];
+
+		if(is_string($raw)) {
+			$decoded = json_decode($raw, true);
+			$raw = is_array($decoded)? $decoded : [];
+		}
+
+		if(!is_array($raw)) {
+			$raw = [];
+		}
+
+		return (new DonorRequestAuth())->normalize($raw);
+	}
+
+	/**
+	 * @param   array<string, mixed>  $data
+	 *
+	 * @return list<array{path:string,alias?:string,data_type?:string}>|null
+	 */
+	private function resolveSchemaMeta(array $data): ?array {
+		if(!array_key_exists('schema_meta', $data)) {
+			return NULL;
+		}
+
+		$raw = $data['schema_meta'];
+
+		if(is_string($raw)) {
+			$decoded = json_decode($raw, true);
+			$raw = is_array($decoded)? $decoded : [];
+		}
+
+		if(!is_array($raw)) {
+			return [];
+		}
+
+		$out = [];
+
+		foreach($raw as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$path = trim((string) ($row['path'] ?? ''));
+
+			if($path === '') {
+				continue;
+			}
+
+			$item = ['path' => $path];
+
+			if(array_key_exists('alias', $row)) {
+				$item['alias'] = (string) $row['alias'];
+			}
+
+			if(array_key_exists('data_type', $row)) {
+				$item['data_type'] = (string) $row['data_type'];
+			}
+
+			if(array_key_exists('description', $row)) {
+				$item['description'] = trim((string) $row['description']);
+			}
+
+			if(array_key_exists('role', $row)) {
+				$item['role'] = (string) $row['role'];
+			}
+
+			if(array_key_exists('sample', $row)) {
+				$item['sample'] = (string) $row['sample'];
+			}
+
+			if(array_key_exists('present', $row)) {
+				$item['present'] = !empty($row['present']);
+			}
+
+			$out[] = $item;
+		}
+
+		return $out;
+	}
+
+	private function saveShell(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
+		$id   = (int) ($request->data['id'] ?? 0);
+		$name = trim((string) ($request->data['name'] ?? ''));
+		$url  = trim((string) ($request->data['url'] ?? ''));
 
 		if($name === '' || $url === '') {
-			return JsonResponse::fail(__('Ошибка'), __('Укажите имя и URL'), 'validation', 422);
+			return JsonResponse::fail(__('Ошибка'), __('Укажите имя и основной адрес'), 'validation', 422);
 		}
 
 		if($repo->isNameTaken($name, $id > 0? $id : NULL)) {
@@ -70,33 +448,267 @@ final class DonorHandler implements AjaxHandlerInterface {
 			return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
 		}
 
-		$coordinator = new DonorProbeCoordinator();
-		$result = $coordinator->saveDonor(
-			$repo,
-			$existing,
-			$name,
-			$url,
-			$listNode !== ''? $listNode : NULL,
-			$runProbe,
-		);
+		/** @var RequestSchemaRepository $schemas */
+		$schemas = Application::instance()->database()->repository(RequestSchema::class);
+		$rows    = $request->data['schemas'];
 
-		$result['donor']->active = $active;
-		$repo->saveEntity($result['donor']);
-
-		$payload = [
-			'id'                => $result['donor']->id(),
-			'last_probe_status' => $result['donor']->last_probe_status,
-		];
-
-		if($result['snapshot'] !== NULL) {
-			$payload['schema'] = $result['snapshot']->toArray();
+		if(!is_array($rows) || $rows === []) {
+			return JsonResponse::fail(__('Ошибка'), __('Нужна хотя бы схема запроса списка'), 'validation', 422);
 		}
 
-		if($result['probe_error'] !== NULL) {
-			$payload['probe_error'] = $result['probe_error'];
+		try {
+			$posted = $this->normalizeSchemaRows($rows);
+		} catch(InvalidArgumentException $e) {
+			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+		}
+
+		$item = $existing ?? new Donor();
+		$item->name              = $name;
+		$item->url               = $url;
+		$item->parse_type        = 'feed';
+		$item->active            = !empty($request->data['active']);
+		$item->allow_all_records = !empty($request->data['allow_all_records']);
+		$uaMode                  = (string) ($request->data['user_agent_mode'] ?? 'fixed');
+		$item->user_agent_mode   = in_array($uaMode, ['fixed', 'pool', 'fresh'], true)? $uaMode : 'fixed';
+		$uaCustom                = trim((string) ($request->data['user_agent_custom'] ?? ''));
+		$item->user_agent_custom = $uaCustom !== ''? $uaCustom : NULL;
+		$pool                    = $request->data['auth_pool'] ?? ['random' => false, 'methods' => []];
+		$item->replaceAuthPool(is_array($pool)? $pool : []);
+		$repo->saveEntity($item);
+
+		$stored = [];
+
+		foreach($schemas->findByDonor($item->id()) as $schema) {
+			$stored[$schema->prefix] = $schema;
+		}
+
+		foreach(array_keys($stored) as $prefix) {
+			if(isset($posted[$prefix]) || $prefix === RequestSchema::PREFIX_QUERY) {
+				continue;
+			}
+
+			$reason = $this->schemaDeleteBlock($item->id(), $prefix, $posted);
+
+			if($reason !== NULL) {
+				return JsonResponse::fail(__('Ошибка'), $reason, 'validation', 422);
+			}
+
+			$schemas->deleteEntity($stored[$prefix]);
+			unset($stored[$prefix]);
+		}
+
+		$sort = 0;
+
+		try {
+			foreach($posted as $prefix => $row) {
+				$schema = $stored[$prefix] ?? new RequestSchema();
+				$this->fillSchema($schema, $item->id(), $row, $sort);
+				$schemas->saveEntity($schema);
+				$stored[$prefix] = $schema;
+				$sort++;
+			}
+		} catch(InvalidArgumentException $e) {
+			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+		}
+
+		$reset = trim((string) ($request->data['reset_prefix'] ?? ''));
+
+		if($reset !== '' && isset($stored[$reset])) {
+			$stored[$reset]->clearProbe();
+			$schemas->saveEntity($stored[$reset]);
+
+			return JsonResponse::ok(['id' => $item->id()], __('Схема запроса сброшена'));
+		}
+
+		$probeError = NULL;
+		$probePrefix = trim((string) ($request->data['probe_prefix'] ?? RequestSchema::PREFIX_QUERY));
+
+		if(!empty($request->data['run_probe']) && isset($stored[$probePrefix])) {
+			$probeError = $this->probeOneSchema(
+				$item,
+				$stored[$probePrefix],
+				array_key_exists('search', $request->data)? trim((string) $request->data['search']) : NULL,
+			);
+			$repo->saveEntity($item);
+			$schemas->saveEntity($stored[$probePrefix]);
+		}
+
+		$payload = ['id' => $item->id()];
+
+		if($probeError !== NULL) {
+			$payload['probe_error'] = $probeError;
 		}
 
 		return JsonResponse::ok($payload, __('Сохранено'));
+	}
+
+	/**
+	 * @param   list<mixed>  $rows
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	private function normalizeSchemaRows(array $rows): array {
+		$posted = [];
+
+		foreach($rows as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$prefix = trim((string) ($row['prefix'] ?? ''));
+			RequestSchema::checkPrefix($prefix, true);
+
+			if(isset($posted[$prefix])) {
+				throw new InvalidArgumentException('Префикс схемы запроса повторяется: ' . $prefix);
+			}
+
+			$kind = (string) ($row['kind'] ?? RequestSchema::KIND_CUSTOM);
+
+			if($prefix === RequestSchema::PREFIX_QUERY) {
+				$kind = RequestSchema::KIND_LIST;
+				$row['cardinality'] = RequestSchema::MANY;
+			} elseif($prefix === RequestSchema::PREFIX_SINGLE) {
+				$kind = RequestSchema::KIND_SINGLE;
+				$row['cardinality'] = RequestSchema::ONE;
+			} else {
+				$kind = RequestSchema::KIND_CUSTOM;
+			}
+
+			$row['kind']   = $kind;
+			$row['prefix'] = $prefix;
+			$posted[$prefix] = $row;
+		}
+
+		if(!isset($posted[RequestSchema::PREFIX_QUERY])) {
+			throw new InvalidArgumentException('Схема запроса списка обязательна.');
+		}
+
+		foreach($posted as $prefix => $row) {
+			$source = trim((string) ($row['search_schema_prefix'] ?? ''));
+
+			if($source === '') {
+				continue;
+			}
+
+			if($source === $prefix || !isset($posted[$source])) {
+				throw new InvalidArgumentException('Источник {search} должен быть другой схемой этого донора.');
+			}
+
+			if(trim((string) ($posted[$source]['search_schema_prefix'] ?? '')) !== '') {
+				throw new InvalidArgumentException('Цепочка {search} — только один шаг.');
+			}
+		}
+
+		return $posted;
+	}
+
+	/**
+	 * @param   array<string, mixed>  $row
+	 */
+	private function fillSchema(RequestSchema $schema, int $donorId, array $row, int $sort): void {
+		$prefix = (string) $row['prefix'];
+
+		if($schema->id() > 0 && $schema->prefix !== '' && $schema->prefix !== $prefix) {
+			throw new InvalidArgumentException('Префикс сохранённой схемы запроса не меняется.');
+		}
+
+		$schema->donor_id    = $donorId;
+		$schema->prefix      = $prefix;
+		$schema->kind        = (string) $row['kind'];
+		$schema->cardinality = ($row['cardinality'] ?? '') === RequestSchema::ONE
+			? RequestSchema::ONE
+			: RequestSchema::MANY;
+		$schema->title       = trim((string) ($row['title'] ?? '')) !== ''
+			? trim((string) $row['title'])
+			: $prefix;
+		$schema->endpoint    = str_replace('{key}', '{search}', trim((string) ($row['endpoint'] ?? '')));
+		$method              = strtoupper(trim((string) ($row['http_method'] ?? 'GET')));
+		$schema->http_method = in_array($method, ['GET', 'POST'], true)? $method : 'GET';
+		$schema->search_source        = trim((string) ($row['search_source'] ?? ''));
+		$schema->search_schema_prefix = trim((string) ($row['search_schema_prefix'] ?? ''));
+		$phrase                       = trim((string) ($row['search_default'] ?? ''));
+		$schema->search_default       = $phrase !== ''? $phrase : NULL;
+		$key                          = trim((string) ($row['primary_key_path'] ?? ''));
+		$schema->primary_key_path     = $key !== ''? $key : NULL;
+		$node                         = trim((string) ($row['list_node'] ?? ''));
+		$schema->list_node            = $schema->isMany() && $node !== ''? $node : ($schema->isMany()? $schema->list_node : NULL);
+		$schema->sort_order           = $sort;
+		$schema->replaceRequestParams(is_array($row['params'] ?? NULL)? $row['params'] : []);
+		$schema->replaceRequestHeaders(is_array($row['headers'] ?? NULL)? $row['headers'] : []);
+		$schema->replaceBodyRows(is_array($row['body'] ?? NULL)? $row['body'] : []);
+
+		if(is_array($row['fields'] ?? NULL)) {
+			$schema->replaceSchemaFields($row['fields']);
+		}
+	}
+
+	/**
+	 * @param   array<string, array<string, mixed>>  $posted
+	 */
+	private function schemaDeleteBlock(int $donorId, string $prefix, array $posted): ?string {
+		foreach($posted as $row) {
+			if(trim((string) ($row['search_schema_prefix'] ?? '')) === $prefix) {
+				return 'Схему «' . $prefix . '» нельзя удалить: от неё берётся {search}.';
+			}
+		}
+
+		/** @var FillTemplateRepository $templates */
+		$templates = Application::instance()->database()->repository(FillTemplate::class);
+
+		foreach($templates->findByDonor($donorId) as $template) {
+			$blob = $template->field_graph;
+
+			if(str_contains($blob, $prefix . '.')) {
+				return 'Схему «' . $prefix . '» нельзя удалить: на неё ссылается шаблон.';
+			}
+		}
+
+		return NULL;
+	}
+
+	private function probeOneSchema(Donor $donor, RequestSchema $schema, ?string $search): ?string {
+		$coordinator = new DonorProbeCoordinator();
+		$phrase      = $search ?? (string) ($schema->search_default ?? '');
+		$fetched     = $coordinator->fetchSchema($donor, $schema, $phrase);
+		$probe       = $fetched['probe'];
+		$schema->last_probed_at = new DateTimeImmutable();
+
+		if(!$probe->isSuccess()) {
+			$schema->last_probe_status = 'error';
+			$schema->last_probe_error  = $probe->error;
+
+			return $probe->error ?? __('Запрос не выполнен');
+		}
+
+		$driver = DonorDriverRegistry::get($donor->parse_type);
+		$snapshot = $driver instanceof FeedDonorDriver
+			? $driver->discoverSchema(
+				$probe,
+				$schema->isMany()? $schema->list_node : '',
+				[],
+				$schema->schemaFields(),
+				'keep',
+				$schema->prefix,
+			)
+			: $driver->discoverSchema($probe, $schema->isMany()? $schema->list_node : '');
+		$fields = $snapshot->fieldsToArray();
+		$schema->last_probe_status = 'success';
+		$schema->last_probe_error  = NULL;
+		$schema->replaceSchemaFields($fields);
+
+		if(trim((string) ($schema->primary_key_path ?? '')) === '') {
+			$ranked = (new PrimaryKeyHintService())->rank($fields);
+			$schema->primary_key_path = $ranked[0] ?? NULL;
+		}
+
+		if($driver instanceof FeedDonorDriver) {
+			$tree = $schema->isMany()
+				? $driver->extractFirstItemTree($probe, $schema->list_node)
+				: $driver->cardRoot($probe);
+			$schema->replaceSampleTree(is_array($tree)? $tree : NULL);
+		}
+
+		return NULL;
 	}
 
 }

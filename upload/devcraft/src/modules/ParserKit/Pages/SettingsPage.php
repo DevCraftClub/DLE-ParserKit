@@ -25,7 +25,7 @@ final class SettingsPage extends AbstractPage implements SettingsPageInterface {
 
 		if($token !== '') {
 			$cronUrl = '/devcraft/ajax.php?' . http_build_query([
-				'controller' => 'admin',
+				'controller' => 'public',
 				'mod'        => $mod,
 				'method'     => 'ua_rotate',
 				'token'      => $token,

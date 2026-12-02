@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace DevCraft\Modules\ParserKit\Repositories;
 
+use DevCraft\Core\Application;
 use DevCraft\Core\Abstracts\AbstractRepository;
 use DevCraft\Modules\ParserKit\Models\Donor;
+use DevCraft\Modules\ParserKit\Models\RequestSchema;
 
 /**
  * Репозиторий доноров ParserKit.
@@ -59,6 +61,19 @@ final class DonorRepository extends AbstractRepository {
 	public function findAllOrdered(): array {
 		/** @var list<Donor> */
 		return $this->select()->orderBy('name')->fetchAll();
+	}
+
+	public function deleteEntity(object $entity): bool {
+		if($entity instanceof Donor) {
+			/** @var RequestSchemaRepository $schemas */
+			$schemas = Application::instance()->database()->repository(RequestSchema::class);
+
+			foreach($schemas->findByDonor($entity->id()) as $schema) {
+				parent::deleteEntity($schema);
+			}
+		}
+
+		return parent::deleteEntity($entity);
 	}
 
 }

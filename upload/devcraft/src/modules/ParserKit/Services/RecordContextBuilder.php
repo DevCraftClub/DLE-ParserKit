@@ -27,7 +27,11 @@ final class RecordContextBuilder {
 			$tree = $this->buildTreeFromFlat($flatFields, $schemaFields);
 		}
 
-		return $this->withAliases($tree, $schemaFields);
+		$listPaths = $this->listPathSet($schemaFields);
+		$tree = $this->hoistBareItem($tree, $schemaFields, $listPaths);
+		$this->wrapAssocLists($tree, $listPaths);
+
+		return $this->withAliases($tree, $schemaFields, $listPaths);
 	}
 
 	/**
@@ -242,7 +246,11 @@ final class RecordContextBuilder {
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function withAliases(array $tree, array $schemaFields): array {
+	/**
+	 * @param   list<array<string, mixed>>  $schemaFields
+	 * @param   array<string, true>         $listPaths
+	 */
+	private function withAliases(array $tree, array $schemaFields, array $listPaths = []): array {
 		$context = $tree;
 
 		foreach($schemaFields as $field) {
@@ -262,7 +270,13 @@ final class RecordContextBuilder {
 				continue;
 			}
 
-			$value = $this->getNested($tree, explode('.', $path));
+			if(isset($listPaths[$path])) {
+				$value = $this->getNested($tree, explode('.', $path));
+			} else {
+				$value = $listPaths === []
+					? $this->getNested($tree, explode('.', $path))
+					: $this->valueUnderLists($tree, $path, $listPaths);
+			}
 
 			if($value !== NULL) {
 				$context[$alias] = $value;
@@ -270,6 +284,165 @@ final class RecordContextBuilder {
 		}
 
 		return $context;
+	}
+
+	/**
+	 * @param   list<array<string, mixed>>  $schemaFields
+	 *
+	 * @return array<string, true>
+	 */
+	private function listPathSet(array $schemaFields): array {
+		$set = [];
+
+		foreach($schemaFields as $field) {
+			if(!is_array($field)) {
+				continue;
+			}
+
+			$path = (string) ($field['path'] ?? '');
+
+			if($path !== '' && ($field['data_type'] ?? '') === 'list') {
+				$set[$path] = true;
+			}
+		}
+
+		return $set;
+	}
+
+	/**
+	 * Образец одной строки без узла списка кладётся в этот список.
+	 * Иначе {% for p in query %} не видит запись.
+	 *
+	 * @param   array<string, mixed>        $tree
+	 * @param   list<array<string, mixed>>  $schemaFields
+	 * @param   array<string, true>         $listPaths
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function hoistBareItem(array $tree, array $schemaFields, array $listPaths): array {
+		if($tree === []) {
+			return $tree;
+		}
+
+		$matches = [];
+
+		foreach(array_keys($listPaths) as $name) {
+			if(str_contains($name, '.') || array_key_exists($name, $tree) || $this->containsNestedList($name, $listPaths)) {
+				continue;
+			}
+
+			$childKeys = [];
+			$prefix = $name . '.';
+
+			foreach($schemaFields as $field) {
+				if(!is_array($field)) {
+					continue;
+				}
+
+				$path = (string) ($field['path'] ?? '');
+
+				if(!str_starts_with($path, $prefix)) {
+					continue;
+				}
+
+				$rest = substr($path, strlen($prefix));
+
+				if($rest !== '' && !str_contains($rest, '.')) {
+					$childKeys[$rest] = true;
+				}
+			}
+
+			if($childKeys === []) {
+				continue;
+			}
+
+			$fits = true;
+
+			foreach(array_keys($tree) as $key) {
+				if(!isset($childKeys[(string) $key])) {
+					$fits = false;
+					break;
+				}
+			}
+
+			if($fits) {
+				$matches[] = $name;
+			}
+		}
+
+		if(count($matches) !== 1) {
+			return $tree;
+		}
+
+		return [$matches[0] => [$tree]];
+	}
+
+	/**
+	 * @param   array<string, true>  $listPaths
+	 */
+	private function containsNestedList(string $path, array $listPaths): bool {
+		$prefix = $path . '.';
+
+		foreach(array_keys($listPaths) as $other) {
+			if(str_starts_with($other, $prefix)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Узел списка в схеме — список объектов. Один объект оборачивается в список из одной строки.
+	 *
+	 * @param   array<string, mixed>  $tree
+	 * @param   array<string, true>   $listPaths
+	 */
+	private function wrapAssocLists(array &$tree, array $listPaths): void {
+		$paths = array_keys($listPaths);
+		usort($paths, static fn(string $a, string $b): int => substr_count($a, '.') <=> substr_count($b, '.'));
+
+		foreach($paths as $path) {
+			if($this->containsNestedList($path, $listPaths)) {
+				continue;
+			}
+
+			$this->wrapAssocAt($tree, explode('.', $path));
+		}
+	}
+
+	/**
+	 * @param   array<string, mixed>  $node
+	 * @param   list<string>          $segments
+	 */
+	private function wrapAssocAt(array &$node, array $segments): void {
+		if($segments === []) {
+			return;
+		}
+
+		$key = array_shift($segments);
+
+		if($key === NULL || !isset($node[$key]) || !is_array($node[$key])) {
+			return;
+		}
+
+		if($segments === []) {
+			if($node[$key] !== [] && !array_is_list($node[$key])) {
+				$node[$key] = [$node[$key]];
+			}
+
+			return;
+		}
+
+		if(array_is_list($node[$key])) {
+			if(isset($node[$key][0]) && is_array($node[$key][0])) {
+				$this->wrapAssocAt($node[$key][0], $segments);
+			}
+
+			return;
+		}
+
+		$this->wrapAssocAt($node[$key], $segments);
 	}
 
 	/**

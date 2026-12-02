@@ -39,8 +39,9 @@ class FillTemplate extends AbstractEntity {
 	#[Column(type: 'text')]
 	public string $field_graph = '{}';
 
-	#[Column(type: 'string(255)', default: '')]
-	public string $primary_key_path = '';
+	/** Выражение подписи пункта списка. Пустая строка — показывать ключ. У TEXT нет значения по умолчанию в SQL. */
+	#[Column(type: 'text')]
+	public string $list_label_expr = '';
 
 	#[Column(type: 'boolean', default: false)]
 	public bool $has_broken_tags = false;
@@ -81,6 +82,7 @@ class FillTemplate extends AbstractEntity {
 	 * @param   array<string, mixed>  $graph
 	 */
 	public function setFieldGraphArray(array $graph): void {
+		unset($graph['nodes'], $graph['edges']);
 		$this->field_graph = (string) json_encode($graph, JSON_UNESCAPED_UNICODE);
 	}
 
@@ -102,7 +104,7 @@ class FillTemplate extends AbstractEntity {
 			'condition_relation' => $this->condition_relation,
 			'template_type'      => $this->template_type,
 			'field_graph'        => $this->field_graph,
-			'primary_key_path'   => $this->primary_key_path,
+			'list_label_expr'    => $this->list_label_expr,
 			'has_broken_tags'    => $this->has_broken_tags,
 			'active'             => $this->active,
 			default              => parent::getColumnVal($name),

@@ -6,6 +6,7 @@ namespace DevCraft\Modules\ParserKit\Pages;
 
 use DevCraft\Core\Application;
 use DevCraft\Core\Abstracts\AbstractPage;
+use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 
@@ -27,7 +28,7 @@ final class DonorsPage extends AbstractPage {
 				'id'                => $item->id(),
 				'name'              => $item->name,
 				'url'               => $item->url,
-				'last_probe_status' => $item->last_probe_status,
+				'last_probe_status' => $item->schemaByPrefix(\DevCraft\Modules\ParserKit\Models\RequestSchema::PREFIX_QUERY)?->last_probe_status ?? 'never',
 				'active'            => $item->active,
 				'fields_count'      => count(array_filter(
 					$item->getSchemaFields(),

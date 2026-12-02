@@ -65,8 +65,23 @@ final class DonorUrlBuilder {
 		return $baseUrl . $separator . http_build_query($query);
 	}
 
+	/** Пустой путь оставляет основной адрес. Абсолютный путь берётся как есть. */
+	public function joinBase(string $base, string $endpoint): string {
+		$endpoint = trim($endpoint);
+
+		if($endpoint === '') {
+			return $base;
+		}
+
+		if(preg_match('#^[a-z][a-z0-9+.-]*://#i', $endpoint)) {
+			return $endpoint;
+		}
+
+		return rtrim($base, '/') . '/' . ltrim($endpoint, '/');
+	}
+
 	public function needsRecordKey(string $recordUrl): bool {
-		return str_contains($recordUrl, self::KEY_PLACEHOLDER);
+		return str_contains($recordUrl, self::SEARCH_PLACEHOLDER) || str_contains($recordUrl, self::KEY_PLACEHOLDER);
 	}
 
 	public function buildRecordUrl(string $recordUrl, string $key): string {

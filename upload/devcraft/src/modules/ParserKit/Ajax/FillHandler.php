@@ -11,6 +11,7 @@ use DevCraft\Core\Interfaces\AjaxHandlerInterface;
 use DevCraft\Core\Interfaces\ResponseInterface;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
+use DevCraft\Modules\ParserKit\Models\RequestSchema;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
 use DevCraft\Modules\ParserKit\Services\FillService;
@@ -27,6 +28,23 @@ final class FillHandler implements AjaxHandlerInterface {
 		}
 
 		$fill = new FillService();
+
+		if($request->method === 'fill_store_file') {
+			$target = trim((string) ($request->data['target'] ?? ''));
+			$value = trim((string) ($request->data['value'] ?? ''));
+
+			if($target === '' || $value === '') {
+				return JsonResponse::fail(__('Ошибка'), __('Не указан файл'), 'validation', 422);
+			}
+
+			$result = $fill->storeRemoteFile($target, $value);
+
+			if(!$result['ok']) {
+				return JsonResponse::fail(__('Ошибка'), $result['error'], 'store_error', 422);
+			}
+
+			return JsonResponse::ok(['value' => $result['value']]);
+		}
 
 		if($request->method === 'fill_donors') {
 			/** @var DonorRepository $repo */
@@ -69,15 +87,42 @@ final class FillHandler implements AjaxHandlerInterface {
 			return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 		}
 
+		$search = array_key_exists('search', $request->data)
+			? trim((string) $request->data['search'])
+			: NULL;
+		$formFields = is_array($request->data['form_fields'] ?? NULL)
+			? $request->data['form_fields']
+			: [];
+
+		if($formFields === [] && is_array($request->data['form_snapshot'] ?? NULL)) {
+			$formFields = $request->data['form_snapshot'];
+		}
+
 		if($request->method === 'fill_list') {
 			try {
-				return JsonResponse::ok(['records' => $fill->listRecords($donor, $template)]);
+				$prefix = trim((string) ($request->data['schema_prefix'] ?? 'query'));
+				$result = $fill->listRecords($donor, $template, $search, $formFields, $prefix);
+
+				if($result['sample_tree'] !== NULL) {
+					$schema = $donor->schemaByPrefix($prefix !== ''? $prefix : 'query');
+					if($schema !== NULL) {
+						$schema->replaceSampleTree($result['sample_tree']);
+						$schemaRepo = Application::instance()->database()->repository(RequestSchema::class);
+						$schemaRepo->saveEntity($schema);
+					} else {
+						$donor->setSampleRecord($result['sample_tree']);
+						$donorRepo->saveEntity($donor);
+					}
+				}
+
+				return JsonResponse::ok(['records' => $result['records']]);
 			} catch(\Throwable $e) {
 				return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'parse_error', 422);
 			}
 		}
 
 		$key = trim((string) ($request->data['key'] ?? ''));
+		$prefix = trim((string) ($request->data['schema_prefix'] ?? 'query'));
 
 		if($request->method === 'fill_fetch') {
 			if($key === '') {
@@ -85,14 +130,16 @@ final class FillHandler implements AjaxHandlerInterface {
 			}
 
 			try {
-				return JsonResponse::ok(['record' => $fill->fetchRecord($donor, $template, $key)->toArray()]);
+				return JsonResponse::ok(['record' => $fill->fetchRecord($donor, $template, $key, $search, $formFields, $prefix)->toArray()]);
 			} catch(\Throwable $e) {
 				return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'parse_error', 422);
 			}
 		}
 
 		if($request->method === 'fill_apply') {
-			if($key === '') {
+			$allRows = (string) ($request->data['scope'] ?? '') === 'all';
+
+			if(!$allRows && $key === '') {
 				return JsonResponse::fail(__('Ошибка'), __('Не указан ключ записи'), 'validation', 422);
 			}
 
@@ -102,7 +149,9 @@ final class FillHandler implements AjaxHandlerInterface {
 			$confirm = !empty($request->data['confirm_overwrite']);
 
 			try {
-				$draft = $fill->applyDraft($donor, $template, $key, $formSnapshot, $confirm);
+				$draft = $allRows
+					? $fill->applyAll($donor, $template, $formSnapshot, $confirm, $search, $formFields)
+					: $fill->applyDraft($donor, $template, $key, $formSnapshot, $confirm, $search, $formFields, $prefix);
 
 				return JsonResponse::ok($draft->toArray());
 			} catch(\Throwable $e) {

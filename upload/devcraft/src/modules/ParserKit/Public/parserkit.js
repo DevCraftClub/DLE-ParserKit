@@ -298,57 +298,6 @@
 		});
 	}
 
-	function buildSchemaTree(fields) {
-		var root = { children: {}, fields: [] };
-		(fields || []).slice().sort(function (a, b) {
-			return String(a.path || '').localeCompare(String(b.path || ''));
-		}).forEach(function (f) {
-			if (!f.path) {
-				return;
-			}
-			var parts = String(f.path).split('.');
-			var node = root;
-			for (var i = 0; i < parts.length; i++) {
-				var seg = parts[i];
-				if (!node.children[seg]) {
-					node.children[seg] = { name: seg, path: parts.slice(0, i + 1).join('.'), children: {}, fields: [] };
-				}
-				node = node.children[seg];
-			}
-			node.field = f;
-		});
-		return root;
-	}
-
-	function renderSchemaTreeNode(node, onLeafClick) {
-		var keys = Object.keys(node.children || {}).sort();
-		if (!keys.length && !node.field) {
-			return '';
-		}
-		var html = '<ul class="parserkit-schema-tree m-0 p-0" style="list-style:none">';
-		keys.forEach(function (key) {
-			var child = node.children[key];
-			var f = child.field;
-			var isLeaf = f && (f.role || 'leaf') !== 'group';
-			var label = f
-				? escapeHtml(fieldLabel(f)) + ' · <code>' + escapeHtml(f.path) + '</code> · ' + escapeHtml(f.data_type || 'string')
-				: '<code>' + escapeHtml(child.path) + '</code>';
-			if (f && String(f.description || '').trim() !== '') {
-				label += ' · ' + escapeHtml(String(f.description));
-			}
-			html += '<li class="mb-1">';
-			if (isLeaf) {
-				html += '<a href="#" class="parserkit-schema-leaf" data-path="' + escapeHtml(f.path) + '">' + label + '</a>';
-			} else {
-				html += '<span class="text-small fg-gray">' + label + '</span>';
-				html += renderSchemaTreeNode(child, onLeafClick);
-			}
-			html += '</li>';
-		});
-		html += '</ul>';
-		return html;
-	}
-
 	function schedulePreview(donorId, expr, previewEl, warnEl, immediate) {
 		if (previewTimer) {
 			clearTimeout(previewTimer);
@@ -1299,48 +1248,131 @@
 			});
 		});
 
-		if (treeHost) {
-			var schemaForTree = TemplateModel.allSchema || [];
-			if (queryOnly) {
-				var hasQuery = schemaForTree.some(function (f) {
-					return String((f && f.path) || '').indexOf('query.') === 0;
-				});
-				if (hasQuery) {
-					schemaForTree = schemaForTree.filter(function (f) {
-						return String((f && f.path) || '').indexOf('query.') === 0;
-					});
-				}
+	if (treeHost) {
+		var allFields = TemplateModel.allSchema || [];
+		var prefixes = [];
+		(allFields || []).forEach(function (f) {
+			var p = String((f && f.path) || '');
+			var dot = p.indexOf('.');
+			var prefix = dot > 0 ? p.slice(0, dot) : '';
+			if (prefix && prefixes.indexOf(prefix) === -1) {
+				prefixes.push(prefix);
 			}
-			treeHost.innerHTML = renderSchemaTreeNode(buildSchemaTree(schemaForTree));
-			treeHost.addEventListener('click', function (e) {
-				var link = e.target.closest('.parserkit-schema-leaf');
-				if (!link) {
+		});
+		if (queryOnly) {
+			var hasQuery = prefixes.indexOf('query') !== -1;
+			if (hasQuery) {
+				prefixes = ['query'];
+			}
+		}
+		if (prefixes.length === 0) {
+			prefixes = [''];
+		}
+
+		var activePrefix = prefixes[0];
+
+		function renderSchemaCards(prefix) {
+			var fields = (allFields || []).filter(function (f) {
+				var p = String((f && f.path) || '');
+				var dot = p.indexOf('.');
+				var fp = dot > 0 ? p.slice(0, dot) : '';
+				return prefix === '' || fp === prefix;
+			});
+			fields.sort(function (a, b) {
+				return String(a.path || '').localeCompare(String(b.path || ''));
+			});
+			var html = '<div class="grid">';
+			fields.forEach(function (f) {
+				if (!f || !f.path) {
+					return;
+				}
+				var role = (f.role || 'leaf').toLowerCase();
+				if (role === 'group') {
+					return;
+				}
+				var alias = (f.alias || '').trim();
+				var title = alias !== '' ? alias : (f.path || '');
+				var sample = (f.example || '').toString();
+				var primary = alias !== '' ? alias : (f.path || '');
+				var secondary = (f.data_type || 'string') + ' · ' + role;
+				html += '<div class="info-box2" style="cursor:pointer" data-schema-card="' + escapeHtml(f.path) + '">';
+				html += '<div class="title">' + escapeHtml(title) + '</div>';
+				html += '<div class="value mono">';
+				html += '<span class="primary-value">' + escapeHtml(primary) + '</span>';
+				html += '<span class="secondary-value">' + escapeHtml(secondary) + '</span>';
+				if (sample !== '') {
+					html += '<span class="secondary-value">пример: ' + escapeHtml(sample) + '</span>';
+				}
+				html += '</div></div>';
+			});
+			html += '</div>';
+			return html;
+		}
+
+		function renderPrefixTabs() {
+			if (prefixes.length <= 1 && prefixes[0] === '') {
+				return '';
+			}
+			var html = '<ul class="tabs" data-role="tabs" id="parserkit-schema-prefix-tabs">';
+			prefixes.forEach(function (p, i) {
+				var label = p === '' ? '—' : p;
+				html += '<li' + (i === 0 ? ' class="active"' : '') + '><a href="#" data-prefix="' + escapeHtml(p) + '">' + escapeHtml(label) + '</a></li>';
+			});
+			html += '</ul>';
+			return html;
+		}
+
+		treeHost.innerHTML = renderPrefixTabs() + '<div id="parserkit-schema-cards">' + renderSchemaCards(activePrefix) + '</div>';
+
+		var tabs = treeHost.querySelector('#parserkit-schema-prefix-tabs');
+		var cardsHost = treeHost.querySelector('#parserkit-schema-cards');
+		if (tabs) {
+			tabs.addEventListener('click', function (e) {
+				var a = e.target.closest('a[data-prefix]');
+				if (!a) {
 					return;
 				}
 				e.preventDefault();
-				var path = link.getAttribute('data-path');
-				var field = (TemplateModel.allSchema || []).find(function (f) {
-					return f.path === path;
+				activePrefix = a.getAttribute('data-prefix');
+				Array.prototype.forEach.call(tabs.querySelectorAll('li'), function (li) {
+					li.classList.remove('active');
 				});
-				if (!field) {
-					return;
+				a.parentElement.classList.add('active');
+				if (cardsHost) {
+					cardsHost.innerHTML = renderSchemaCards(activePrefix);
 				}
-				if (ta._pkAce) {
-					insertAtCursor(ta, twigInsertSnippet(field));
-				} else {
-					ta.focus();
-					if (ta.setSelectionRange) {
-						ta.setSelectionRange(caret.start, caret.end);
-					}
-					insertAtCursor(ta, twigInsertSnippet(field));
-					rememberCaret();
-				}
-				if (chainUi) {
-					chainUi.reparse();
-				}
-				schedulePreview(donorId, chainApi.compactTwig(ta.value), previewEl, warnEl, false);
 			});
 		}
+
+		treeHost.addEventListener('click', function (e) {
+			var card = e.target.closest('[data-schema-card]');
+			if (!card) {
+				return;
+			}
+			e.preventDefault();
+			var path = card.getAttribute('data-schema-card');
+			var field = (TemplateModel.allSchema || []).find(function (f) {
+				return f.path === path;
+			});
+			if (!field) {
+				return;
+			}
+			if (ta._pkAce) {
+				insertAtCursor(ta, twigInsertSnippet(field));
+			} else {
+				ta.focus();
+				if (ta.setSelectionRange) {
+					ta.setSelectionRange(caret.start, caret.end);
+				}
+				insertAtCursor(ta, twigInsertSnippet(field));
+				rememberCaret();
+			}
+			if (chainUi) {
+				chainUi.reparse();
+			}
+			schedulePreview(donorId, chainApi.compactTwig(ta.value), previewEl, warnEl, false);
+		});
+	}
 
 		ta.addEventListener('input', function () {
 			if (chainUi && chainUi.isWriting()) {
@@ -1717,7 +1749,7 @@
 	function collectSchemaTerminals() {
 		var terminals = [];
 		document.querySelectorAll('#parserkit-schema-table [data-schema-terminal]').forEach(function (cb) {
-			var tr = cb.closest('tr');
+			var tr = cb.closest('[data-schema-path]');
 			if (cb.checked && tr) {
 				terminals.push(tr.getAttribute('data-schema-path') || '');
 			}
@@ -1848,7 +1880,7 @@
 
 	function schemaAliasOwner(alias, exceptTr) {
 		var owner = null;
-		document.querySelectorAll('#parserkit-schema-table tbody tr[data-schema-path]').forEach(function (row) {
+		document.querySelectorAll('#parserkit-schema-table [data-schema-path]').forEach(function (row) {
 			if (row === exceptTr || owner) {
 				return;
 			}
@@ -1870,7 +1902,8 @@
 			var drop = event.target.closest('.pk-schema-drop');
 			if (drop && table.contains(drop)) {
 				event.preventDefault();
-				var row = drop.closest('tr');
+				event.stopPropagation();
+				var row = drop.closest('[data-schema-path]');
 				if (row) {
 					row.remove();
 				}
@@ -1881,13 +1914,14 @@
 				return;
 			}
 			event.preventDefault();
-			openSchemaFieldEditor(btn.closest('tr'));
+			event.stopPropagation();
+			openSchemaFieldEditor(btn.closest('[data-schema-path]'));
 		});
 	}
 
 	function collectSchemaMeta() {
 		var out = [];
-		document.querySelectorAll('#parserkit-schema-table tbody tr[data-schema-path]').forEach(function (tr) {
+		document.querySelectorAll('#parserkit-schema-table [data-schema-path]').forEach(function (tr) {
 			var path = tr.getAttribute('data-schema-path') || '';
 			if (!path) {
 				return;
@@ -1929,9 +1963,9 @@
 		return out;
 	}
 
-	function collectRequestHeaders() {
+	function collectRequestHeaders(bodySelector) {
 		var out = [];
-		document.querySelectorAll('#parserkit-request-headers-body tr').forEach(function (tr) {
+		document.querySelectorAll((bodySelector || '#parserkit-request-headers-body') + ' tr').forEach(function (tr) {
 			var name = ((tr.querySelector('[data-header-name]') || {}).value || '').trim();
 			var value = (tr.querySelector('[data-header-value]') || {}).value || '';
 			if (name === '') {
@@ -1943,7 +1977,7 @@
 	}
 
 	function hasExistingSchemaMeta() {
-		return document.querySelectorAll('#parserkit-schema-table tbody tr[data-schema-path]').length > 0;
+		return document.querySelectorAll('#parserkit-schema-table [data-schema-path]').length > 0;
 	}
 
 	function collectDonorFormPayload(form, extra) {
@@ -1955,6 +1989,9 @@
 		data.request_headers = collectRequestHeaders();
 		data.http_method = (document.querySelector('#parserkit-http-method') || {}).value || 'GET';
 		data.request_body = (document.querySelector('#parserkit-request-body') || {}).value || '';
+		data.record_request_headers = collectRequestHeaders('#parserkit-record-headers-body');
+		data.record_http_method = (document.querySelector('#parserkit-record-http-method') || {}).value || 'GET';
+		data.record_request_body = (document.querySelector('#parserkit-record-request-body') || {}).value || '';
 		data.user_agent_mode = (document.querySelector('#parserkit-ua-mode') || {}).value || 'fixed';
 		data.user_agent_custom = (document.querySelector('#parserkit-ua-custom') || {}).value || '';
 		data.schema_meta = collectSchemaMeta();
@@ -2147,11 +2184,11 @@
 
 		body.innerHTML = '';
 		(initial || []).forEach(function (row) {
+			if (!row || !(row.name || '').trim()) {
+				return;
+			}
 			addParamRow(row);
 		});
-		if (!initial || !initial.length) {
-			addParamRow({});
-		}
 
 		var addBtn = document.querySelector('#parserkit-param-add');
 		if (addBtn && !addBtn.getAttribute('data-pk-bound')) {
@@ -2162,8 +2199,8 @@
 		}
 	}
 
-	function initRequestHeadersRows(initial) {
-		var body = document.querySelector('#parserkit-request-headers-body');
+	function initRequestHeadersRows(initial, bodySelector, addSelector) {
+		var body = document.querySelector(bodySelector || '#parserkit-request-headers-body');
 		if (!body) {
 			return;
 		}
@@ -2183,13 +2220,13 @@
 
 		body.innerHTML = '';
 		(initial || []).forEach(function (row) {
+			if (!row || !(row.name || '').trim()) {
+				return;
+			}
 			addHeaderRow(row);
 		});
-		if (!initial || !initial.length) {
-			addHeaderRow({});
-		}
 
-		var addBtn = document.querySelector('#parserkit-header-add');
+		var addBtn = document.querySelector(addSelector || '#parserkit-header-add');
 		if (addBtn && !addBtn.getAttribute('data-pk-bound')) {
 			addBtn.setAttribute('data-pk-bound', '1');
 			addBtn.addEventListener('click', function () {
@@ -2201,16 +2238,23 @@
 	function bindDonorAdvancedUi() {
 		var methodEl = document.querySelector('#parserkit-http-method');
 		var bodyWrap = document.querySelector('#parserkit-request-body-wrap');
+		var recordMethodEl = document.querySelector('#parserkit-record-http-method');
+		var recordBodyWrap = document.querySelector('#parserkit-record-body-wrap');
 		var uaMode = document.querySelector('#parserkit-ua-mode');
 		var uaCustomWrap = document.querySelector('#parserkit-ua-custom-wrap');
 		var genBtn = document.querySelector('#parserkit-ua-generate-into');
 
-		function syncMethod() {
-			if (!bodyWrap) {
+		function syncMethodPair(selectEl, wrapEl) {
+			if (!wrapEl) {
 				return;
 			}
-			var method = methodEl ? methodEl.value : 'GET';
-			bodyWrap.style.display = method === 'POST' ? '' : 'none';
+			var method = selectEl ? selectEl.value : 'GET';
+			wrapEl.style.display = method === 'POST' ? '' : 'none';
+		}
+
+		function syncMethod() {
+			syncMethodPair(methodEl, bodyWrap);
+			syncMethodPair(recordMethodEl, recordBodyWrap);
 		}
 
 		function syncUaMode() {
@@ -2224,6 +2268,10 @@
 		if (methodEl && !methodEl.getAttribute('data-pk-bound')) {
 			methodEl.setAttribute('data-pk-bound', '1');
 			methodEl.addEventListener('change', syncMethod);
+		}
+		if (recordMethodEl && !recordMethodEl.getAttribute('data-pk-bound')) {
+			recordMethodEl.setAttribute('data-pk-bound', '1');
+			recordMethodEl.addEventListener('change', syncMethod);
 		}
 		if (uaMode && !uaMode.getAttribute('data-pk-bound')) {
 			uaMode.setAttribute('data-pk-bound', '1');
@@ -2302,9 +2350,777 @@
 		sync();
 	}
 
+	function bindDonorShell(form) {
+		var raw = document.getElementById('parserkit-shell-json');
+		var shell = {};
+		try {
+			shell = JSON.parse(raw ? raw.textContent : '{}') || {};
+		} catch (e) {
+			shell = {};
+		}
+
+		var state = {
+			donorId: shell.donor_id || 0,
+			auth: shell.auth || { random: false, methods: [] },
+			schemas: shell.schemas || [],
+			searchFields: shell.search_fields || [],
+			active: (shell.schemas && shell.schemas[0] && shell.schemas[0].prefix) || 'query'
+		};
+
+		function schemaIndex(prefix) {
+			for (var i = 0; i < state.schemas.length; i++) {
+				if (state.schemas[i].prefix === prefix) {
+					return i;
+				}
+			}
+			return -1;
+		}
+
+		function activeSchema() {
+			var i = schemaIndex(state.active);
+			return i >= 0 ? state.schemas[i] : null;
+		}
+
+		function joinPath(base, endpoint) {
+			base = (base || '').trim();
+			endpoint = (endpoint || '').trim();
+			if (endpoint === '') {
+				return base || 'основной адрес';
+			}
+			if (/^[a-z][a-z0-9+.-]*:\/\//i.test(endpoint)) {
+				return endpoint;
+			}
+			return base.replace(/\/+$/, '') + '/' + endpoint.replace(/^\/+/, '');
+		}
+
+		function paintPath() {
+			var schema = activeSchema();
+			var base = (document.getElementById('parserkit-base-url') || {}).value || '';
+			var endpoint = (document.getElementById('parserkit-schema-endpoint') || {}).value || '';
+			var method = (document.getElementById('parserkit-schema-method') || {}).value || 'GET';
+			var primary = document.getElementById('parserkit-path-primary');
+			var secondary = document.getElementById('parserkit-path-secondary');
+			if (primary) {
+				primary.textContent = joinPath(base, endpoint);
+			}
+			if (secondary && schema) {
+				secondary.textContent = method + ' · ' + (schema.cardinality === 'one' ? 'одна запись' : 'много записей');
+			}
+		}
+
+		function paintKey() {
+			var select = document.getElementById('parserkit-schema-key');
+			var primary = document.getElementById('parserkit-key-primary');
+			var secondary = document.getElementById('parserkit-key-secondary');
+			var path = select ? select.value : '';
+			if (primary) {
+				primary.textContent = path || 'не выбран';
+			}
+			if (secondary) {
+				var option = select && select.selectedOptions ? select.selectedOptions[0] : null;
+				secondary.textContent = path ? (option ? option.textContent : path) : 'после опроса';
+			}
+		}
+
+		function fieldListDescHtml(f) {
+			var dtype = f.data_type || 'string';
+			var role = f.role || 'leaf';
+			var types = ['string', 'int', 'float', 'bool', 'date', 'datetime', 'list', 'object'];
+			var options = types.map(function (t) {
+				return '<option value="' + t + '"' + (t === dtype ? ' selected' : '') + '>' + t + '</option>';
+			}).join('');
+			var terminal = role === 'group'
+				? '<label class="mt-0 mb-0 d-block"><input type="checkbox" data-schema-terminal value="1"' +
+					(f.is_terminal ? ' checked' : '') + '> Последний узел</label>'
+				: '';
+			return '<select data-schema-type>' + options + '</select>' +
+				(role === 'group' ? ' · GROUP' : '') +
+				(f.sample ? '<span class="text-small text-muted ml-1">' + escapeHtml(String(f.sample)) + '</span>' : '') +
+				'<span class="pk-schema-meta">' +
+					'<span class="pk-schema-alias-line">' +
+						'<span class="mif-git-fork"></span>' +
+						'<span data-schema-alias-text>' + escapeHtml(f.alias || '') + '</span>' +
+						'<button type="button" class="button square mini link pk-schema-edit" title="Имя и описание">' +
+							'<span class="mif-pencil"></span></button>' +
+						'<button type="button" class="button square mini link pk-schema-drop" title="Убрать путь">' +
+							'<span class="mif-cross"></span></button>' +
+					'</span>' +
+					'<span class="pk-schema-desc-line">' +
+						'<span class="mif-quote1"></span>' +
+						'<span data-schema-description-text>' + escapeHtml(f.description || '') + '</span>' +
+					'</span>' +
+					'<input type="hidden" data-schema-alias value="' + escapeHtml(f.alias || '') + '">' +
+					'<input type="hidden" data-schema-description value="' + escapeHtml(f.description || '') + '">' +
+				'</span>' + terminal;
+		}
+
+		function renderFieldTable(fields) {
+			var current = document.getElementById('parserkit-schema-table');
+			if (!current) {
+				return;
+			}
+			var host = document.createElement('ul');
+			host.id = 'parserkit-schema-table';
+			host.setAttribute('data-role', 'listview');
+			host.setAttribute('data-view', 'table');
+			current.parentNode.replaceChild(host, current);
+
+			var rows = fields || [];
+			rows.forEach(function (f) {
+				var path = f.path || '';
+				var role = f.role || 'leaf';
+				var li = document.createElement('li');
+				if (f.present === false) {
+					li.classList.add('fg-gray');
+				}
+				li.setAttribute('data-schema-path', path);
+				li.setAttribute('data-schema-role', role);
+				li.setAttribute('data-schema-sample', f.sample || '');
+				li.setAttribute('data-schema-present', f.present === false ? '0' : '1');
+				li.setAttribute('data-caption', path);
+				li.setAttribute('data-desc', role === 'group' ? 'GROUP' : (f.alias || ''));
+				host.appendChild(li);
+			});
+
+			if (window.Metro && typeof Metro.makePlugin === 'function') {
+				try {
+					Metro.makePlugin(host, 'listview', { view: 'table', selectable: false });
+				} catch (e) {}
+			}
+
+			host.querySelectorAll('[data-schema-path]').forEach(function (node) {
+				var path = node.getAttribute('data-schema-path') || '';
+				var field = null;
+				rows.forEach(function (f) {
+					if (!field && (f.path || '') === path) {
+						field = f;
+					}
+				});
+				if (!field) {
+					return;
+				}
+				var desc = node.querySelector('.desc');
+				if (!desc) {
+					desc = document.createElement('div');
+					desc.className = 'desc';
+					node.appendChild(desc);
+				}
+				desc.innerHTML = fieldListDescHtml(field);
+			});
+
+			bindSchemaFieldEditor();
+		}
+
+		function fillKeySelect(schema) {
+			var select = document.getElementById('parserkit-schema-key');
+			if (!select) {
+				return;
+			}
+			var html = '<option value="">Не выбран</option>';
+			(schema.fields || []).forEach(function (f) {
+				if ((f.role || 'leaf') === 'group' || !f.path) {
+					return;
+				}
+				html += '<option value="' + escapeHtml(f.path) + '"' +
+					(f.path === schema.primary_key_path ? ' selected' : '') + '>' +
+					escapeHtml(f.alias || f.path) + '</option>';
+			});
+			select.innerHTML = html;
+		}
+
+		function fillSearchSelect(schema) {
+			var select = document.getElementById('parserkit-schema-search-from');
+			if (!select) {
+				return;
+			}
+			var html = '';
+			state.searchFields.forEach(function (f) {
+				var selected = !schema.search_schema_prefix && (schema.search_source || 'title') === f.value;
+				html += '<option value="field:' + escapeHtml(f.value) + '"' + (selected ? ' selected' : '') + '>' +
+					escapeHtml(f.label || f.value) + '</option>';
+			});
+			state.schemas.forEach(function (other) {
+				if (other.prefix === schema.prefix) {
+					return;
+				}
+				var selected = schema.search_schema_prefix === other.prefix;
+				html += '<option value="schema:' + escapeHtml(other.prefix) + '"' + (selected ? ' selected' : '') + '>Ключ схемы «' +
+					escapeHtml(other.title || other.prefix) + '»</option>';
+			});
+			select.innerHTML = html;
+		}
+
+		function initBodyRows(initial) {
+			var body = document.getElementById('parserkit-body-rows');
+			if (!body) {
+				return;
+			}
+			var types = [
+				['string', 'Строка'],
+				['number', 'Число'],
+				['bool', 'Да или нет'],
+				['news', 'Поле новости'],
+				['json', 'JSON']
+			];
+
+			function addRow(row) {
+				row = row || {};
+				var type = row.type || 'string';
+				var tr = document.createElement('tr');
+				var options = types.map(function (pair) {
+					return '<option value="' + pair[0] + '"' + (pair[0] === type ? ' selected' : '') + '>' + pair[1] + '</option>';
+				}).join('');
+				tr.innerHTML =
+					'<td><input type="text" data-body-name data-role="input" value="' + escapeHtml(row.name || '') + '"></td>' +
+					'<td><select data-body-type>' + options + '</select></td>' +
+					'<td><input type="text" data-body-value data-role="input" value="' + escapeHtml(row.value || row.source || '') + '"></td>' +
+					'<td><button type="button" class="button small alert" data-body-del>&times;</button></td>';
+				body.appendChild(tr);
+				tr.querySelector('[data-body-del]').addEventListener('click', function () {
+					tr.remove();
+				});
+			}
+
+			body.innerHTML = '';
+			(initial || []).forEach(function (row) {
+				if (!row || !(row.name || '').trim()) {
+					return;
+				}
+				addRow(row);
+			});
+			var addBtn = document.getElementById('parserkit-body-add');
+			if (addBtn && !addBtn.getAttribute('data-pk-bound')) {
+				addBtn.setAttribute('data-pk-bound', '1');
+				addBtn.addEventListener('click', function () {
+					addRow({});
+				});
+			}
+		}
+
+		function collectBody() {
+			var out = [];
+			document.querySelectorAll('#parserkit-body-rows tr').forEach(function (tr) {
+				var name = ((tr.querySelector('[data-body-name]') || {}).value || '').trim();
+				var type = (tr.querySelector('[data-body-type]') || {}).value || 'string';
+				var value = (tr.querySelector('[data-body-value]') || {}).value || '';
+				if (name === '') {
+					return;
+				}
+				out.push({
+					name: name,
+					type: type,
+					value: type === 'news' ? '' : value,
+					source: type === 'news' ? value : ''
+				});
+			});
+			return out;
+		}
+
+		function flushSchema() {
+			var schema = activeSchema();
+			if (!schema) {
+				return;
+			}
+			schema.title = (document.getElementById('parserkit-schema-title') || {}).value || schema.title;
+			if (!schema.locked && schema.kind === 'custom') {
+				schema.prefix = ((document.getElementById('parserkit-schema-prefix') || {}).value || schema.prefix).trim();
+				schema.cardinality = (document.getElementById('parserkit-schema-cardinality') || {}).value || schema.cardinality;
+			}
+			schema.endpoint = ((document.getElementById('parserkit-schema-endpoint') || {}).value || '').split('{key}').join('{search}');
+			schema.http_method = (document.getElementById('parserkit-schema-method') || {}).value || 'GET';
+			schema.search_default = (document.getElementById('parserkit-schema-search-default') || {}).value || '';
+			schema.list_node = (document.getElementById('parserkit-schema-list-node') || {}).value || '';
+			schema.primary_key_path = (document.getElementById('parserkit-schema-key') || {}).value || '';
+			var from = (document.getElementById('parserkit-schema-search-from') || {}).value || '';
+			if (from.indexOf('schema:') === 0) {
+				schema.search_schema_prefix = from.slice(7);
+				schema.search_source = '';
+			} else {
+				schema.search_schema_prefix = '';
+				schema.search_source = from.indexOf('field:') === 0 ? from.slice(6) : from;
+			}
+			schema.params = collectRequestParams();
+			schema.headers = collectRequestHeaders();
+			schema.body = collectBody();
+			schema.fields = collectSchemaMeta();
+		}
+
+		function showSchema(prefix) {
+			var schema = state.schemas[schemaIndex(prefix)];
+			if (!schema) {
+				return;
+			}
+			state.active = prefix;
+			var title = document.getElementById('parserkit-schema-title');
+			var prefixEl = document.getElementById('parserkit-schema-prefix');
+			var card = document.getElementById('parserkit-schema-cardinality');
+			var endpoint = document.getElementById('parserkit-schema-endpoint');
+			var method = document.getElementById('parserkit-schema-method');
+			var phrase = document.getElementById('parserkit-schema-search-default');
+			var listNode = document.getElementById('parserkit-schema-list-node');
+			var listWrap = document.getElementById('parserkit-list-node-wrap');
+			var del = document.getElementById('parserkit-schema-delete');
+			if (title) title.value = schema.title || '';
+			if (prefixEl) {
+				prefixEl.value = schema.prefix || '';
+				prefixEl.disabled = schema.kind !== 'custom' || !!schema.locked;
+			}
+			if (card) {
+				card.value = schema.cardinality === 'one' ? 'one' : 'many';
+				card.disabled = schema.kind !== 'custom';
+			}
+			if (endpoint) endpoint.value = schema.endpoint || '';
+			if (method) method.value = schema.http_method || 'GET';
+			if (phrase) phrase.value = schema.search_default || '';
+			if (listNode) listNode.value = schema.list_node || '';
+			if (listWrap) listWrap.style.display = schema.cardinality === 'one' ? 'none' : '';
+			if (del) del.style.display = schema.prefix === 'query' ? 'none' : '';
+			fillSearchSelect(schema);
+			fillKeySelect(schema);
+			initRequestParamsRows(schema.params || []);
+			initRequestHeadersRows(schema.headers || []);
+			initBodyRows(schema.body || []);
+			renderFieldTable(schema.fields || []);
+			paintPath();
+			paintKey();
+			applyAcc();
+			document.querySelectorAll('#parserkit-schema-tabs a[data-prefix]').forEach(function (link) {
+				var li = link.parentElement;
+				if (li) {
+					li.classList.toggle('active', link.getAttribute('data-prefix') === prefix);
+				}
+			});
+		}
+
+		function paintList() {
+			var ul = document.getElementById('parserkit-schema-tabs');
+			if (!ul) {
+				return;
+			}
+			var host = ul.parentNode;
+			if (host && host.classList.contains('tabs')) {
+				host.parentNode.replaceChild(ul, host);
+			}
+			ul.innerHTML = '';
+			state.schemas.forEach(function (schema) {
+				var li = document.createElement('li');
+				var link = document.createElement('a');
+				link.href = '#';
+				link.setAttribute('data-prefix', schema.prefix);
+				link.textContent = schema.title || schema.prefix;
+				if (schema.prefix === state.active) {
+					li.className = 'active';
+				}
+				li.appendChild(link);
+				ul.appendChild(li);
+			});
+			if (window.Metro && Metro.makePlugin) {
+				try {
+					Metro.makePlugin(ul, 'tabs', { expand: true });
+				} catch (e) {}
+			}
+			ul.onclick = function (event) {
+				var link = event.target.closest('a[data-prefix]');
+				if (!link) {
+					return;
+				}
+				var prefix = link.getAttribute('data-prefix') || '';
+				if (!prefix || prefix === state.active) {
+					return;
+				}
+				flushSchema();
+				showSchema(prefix);
+			};
+		}
+
+		function authCaption(method) {
+			var names = {
+				bearer: 'Bearer',
+				basic: 'Имя и пароль',
+				query: 'Ключ в адресе',
+				header: 'Свой заголовок',
+				oauth2: 'OAuth2',
+				body: 'Поле в теле'
+			};
+			return method.name || names[method.type] || method.type;
+		}
+
+		function authFields(method) {
+			function line(label, attr, value, secret) {
+				return '<div class="cell-md-6 mt-2"><label>' + label + '</label><input type="' + (secret ? 'password' : 'text') +
+					'" data-role="input" data-auth-field="' + attr + '" value="' + escapeHtml(value || '') + '"></div>';
+			}
+			var html = '<div class="row">';
+			html += '<div class="cell-md-4 mt-2"><label>Тип</label><select data-auth-field="type">' +
+				['bearer', 'basic', 'query', 'header', 'oauth2', 'body'].map(function (type) {
+					var label = authCaption({ type: type });
+					return '<option value="' + type + '"' + (method.type === type ? ' selected' : '') + '>' + label + '</option>';
+				}).join('') + '</select></div>';
+			html += line('Подпись', 'name', method.name, false);
+			html += '</div><div class="row" data-auth-kind="bearer">' + line('Ключ', 'token', method.token, true) + '</div>';
+			html += '<div class="row" data-auth-kind="basic">' + line('Имя', 'username', method.username, false) + line('Пароль', 'password', method.password, true) + '</div>';
+			html += '<div class="row" data-auth-kind="query">' + line('Имя параметра', 'param_name', method.param_name, false) + line('Значение', 'param_value', method.param_value, true) + '</div>';
+			html += '<div class="row" data-auth-kind="header">' + line('Имя заголовка', 'header_name', method.header_name, false) + line('Значение', 'header_value', method.header_value, true) + '</div>';
+			html += '<div class="row" data-auth-kind="oauth2">' + line('Адрес выдачи ключа', 'token_url', method.token_url, false) + line('Идентификатор клиента', 'client_id', method.client_id, false) + line('Секрет клиента', 'client_secret', method.client_secret, true) + line('Область доступа', 'scope', method.scope, false) + '</div>';
+			html += '<div class="row" data-auth-kind="body">' + line('Имя поля', 'field_name', method.field_name, false) + line('Значение', 'field_value', method.field_value, true) + '</div>';
+			if (method.last_error) {
+				html += '<div class="row mt-2" data-auth-error-row><div class="cell-md-8"><label>Ошибка запроса</label><input type="text" data-role="input" data-auth-field="last_error" value="' + escapeHtml(method.last_error) + '"></div>';
+				html += '<div class="cell-md-4 flex-align-end"><button type="button" class="button small" data-auth-clear-error>Очистить</button></div></div>';
+			}
+			html += '<div class="mt-2"><input type="checkbox" data-auth-field="enabled"' + (method.enabled === false ? '' : ' checked') + '> Включён</div>';
+			return html;
+		}
+
+		function syncAuthKinds(panel) {
+			var type = (panel.querySelector('[data-auth-field="type"]') || {}).value || 'bearer';
+			panel.querySelectorAll('[data-auth-kind]').forEach(function (row) {
+				row.style.display = row.getAttribute('data-auth-kind') === type ? '' : 'none';
+			});
+		}
+
+		function readAuth() {
+			var methods = [];
+			document.querySelectorAll('#parserkit-auth-list [data-auth-index]').forEach(function (panel) {
+				function val(name) {
+					var el = panel.querySelector('[data-auth-field="' + name + '"]');
+					if (!el) {
+						return '';
+					}
+					if (el.type === 'checkbox') {
+						return el.checked;
+					}
+					return el.value || '';
+				}
+				methods.push({
+					type: val('type') || 'bearer',
+					name: val('name'),
+					enabled: val('enabled') !== false && val('enabled') !== '',
+					last_error: val('last_error'),
+					token: val('token'),
+					username: val('username'),
+					password: val('password'),
+					param_name: val('param_name'),
+					param_value: val('param_value'),
+					header_name: val('header_name'),
+					header_value: val('header_value'),
+					field_name: val('field_name'),
+					field_value: val('field_value'),
+					token_url: val('token_url'),
+					client_id: val('client_id'),
+					client_secret: val('client_secret'),
+					scope: val('scope')
+				});
+			});
+			state.auth.methods = methods;
+			var random = document.getElementById('parserkit-auth-random');
+			state.auth.random = !!(random && random.checked);
+		}
+
+		function paintAuth() {
+			var host = document.getElementById('parserkit-auth-list');
+			if (!host) {
+				return;
+			}
+			host.innerHTML = '';
+			(state.auth.methods || []).forEach(function (method, index) {
+				var panel = document.createElement('div');
+				panel.className = 'mb-2';
+				panel.setAttribute('data-role', 'panel');
+				panel.setAttribute('data-auth-index', String(index));
+				panel.setAttribute('data-title-caption', authCaption(method));
+				panel.setAttribute('data-title-icon', '<span class="mif-key"></span>');
+				panel.setAttribute('data-collapsible', 'true');
+				panel.setAttribute('data-custom-buttons', JSON.stringify([{
+					html: '<span class="mif-bin"></span>',
+					cls: 'bg-transparent',
+					onclick: 'parserkitAuthRemove(this)'
+				}]));
+				var inner = document.createElement('div');
+				inner.className = 'p-2';
+				inner.innerHTML = authFields(method);
+				panel.appendChild(inner);
+				host.appendChild(panel);
+				syncAuthKinds(panel);
+				if (window.Metro && Metro.makePlugin) {
+					try { Metro.makePlugin(panel, 'panel'); } catch (e) {}
+				}
+			});
+		}
+
+		window.parserkitAuthRemove = function (el) {
+			var panel = el && el.closest ? el.closest('[data-auth-index]') : null;
+			if (!panel) {
+				return;
+			}
+			readAuth();
+			state.auth.methods.splice(parseInt(panel.getAttribute('data-auth-index'), 10), 1);
+			paintAuth();
+		};
+
+		function accKey() {
+			return 'parserkit-acc2:' + (state.donorId || 'new') + ':' + state.active;
+		}
+
+		function applyAcc() {
+			var acc = document.getElementById('parserkit-schema-accordion');
+			if (!acc) {
+				return;
+			}
+			var saved = null;
+			try {
+				var raw = sessionStorage.getItem(accKey());
+				saved = raw ? (JSON.parse(raw) || {}) : null;
+			} catch (e) {
+				saved = null;
+			}
+			var plugin = window.Metro && Metro.getPlugin ? Metro.getPlugin(acc, 'accordion') : null;
+			acc.querySelectorAll(':scope > .frame').forEach(function (frame, index) {
+				var name = frame.getAttribute('data-acc');
+				var should = saved ? !!saved[name] : name === 'card';
+				var content = frame.querySelector(':scope > .content');
+				var heading = frame.querySelector(':scope > .heading');
+				if (should) {
+					frame.classList.add('active');
+					if (heading) {
+						heading.setAttribute('aria-expanded', 'true');
+					}
+					if (content) {
+						content.style.display = '';
+					}
+					if (plugin) {
+						try { plugin.open(index); } catch (err) {}
+					}
+					return;
+				}
+				frame.classList.remove('active');
+				if (heading) {
+					heading.setAttribute('aria-expanded', 'false');
+				}
+				if (content) {
+					content.style.display = 'none';
+				}
+				if (plugin) {
+					try { plugin.close(index); } catch (err) {}
+				}
+			});
+		}
+
+		function payload(extra) {
+			flushSchema();
+			readAuth();
+			var data = formToObject(form);
+			data.auth_pool = state.auth;
+			data.schemas = state.schemas;
+			Object.assign(data, extra || {});
+			return data;
+		}
+
+		paintList();
+		paintAuth();
+		showSchema(state.active);
+		bindDonorAdvancedUi();
+
+		var acc = document.getElementById('parserkit-schema-accordion');
+		if (acc && !acc.getAttribute('data-pk-bound')) {
+			acc.setAttribute('data-pk-bound', '1');
+			acc.addEventListener('click', function (event) {
+				if (!event.target.closest('.heading')) {
+					return;
+				}
+				setTimeout(function () {
+					var open = {};
+					acc.querySelectorAll(':scope > .frame').forEach(function (frame) {
+						open[frame.getAttribute('data-acc')] = frame.classList.contains('active');
+					});
+					sessionStorage.setItem(accKey(), JSON.stringify(open));
+				}, 30);
+			});
+		}
+
+		['parserkit-schema-endpoint', 'parserkit-schema-method', 'parserkit-base-url'].forEach(function (id) {
+			var el = document.getElementById(id);
+			if (el) {
+				el.addEventListener('input', paintPath);
+				el.addEventListener('change', paintPath);
+			}
+		});
+		var keySelect = document.getElementById('parserkit-schema-key');
+		if (keySelect) {
+			keySelect.addEventListener('change', paintKey);
+		}
+
+		document.getElementById('parserkit-auth-list').addEventListener('change', function (event) {
+			var panel = event.target.closest('[data-auth-index]');
+			if (panel && event.target.getAttribute('data-auth-field') === 'type') {
+				syncAuthKinds(panel);
+			}
+		});
+		document.getElementById('parserkit-auth-list').addEventListener('click', function (event) {
+			var clear = event.target.closest('[data-auth-clear-error]');
+			if (clear) {
+				var panel = clear.closest('[data-auth-index]');
+				var input = panel ? panel.querySelector('[data-auth-field="last_error"]') : null;
+				if (input) {
+					input.value = '';
+				}
+				var row = clear.closest('[data-auth-error-row]');
+				if (row) {
+					row.style.display = 'none';
+				}
+				return;
+			}
+			var bin = event.target.closest('.mif-bin');
+			if (!bin) {
+				return;
+			}
+			var panel = bin.closest('[data-auth-index]');
+			if (!panel) {
+				return;
+			}
+			readAuth();
+			state.auth.methods.splice(parseInt(panel.getAttribute('data-auth-index'), 10), 1);
+			paintAuth();
+		});
+
+		var authAdd = document.getElementById('parserkit-auth-add');
+		if (authAdd) {
+			authAdd.addEventListener('click', function () {
+				readAuth();
+				state.auth.methods.push({ type: 'bearer', name: '', enabled: true, last_error: '' });
+				paintAuth();
+			});
+		}
+
+		var schemaAdd = document.getElementById('parserkit-schema-add');
+		if (schemaAdd) {
+			schemaAdd.addEventListener('click', function () {
+				flushSchema();
+				var hasSingle = schemaIndex('single') >= 0;
+				metroDialogCreate({
+					title: 'Новая схема запроса',
+					content: '<label>Название</label><input id="parserkit-new-schema-title" data-role="input" class="w-100 mb-2" value="">' +
+						'<label>Префикс</label><input id="parserkit-new-schema-prefix" data-role="input" class="w-100 mb-2" value="">' +
+						'<label>Сколько записей</label><select id="parserkit-new-schema-card" class="w-100"><option value="many">Много</option><option value="one">Одна</option></select>' +
+						(hasSingle ? '' : '<p class="text-small mt-2"><label><input type="checkbox" id="parserkit-new-schema-single"> Одна запись с префиксом single</label></p>'),
+					actions: [
+						{ text: 'Отмена', cls: 'js-dialog-close' },
+						{
+							text: 'Добавить',
+							cls: 'primary js-dialog-close',
+							onclick: function () {
+								var asSingle = document.getElementById('parserkit-new-schema-single');
+								var title = (document.getElementById('parserkit-new-schema-title') || {}).value || '';
+								var prefix = ((document.getElementById('parserkit-new-schema-prefix') || {}).value || '').trim();
+								var card = (document.getElementById('parserkit-new-schema-card') || {}).value || 'many';
+								if (asSingle && asSingle.checked) {
+									prefix = 'single';
+									card = 'one';
+									title = title || 'Одна запись';
+								}
+								if (!prefix) {
+									return;
+								}
+								state.schemas.push({
+									id: 0,
+									kind: prefix === 'single' ? 'single' : 'custom',
+									cardinality: card,
+									prefix: prefix,
+									title: title || prefix,
+									endpoint: '',
+									http_method: 'GET',
+									params: [],
+									headers: [],
+									body: [],
+									search_source: prefix === 'query' ? 'title' : '',
+									search_schema_prefix: prefix === 'single' ? 'query' : '',
+									search_default: '',
+									primary_key_path: '',
+									list_node: '',
+									fields: [],
+									locked: false
+								});
+								paintList();
+								showSchema(prefix);
+							}
+						}
+					]
+				});
+			});
+		}
+
+		var schemaDel = document.getElementById('parserkit-schema-delete');
+		if (schemaDel) {
+			schemaDel.addEventListener('click', function () {
+				var schema = activeSchema();
+				if (!schema || schema.prefix === 'query') {
+					return;
+				}
+				state.schemas = state.schemas.filter(function (row) {
+					return row.prefix !== schema.prefix;
+				});
+				paintList();
+				showSchema('query');
+			});
+		}
+
+		form.addEventListener('submit', function (e) {
+			e.preventDefault();
+			var isNew = donorFormIsNew(form);
+			ajaxPost('donor_save', payload({ run_probe: 0 })).then(function (res) {
+				afterDonorSave(res, isNew);
+			}).catch(function (err) {
+				showProbeError(ajaxFailText(err));
+			});
+		});
+
+		var probeBtn = document.getElementById('parserkit-donor-probe');
+		if (probeBtn && !probeBtn.disabled) {
+			probeBtn.addEventListener('click', function () {
+				var schema = activeSchema();
+				var phrase = schema ? schema.search_default : '';
+				promptSearchPhrase(phrase, function (search) {
+					ajaxPost('donor_save', payload({ run_probe: 1, probe_prefix: state.active, search: search })).then(function (res) {
+						afterDonorSave(res, false);
+					}).catch(function (err) {
+						showProbeError(ajaxFailText(err));
+					});
+				});
+			});
+		}
+
+		var resetBtn = document.getElementById('parserkit-reset-schema-btn');
+		if (resetBtn && !resetBtn.disabled) {
+			resetBtn.addEventListener('click', function () {
+				metroDialogCreate({
+					title: 'Сбросить схему',
+					content: '<p class="m-0">Будут стёрты найденные поля, узел списка, ключ, образец и состояние опроса этой схемы запроса. Путь, метод, параметры, заголовки и тело останутся.</p>',
+					actions: [
+						{ text: 'Отмена', cls: 'js-dialog-close' },
+						{
+							text: 'Сбросить',
+							cls: 'alert js-dialog-close',
+							onclick: function () {
+								ajaxPost('donor_save', payload({ reset_prefix: state.active, run_probe: 0 })).then(function () {
+									window.location.reload();
+								}).catch(function (err) {
+									showProbeError(ajaxFailText(err));
+								});
+							}
+						}
+					]
+				});
+			});
+		}
+	}
+
 	function bindDonorForm() {
 		var form = document.querySelector('#parserkit-donor-form');
 		if (!form) {
+			return;
+		}
+
+		if (document.getElementById('parserkit-shell-json')) {
+			bindDonorShell(form);
 			return;
 		}
 
@@ -2328,6 +3144,16 @@
 			}
 		}
 		initRequestHeadersRows(initialHeaders);
+		var initialRecordHeaders = [];
+		var recordHeadersJson = document.querySelector('#parserkit-record-headers-json');
+		if (recordHeadersJson) {
+			try {
+				initialRecordHeaders = JSON.parse(recordHeadersJson.textContent || '[]');
+			} catch (e) {
+				initialRecordHeaders = [];
+			}
+		}
+		initRequestHeadersRows(initialRecordHeaders, '#parserkit-record-headers-body', '#parserkit-record-header-add');
 		bindDonorAdvancedUi();
 		bindAuthPanels();
 		bindSchemaFieldEditor();
@@ -2397,7 +3223,7 @@
 							cls: 'alert js-dialog-close',
 							onclick: function () {
 								closeRuntimeDialogs();
-								document.querySelectorAll('#parserkit-schema-table tbody tr[data-schema-path]').forEach(function (tr) {
+								document.querySelectorAll('#parserkit-schema-table [data-schema-path]').forEach(function (tr) {
 									tr.remove();
 								});
 								runDonorProbe(form, {});
@@ -2446,6 +3272,7 @@
 				form.parentNode.insertBefore(box, form);
 			}
 		}
+		box.style.display = '';
 		box.textContent = message;
 		box.scrollIntoView({ block: 'nearest' });
 		showConfigError(message);
@@ -2663,8 +3490,15 @@
 		}
 		initRequestParamsRows(Array.isArray(file.request_params) ? file.request_params : []);
 		initRequestHeadersRows(Array.isArray(file.request_headers) ? file.request_headers : []);
+		initRequestHeadersRows(
+			Array.isArray(file.record_request_headers) ? file.record_request_headers : [],
+			'#parserkit-record-headers-body',
+			'#parserkit-record-header-add'
+		);
 		setInput('#parserkit-http-method', file.http_method === 'POST' ? 'POST' : 'GET');
 		setInput('#parserkit-request-body', file.request_body || '');
+		setInput('#parserkit-record-http-method', file.record_http_method === 'POST' ? 'POST' : 'GET');
+		setInput('#parserkit-record-request-body', file.record_request_body || '');
 		setInput('#parserkit-ua-mode', file.user_agent_mode || 'fixed');
 		setInput('#parserkit-ua-custom', file.user_agent_custom || '');
 		var httpMethod = document.querySelector('#parserkit-http-method');
@@ -2688,7 +3522,7 @@
 			authType.dispatchEvent(new Event('change'));
 		}
 		var table = ensureSchemaTable();
-		if (table && Array.isArray(file.schema)) {
+		if (table && table.querySelector('tbody') && Array.isArray(file.schema)) {
 			var body = table.querySelector('tbody');
 			body.innerHTML = file.schema.map(schemaRowHtml).join('');
 			body.querySelectorAll('[data-role="hint"]').forEach(function (el) {

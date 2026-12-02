@@ -66,22 +66,11 @@ final class UserAgentPoolService {
 		$config = $this->moduleConfig();
 		$batch = max(1, (int) ($config['ua_rotate_batch'] ?? 20));
 		$n = max(1, min($n, $batch));
-		$provider = (string) ($config['ua_provider'] ?? 'api_ninjas');
-
-		if($provider === 'local') {
+		if(!$this->factory->canGenerate($config)) {
 			return [
 				'ok'    => false,
 				'added' => 0,
-				'error' => __('Локальный режим не генерирует строки через API. Разберите или добавьте строки вручную.'),
-				'items' => [],
-			];
-		}
-
-		if(!$this->factory->hasKey($config)) {
-			return [
-				'ok'    => false,
-				'added' => 0,
-				'error' => __('Не задан ключ выбранного сервиса генерации'),
+				'error' => __('Не задан ключ API для генерации User-Agent. Укажите ключ в настройках или впишите строку вручную.'),
 				'items' => [],
 			];
 		}
@@ -174,6 +163,7 @@ final class UserAgentPoolService {
 		$entity->additional_info = $ua;
 		$entity->ua_source = $source;
 		$entity->auto_renew = $autoRenew && in_array($source, ['apininja', 'apilayer'], true);
+		$entity->createdAt = new \DateTimeImmutable();
 
 		if($os !== NULL) {
 			$entity->setOperatingSystems($os);
@@ -513,6 +503,7 @@ final class UserAgentPoolService {
 		$entity->additional_info = $ua;
 		$entity->ua_source = $source;
 		$entity->auto_renew = $autoRenew;
+		$entity->createdAt = new \DateTimeImmutable();
 		$this->applyParseToEntity($entity, $ua);
 
 		if($this->findDuplicate($entity) !== NULL) {
@@ -600,6 +591,14 @@ final class UserAgentPoolService {
 	 * @return array<string, mixed>
 	 */
 	private function rowToArray(UserAgent $row): array {
+		$created = '';
+
+		try {
+			$created = $row->createdAt()->format('c');
+		} catch(\Error) {
+			$created = '';
+		}
+
 		return [
 			'id'                => $row->id(),
 			'operating_system'  => $row->getOperatingSystems(),
@@ -609,7 +608,7 @@ final class UserAgentPoolService {
 			'ua_source'         => $row->ua_source,
 			'auto_renew'        => $row->auto_renew,
 			'ua_string'         => $row->generateUaString(),
-			'created_at'        => $row->createdAt()->format('c'),
+			'created_at'        => $created,
 		];
 	}
 

@@ -1,76 +1,232 @@
 <div class="container-fluid">
 	<div class="d-flex flex-justify-between flex-align-center mb-4">
 		<h4 class="m-0">{{ page_title }}</h4>
-		<a href="{{ list_url }}" class="button">{{ 'К списку'|trans }}</a>
+		<div>
+			{% if item.id %}
+				<button type="button" class="button mr-2" data-pk-export="donor" data-id="{{ item.id }}"
+						data-role="hint" data-hint-position="bottom"
+						data-hint-text="{{ 'Сохранить настройки донора в файл'|trans|e('html_attr') }}">
+					<span class="mif-export"></span> {{ 'Выгрузить'|trans }}
+				</button>
+			{% endif %}
+			<button type="button" class="button mr-2" data-pk-import="donor" data-pk-import-mode="form"
+					data-role="hint" data-hint-position="bottom"
+					data-hint-text="{{ 'Подставить настройки из файла в эту карточку'|trans|e('html_attr') }}">
+				<span class="mif-import"></span> {{ 'Заменить'|trans }}
+			</button>
+			<a href="{{ list_url }}" class="button"><span class="mif-backspace"></span> {{ 'К списку'|trans }}</a>
+		</div>
 	</div>
 
-	{% if item.last_probe_status == 'error' and item.last_probe_error %}
-		<div class="remark alert mb-4">{{ item.last_probe_error }}</div>
-	{% endif %}
+	<div class="remark alert mb-4" id="parserkit-probe-error" {% if item.last_probe_status != 'error' or not item.last_probe_error %}style="display:none"{% endif %}>{{ item.last_probe_error }}</div>
 
-	<form id="parserkit-donor-form">
+	<form id="parserkit-donor-form" method="post" action="#" data-donor-id="{{ item.id }}">
 		<input type="hidden" name="id" value="{{ item.id }}">
 		<div class="grid">
+			<div data-role="accordion" data-one-frame="false" id="parserkit-donor-sections">
+			<div class="frame active">
+				<div class="heading">{{ 'Донор'|trans }}</div>
+				<div class="content">
 			<div class="row">
 				<div class="cell-md-6">
 					<label>{{ 'Название'|trans }}</label>
 					<input type="text" name="name" data-role="input" value="{{ item.name }}" required>
 				</div>
 				<div class="cell-md-6">
-					<label>{{ 'URL'|trans }}</label>
-					<input type="url" name="url" data-role="input" value="{{ item.url }}" required>
+					<label>{{ 'Основной адрес'|trans }}</label>
+					<input type="text" name="url" id="parserkit-base-url" data-role="input" value="{{ item.url }}" required placeholder="https://api.example">
+					<small class="text-muted">{{ 'К нему дописывается путь схемы запроса. Пустой путь — запрос по этому адресу.'|trans }}</small>
 				</div>
 			</div>
-			<div class="row">
-				<div class="cell-md-6">
-					<label>{{ 'Узел списка (override)'|trans }}</label>
-					<input type="text" name="list_node" data-role="input" value="{{ item.list_node }}" placeholder="item / entry / …">
+			<div class="row mt-2">
+				<div class="cell-md-4">
+					<label>{{ 'User-Agent'|trans }}</label>
+					<select name="user_agent_mode" id="parserkit-ua-mode" data-role="select">
+						<option value="fixed" {% if item.user_agent_mode|default('fixed') == 'fixed' %}selected{% endif %}>{{ 'Свой / из настроек'|trans }}</option>
+						<option value="pool" {% if item.user_agent_mode|default('fixed') == 'pool' %}selected{% endif %}>{{ 'Случайный из пула'|trans }}</option>
+						<option value="fresh" {% if item.user_agent_mode|default('fixed') == 'fresh' %}selected{% endif %}>{{ 'Свежий с API'|trans }}</option>
+					</select>
 				</div>
-				<div class="cell-md-6 flex-align-end">
+				<div class="cell-md-8" id="parserkit-ua-custom-wrap">
+					<label>{{ 'Своя строка User-Agent'|trans }}</label>
+					<div class="d-flex flex-align-center">
+						<input type="text" name="user_agent_custom" id="parserkit-ua-custom" data-role="input" class="flex-fill mr-2" value="{{ item.user_agent_custom|default('') }}" placeholder="{{ 'Пусто — взять из настроек модуля'|trans }}">
+						{% if ua_can_generate %}
+							<button type="button" class="button small" id="parserkit-ua-generate-into">{{ 'Сгенерировать'|trans }}</button>
+						{% endif %}
+					</div>
+					{% if not ua_can_generate %}
+						<small class="text-muted">{{ 'Нет ключа API в настройках — впишите строку вручную.'|trans }}</small>
+					{% endif %}
+				</div>
+			</div>
+			<div class="row mt-2">
+				<div class="cell-12">
 					<input type="checkbox" data-role="checkbox" data-style="2" name="active" value="1" {% if item.active %}checked{% endif %} data-caption="{{ 'Активно'|trans }}">
+					<input type="checkbox" data-role="checkbox" data-style="2" name="allow_all_records" value="1" {% if item.allow_all_records %}checked{% endif %} data-caption="{{ 'Разрешить все записи списка'|trans }}">
 				</div>
 			</div>
+				</div>
+			</div>
+
+			<div class="frame">
+				<div class="heading">{{ 'Способы входа'|trans }}</div>
+				<div class="content">
+			<p class="text-small text-muted">{{ 'Включённые способы идут в порядке карточек. Без галки берётся первый. С галкой — случайный среди включённых. При отказе берётся следующий.'|trans }}</p>
+			<input type="checkbox" data-role="checkbox" data-style="2" id="parserkit-auth-random" value="1" {% if shell.auth.random %}checked{% endif %} data-caption="{{ 'Случайный способ среди включённых'|trans }}">
+			<div id="parserkit-auth-list" class="mt-3"></div>
+			<button type="button" class="button small mt-2" id="parserkit-auth-add">{{ 'Добавить способ входа'|trans }}</button>
+				</div>
+			</div>
+
+			<div class="frame active">
+				<div class="heading">{{ 'Схемы запроса'|trans }}</div>
+				<div class="content">
+			<ul id="parserkit-schema-tabs" class="mb-2"></ul>
+			<button type="button" class="button small mb-3" id="parserkit-schema-add">{{ 'Добавить схему запроса'|trans }}</button>
+			<div id="parserkit-schema-editor">
+					<div data-role="accordion" data-one-frame="false" id="parserkit-schema-accordion">
+						<div class="frame active" data-acc="card">
+							<div class="heading">{{ 'Название и адрес'|trans }}</div>
+							<div class="content">
+					<div class="row">
+						<div class="cell-md-6">
+							<label>{{ 'Название схемы'|trans }}</label>
+							<input type="text" id="parserkit-schema-title" data-role="input">
+						</div>
+						<div class="cell-md-3">
+							<label>{{ 'Префикс'|trans }}</label>
+							<input type="text" id="parserkit-schema-prefix" data-role="input">
+						</div>
+						<div class="cell-md-3">
+							<label>{{ 'Сколько записей'|trans }}</label>
+							<select id="parserkit-schema-cardinality" data-role="select">
+								<option value="many">{{ 'Много'|trans }}</option>
+								<option value="one">{{ 'Одна'|trans }}</option>
+							</select>
+						</div>
+					</div>
+					<div class="row mt-2">
+						<div class="cell-md-8">
+							<label>{{ 'Путь'|trans }}</label>
+							<input type="text" id="parserkit-schema-endpoint" data-role="input" placeholder="/movie/{search}">
+						</div>
+						<div class="cell-md-4">
+							<label>{{ 'Метод'|trans }}</label>
+							<select id="parserkit-schema-method" data-role="select">
+								<option value="GET">GET</option>
+								<option value="POST">POST</option>
+							</select>
+						</div>
+					</div>
+					<div class="info-box2 mt-2" id="parserkit-path-box">
+						<div class="title">{{ 'путь'|trans }}</div>
+						<div class="value mono">
+							<span class="primary-value" id="parserkit-path-primary"></span>
+							<span class="secondary-value" id="parserkit-path-secondary"></span>
+						</div>
+					</div>
+							</div>
+						</div>
+						<div class="frame" data-acc="search">
+							<div class="heading">{{ 'Фраза поиска'|trans }}</div>
+							<div class="content">
+					<div class="row">
+						<div class="cell-md-6">
+							<label>{{ 'Откуда {search}'|trans }}</label>
+							<select id="parserkit-schema-search-from" data-role="select"></select>
+						</div>
+						<div class="cell-md-6">
+							<label>{{ 'Фраза для опроса'|trans }}</label>
+							<input type="text" id="parserkit-schema-search-default" data-role="input">
+						</div>
+					</div>
+					<div class="row mt-2" id="parserkit-list-node-wrap">
+						<div class="cell-md-6">
+							<label>{{ 'Узел списка'|trans }}</label>
+							<input type="text" id="parserkit-schema-list-node" data-role="input" placeholder="item">
+						</div>
+					</div>
+							</div>
+						</div>
+						<div class="frame" data-acc="key">
+							<div class="heading">{{ 'Ключ'|trans }}</div>
+							<div class="content">
+					<div class="row">
+						<div class="cell-md-6">
+							<label>{{ 'Первичный ключ'|trans }}</label>
+							<select id="parserkit-schema-key" data-role="select"></select>
+						</div>
+					</div>
+					<div class="info-box2 mt-2" id="parserkit-key-box">
+						<div class="title">{{ 'ключ'|trans }}</div>
+						<div class="value mono">
+							<span class="primary-value" id="parserkit-key-primary"></span>
+							<span class="secondary-value" id="parserkit-key-secondary"></span>
+						</div>
+					</div>
+							</div>
+						</div>
+						<div class="frame" data-acc="params">
+							<div class="heading">{{ 'Параметры'|trans }}</div>
+							<div class="content">
+								<table class="table striped table-border">
+									<thead><tr><th>{{ 'Имя'|trans }}</th><th>{{ 'Значение'|trans }}</th><th></th></tr></thead>
+									<tbody id="parserkit-request-params-body"></tbody>
+								</table>
+								<button type="button" class="button small" id="parserkit-param-add">{{ 'Добавить параметр'|trans }}</button>
+							</div>
+						</div>
+						<div class="frame" data-acc="headers">
+							<div class="heading">{{ 'Заголовки'|trans }}</div>
+							<div class="content">
+								<table class="table striped table-border">
+									<thead><tr><th>{{ 'Имя'|trans }}</th><th>{{ 'Значение'|trans }}</th><th></th></tr></thead>
+									<tbody id="parserkit-request-headers-body"></tbody>
+								</table>
+								<button type="button" class="button small" id="parserkit-header-add">{{ 'Добавить заголовок'|trans }}</button>
+							</div>
+						</div>
+						<div class="frame" data-acc="body">
+							<div class="heading">{{ 'Тело'|trans }}</div>
+							<div class="content">
+								<table class="table striped table-border">
+									<thead><tr><th>{{ 'Имя'|trans }}</th><th>{{ 'Тип'|trans }}</th><th>{{ 'Значение'|trans }}</th><th></th></tr></thead>
+									<tbody id="parserkit-body-rows"></tbody>
+								</table>
+								<button type="button" class="button small" id="parserkit-body-add">{{ 'Добавить поле тела'|trans }}</button>
+							</div>
+						</div>
+					</div>
+
+					<div class="mt-3">
+						<button type="button" class="button alert" id="parserkit-schema-delete">{{ 'Удалить схему запроса'|trans }}</button>
+					</div>
+				</div>
+				</div>
+			</div>
+
+			<div class="frame">
+				<div class="heading">{{ 'Найденные поля'|trans }}</div>
+				<div class="content">
+					<ul id="parserkit-schema-table" data-role="listview" data-view="table"></ul>
+				</div>
+			</div>
+			</div>
+
 			<div class="row mt-3">
 				<div class="cell-12">
 					<button type="submit" class="button primary">{{ 'Сохранить'|trans }}</button>
-					{% if item.id %}
-						<button type="button" class="button secondary" id="parserkit-donor-probe" data-id="{{ item.id }}">{{ 'Опросить схему'|trans }}</button>
+					<button type="button" class="button secondary" id="parserkit-donor-probe" {% if not item.id %}disabled{% endif %}>{{ 'Опросить схему'|trans }}</button>
+					<button type="button" class="button alert" id="parserkit-reset-schema-btn" {% if not item.id %}disabled{% endif %}>{{ 'Сбросить схему'|trans }}</button>
+					{% if not item.id %}
+						<p class="text-small text-muted mt-2 mb-0">{{ 'Опрос и сброс станут доступны после сохранения донора.'|trans }}</p>
 					{% endif %}
 				</div>
 			</div>
 		</div>
 	</form>
-
-	{% if item.schema_fields|length %}
-		<h5 class="mt-5">{{ 'Обнаруженные поля'|trans }}</h5>
-		<table class="table striped table-border">
-			<thead>
-			<tr>
-				<th>{{ 'Путь'|trans }}</th>
-				<th>{{ 'Подпись'|trans }}</th>
-				<th>{{ 'Пример'|trans }}</th>
-				<th>{{ 'Актуально'|trans }}</th>
-			</tr>
-			</thead>
-			<tbody>
-			{% for f in item.schema_fields %}
-				<tr class="{% if not f.present %}fg-gray{% endif %}">
-					<td><code>{{ f.path }}</code></td>
-					<td>{{ f.label }}</td>
-					<td class="text-small">{{ f.sample }}</td>
-					<td>{{ f.present ? 'Да'|trans : 'Нет'|trans }}</td>
-				</tr>
-			{% endfor %}
-			</tbody>
-		</table>
-	{% endif %}
-
-	{% if primary_key_candidates|length %}
-		<div class="remark info mt-4">
-			<p class="m-0"><strong>{{ 'Кандидаты первичного ключа (подсказка)'|trans }}:</strong>
-				{{ primary_key_candidates|join(', ') }}
-			</p>
-			<p class="m-0 mt-2 text-small">{{ 'Подтверждение ключа — в конструкторе шаблона заполнения.'|trans }}</p>
-		</div>
-	{% endif %}
 </div>
+
+<script type="application/json" id="parserkit-shell-json">{{ shell|json_encode|raw }}</script>
+<script type="application/json" id="parserkit-param-fields-json">{{ shell.param_fields|default([])|json_encode|raw }}</script>

@@ -85,9 +85,8 @@ $tpl->active = true;
 $tpl->template_type = 'addnews,editnews';
 $tpl->condition = '[]';
 $tpl->condition_relation = 'and';
-$tpl->primary_key_path = $pk;
 $tpl->setFieldGraphArray([
-	'primaryKeyPath' => $pk,
+	'primaryKeyPath' => '',
 	'mappings'       => [
 		['target' => 'title', 'expr' => '{title}'],
 		['target' => 'short_story', 'expr' => '{description}'],
@@ -117,7 +116,6 @@ $mk = static function (string $name) : FillTemplate {
 	$t->condition = '[]';
 	$t->condition_relation = 'and';
 	$t->template_type = 'addnews,editnews';
-	$t->primary_key_path = 'guid';
 	$t->field_graph = '{}';
 	$t->active = true;
 

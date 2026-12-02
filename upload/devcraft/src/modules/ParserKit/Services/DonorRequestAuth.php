@@ -11,7 +11,7 @@ use RuntimeException;
  */
 final class DonorRequestAuth {
 
-	public const TYPES = ['none', 'bearer', 'basic', 'query', 'header', 'oauth2'];
+	public const TYPES = ['none', 'bearer', 'basic', 'query', 'header', 'oauth2', 'body'];
 
 	/**
 	 * @param   array<string, mixed>  $raw
@@ -31,6 +31,9 @@ final class DonorRequestAuth {
 
 		return [
 			'type'          => $type,
+			'name'          => $this->clean((string) ($raw['name'] ?? '')),
+			'enabled'       => !array_key_exists('enabled', $raw) || !empty($raw['enabled']),
+			'last_error'    => $this->clean((string) ($raw['last_error'] ?? '')),
 			'token'         => $this->clean((string) ($raw['token'] ?? '')),
 			'username'      => $this->clean((string) ($raw['username'] ?? '')),
 			'password'      => $this->clean((string) ($raw['password'] ?? '')),
@@ -38,10 +41,93 @@ final class DonorRequestAuth {
 			'param_value'   => $this->clean((string) ($raw['param_value'] ?? '')),
 			'header_name'   => $this->clean((string) ($raw['header_name'] ?? '')),
 			'header_value'  => $this->clean((string) ($raw['header_value'] ?? '')),
+			'field_name'    => $this->clean((string) ($raw['field_name'] ?? '')),
+			'field_value'   => $this->clean((string) ($raw['field_value'] ?? '')),
 			'token_url'     => $this->clean((string) ($raw['token_url'] ?? '')),
 			'client_id'     => $this->clean((string) ($raw['client_id'] ?? '')),
 			'client_secret' => $this->clean((string) ($raw['client_secret'] ?? '')),
 			'scope'         => $this->clean((string) ($raw['scope'] ?? '')),
+		];
+	}
+
+	/**
+	 * Набор способов входа. Старый один объект тоже принимается.
+	 *
+	 * @param   array<string, mixed>  $raw
+	 *
+	 * @return array{random:bool,methods:list<array<string, mixed>>}
+	 */
+	public function normalizePool(array $raw): array {
+		if(!isset($raw['methods']) || !is_array($raw['methods'])) {
+			return RequestSchemaLegacyCopy::poolFromAuth($raw);
+		}
+
+		$methods = [];
+
+		foreach($raw['methods'] as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$method = $this->normalize($row);
+
+			if($method['type'] === 'none') {
+				continue;
+			}
+
+			$methods[] = $method;
+		}
+
+		return [
+			'random'  => !empty($raw['random']),
+			'methods' => $methods,
+		];
+	}
+
+	/**
+	 * Порядок попыток: без галки — как сохранено, с галкой — со случайного места по кругу.
+	 * Каждый включённый способ один раз.
+	 *
+	 * @param   array{random?:bool,methods?:list<array<string, mixed>>}  $pool
+	 *
+	 * @return list<array{index:int,method:array<string, mixed>}>
+	 */
+	public function attemptOrder(array $pool): array {
+		$pool = $this->normalizePool($pool);
+		$enabled = [];
+
+		foreach($pool['methods'] as $index => $method) {
+			if(!empty($method['enabled'])) {
+				$enabled[] = ['index' => $index, 'method' => $method];
+			}
+		}
+
+		if($enabled === [] || empty($pool['random'])) {
+			return $enabled;
+		}
+
+		$start = random_int(0, count($enabled) - 1);
+
+		return array_values([...array_slice($enabled, $start), ...array_slice($enabled, 0, $start)]);
+	}
+
+	/**
+	 * Поле, которое способ входа кладёт в тело. Пусто, если тип другой.
+	 *
+	 * @param   array<string, mixed>  $auth
+	 *
+	 * @return array{name:string,value:string}|null
+	 */
+	public function bodyField(array $auth): ?array {
+		$auth = $this->normalize($auth);
+
+		if($auth['type'] !== 'body' || $auth['field_name'] === '') {
+			return NULL;
+		}
+
+		return [
+			'name'  => $auth['field_name'],
+			'value' => $auth['field_value'],
 		];
 	}
 
@@ -62,12 +148,47 @@ final class DonorRequestAuth {
 		}
 
 		unset($plan['oauth']);
-		$options['http_headers'] = $plan['headers'];
+		$options['http_headers'] = $this->mergeHeaders(
+			(array) ($options['http_headers'] ?? []),
+			$plan['headers'],
+		);
 
 		return [
 			'url'     => $plan['url'],
 			'options' => $options,
 		];
+	}
+
+	/**
+	 * @param   list<string|mixed>  $base
+	 * @param   list<string>        $authHeaders  побеждают при совпадении имени
+	 *
+	 * @return list<string>
+	 */
+	private function mergeHeaders(array $base, array $authHeaders): array {
+		$byName = [];
+		$extra = [];
+
+		foreach([$base, $authHeaders] as $batch) {
+			foreach($batch as $line) {
+				$line = str_replace(["\r", "\n"], '', trim((string) $line));
+
+				if($line === '') {
+					continue;
+				}
+
+				$pos = strpos($line, ':');
+
+				if($pos === false) {
+					$extra[] = $line;
+					continue;
+				}
+
+				$byName[strtolower(substr($line, 0, $pos))] = $line;
+			}
+		}
+
+		return array_values([...array_values($byName), ...$extra]);
 	}
 
 	/**
@@ -84,6 +205,7 @@ final class DonorRequestAuth {
 			'query'  => $this->query($url, $auth['param_name'], $auth['param_value']),
 			'header' => $this->header($url, $auth['header_name'], $auth['header_value']),
 			'oauth2' => $this->oauthPlan($url, $auth),
+			'body'   => $this->bodyPlan($url, $auth),
 			default  => ['url' => $url, 'headers' => []],
 		};
 	}
@@ -203,6 +325,22 @@ final class DonorRequestAuth {
 		return [
 			'url'     => $url,
 			'headers' => [$name . ': ' . $value],
+		];
+	}
+
+	/**
+	 * @param   array{field_name:string}  $auth
+	 *
+	 * @return array{url:string,headers:list<string>}
+	 */
+	private function bodyPlan(string $url, array $auth): array {
+		if($auth['field_name'] === '') {
+			throw new RuntimeException(__('Укажите имя поля в теле'));
+		}
+
+		return [
+			'url'     => $url,
+			'headers' => [],
 		];
 	}
 

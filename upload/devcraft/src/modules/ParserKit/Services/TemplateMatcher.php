@@ -8,6 +8,10 @@ use DevCraft\Modules\ParserKit\Models\FillTemplate;
 
 /**
  * Отбор шаблонов по условиям формы новости и полям записи донора.
+ *
+ * Связь условий: `condition_relation` = `and`|`or` (по умолчанию `and`).
+ * Источники: news / category / xfields / donor_record.
+ * Значения news и xfields — из `news_context.fields` (допполе: ключ `xfields.{name}`).
  */
 final class TemplateMatcher {
 
@@ -82,23 +86,17 @@ final class TemplateMatcher {
 		$value  = (string) ($cond['value'] ?? '');
 		$op     = (string) ($cond['op'] ?? '=');
 
-		if($name === '') {
-			return true;
-		}
-
 		if($source === 'category') {
 			$cats = array_map('intval', explode(',', (string) ($newsContext['category'] ?? '')));
 
 			return in_array((int) $name, $cats, true) || in_array((int) $value, $cats, true);
 		}
 
-		if($source === 'xfields') {
-			$xf = (string) ($newsContext['xfields'] ?? '');
-
-			return str_contains($xf, $name . '|' . $value) || ($value === '' && str_contains($xf, $name . '|'));
-		}
-
 		if($source === 'donor_record') {
+			if($name === '') {
+				return true;
+			}
+
 			$have = (string) ($recordFields[$name] ?? '');
 
 			return match ($op) {
@@ -108,8 +106,40 @@ final class TemplateMatcher {
 			};
 		}
 
-		$fields = is_array($newsContext['fields'] ?? NULL)? $newsContext['fields'] : $newsContext;
-		$have = (string) ($fields[$name] ?? '');
+		if($name === '') {
+			return true;
+		}
+
+		$have = $this->formFieldValue($newsContext, $source, $name);
+
+		return $this->compareFormValue($have, $value, $op);
+	}
+
+	/**
+	 * Значение поля формы: news → fields[name], xfields → fields['xfields.' + name].
+	 *
+	 * @param   array<string, mixed>  $newsContext
+	 */
+	private function formFieldValue(array $newsContext, string $source, string $name): string {
+		$fields = is_array($newsContext['fields'] ?? NULL)? $newsContext['fields'] : [];
+
+		if($source === 'xfields') {
+			$key = str_starts_with($name, 'xfields.')? $name : 'xfields.' . $name;
+
+			return trim((string) ($fields[$key] ?? ''));
+		}
+
+		return trim((string) ($fields[$name] ?? ''));
+	}
+
+	/**
+	 * Для news/xfields: пустое value — поле заполнено (непустая строка после trim).
+	 * Иначе сравнение по оператору = / != / like.
+	 */
+	private function compareFormValue(string $have, string $value, string $op): bool {
+		if($value === '') {
+			return $have !== '';
+		}
 
 		return match ($op) {
 			'!='    => $have !== $value,

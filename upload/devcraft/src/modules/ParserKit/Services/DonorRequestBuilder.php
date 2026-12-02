@@ -6,6 +6,8 @@ namespace DevCraft\Modules\ParserKit\Services;
 
 use DevCraft\Core\Support\DataManager;
 use DevCraft\Modules\ParserKit\Models\Donor;
+use DevCraft\Modules\ParserKit\Models\RequestSchema;
+use RuntimeException;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Services\NewsFormFieldCatalog;
 
@@ -16,53 +18,50 @@ final class DonorRequestBuilder {
 
 	private const string SEARCH_PLACEHOLDER = '{search}';
 
+	private const string KEY_PLACEHOLDER = '{key}';
+
 	public function __construct(
 		private readonly DonorUrlBuilder $urlBuilder = new DonorUrlBuilder(),
 		private readonly DonorUserAgent $userAgentResolver = new DonorUserAgent(),
 	) {}
 
 	/**
-	 * @param   list<array{name?:string,value?:string,mode?:string,source?:string}>|null  $requestParams
+	 * Адрес, метод, заголовки и тело одной схемы запроса.
 	 *
-	 * @return array{
-	 *     url:string,
-	 *     method:string,
-	 *     headers:list<string>,
-	 *     body:?string,
-	 *     user_agent:string
-	 * }
+	 * @param   array<string, mixed>        $formFields
+	 * @param   array<string, mixed>|null   $authMethod
+	 *
+	 * @return array{url:string,method:string,headers:list<string>,body:?string,user_agent:string}
 	 */
-	public function build(
+	public function buildForSchema(
 		Donor $donor,
+		RequestSchema $schema,
 		string $searchPhrase = '',
-		?string $urlOverride = NULL,
-		?array $requestParams = NULL,
+		array $formFields = [],
+		?array $authMethod = NULL,
 	): array {
-		$params = $requestParams ?? NewsFormFieldCatalog::paramsForRequest($donor->getRequestParams(), [], false);
-		$url = $urlOverride ?? $this->urlBuilder->buildUrl($donor->url, $params, $searchPhrase);
-		$method = strtoupper(trim($donor->http_method));
+		$method = strtoupper(trim($schema->http_method));
 
 		if(!in_array($method, ['GET', 'POST'], true)) {
 			$method = 'GET';
 		}
 
-		$headers = $this->headerLines($donor->getRequestHeaders(), $searchPhrase);
-		$body = $this->substituteSearch($donor->request_body, $searchPhrase);
-		$body = $body !== NULL && trim($body) === ''? NULL : $body;
-
-		if($method === 'GET') {
-			$body = NULL;
-		}
-
+		$params = NewsFormFieldCatalog::paramsForRequest($schema->requestParams(), $formFields, $formFields !== []);
+		// {search} кодируется в buildUrl; ранняя подстановка ломает кириллицу в FILTER_VALIDATE_URL.
+		$endpoint = str_replace(self::KEY_PLACEHOLDER, self::SEARCH_PLACEHOLDER, (string) ($schema->endpoint ?? ''));
+		$base = $this->urlBuilder->joinBase($donor->url, $endpoint);
+		$url = $this->urlBuilder->buildUrl($base, $params, $searchPhrase);
+		$headers = $this->headerLines($schema->requestHeaders(), self::SEARCH_PLACEHOLDER, $searchPhrase);
+		$body = $method === 'GET'? NULL : $this->bodyString($schema->bodyRows(), $searchPhrase, $formFields, $authMethod);
 		$config = DataManager::getConfig(ParserKitIdentity::code());
 		$config = is_array($config)? $config : [];
 
 		return [
-			'url'         => $url,
-			'method'      => $method,
-			'headers'     => $headers,
-			'body'        => $body,
-			'user_agent'  => $this->userAgentResolver->resolve($donor, $config),
+			'url'        => $url,
+			'method'     => $method,
+			'headers'    => $headers,
+			'body'       => $body,
+			'user_agent' => $this->userAgentResolver->resolve($donor, $config),
 		];
 	}
 
@@ -72,21 +71,27 @@ final class DonorRequestBuilder {
 	 * @param   list<array{name?:string,value?:string}>|null  $requestParams
 	 */
 	public function needsSearchPhrase(Donor $donor, ?array $requestParams = NULL): bool {
-		$params = $requestParams ?? $donor->getRequestParams();
+		$query = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
+		$params = $requestParams ?? ($query?->requestParams() ?? []);
+		$base = $donor->url . (string) ($query?->endpoint ?? '');
 
-		if($this->urlBuilder->needsSearchPhrase($params, $donor->url)) {
+		if($this->urlBuilder->needsSearchPhrase($params, $base)) {
 			return true;
 		}
 
-		foreach($donor->getRequestHeaders() as $row) {
+		foreach($query?->requestHeaders() ?? [] as $row) {
 			if(str_contains((string) ($row['value'] ?? ''), self::SEARCH_PLACEHOLDER)) {
 				return true;
 			}
 		}
 
-		$body = $donor->request_body ?? '';
+		foreach($query?->bodyRows() ?? [] as $row) {
+			if(str_contains((string) ($row['value'] ?? ''), self::SEARCH_PLACEHOLDER)) {
+				return true;
+			}
+		}
 
-		return str_contains($body, self::SEARCH_PLACEHOLDER);
+		return false;
 	}
 
 	/**
@@ -94,7 +99,7 @@ final class DonorRequestBuilder {
 	 *
 	 * @return list<string>
 	 */
-	private function headerLines(array $headers, string $searchPhrase): array {
+	private function headerLines(array $headers, string $token, string $replacement): array {
 		$out = [];
 
 		foreach($headers as $row) {
@@ -104,7 +109,7 @@ final class DonorRequestBuilder {
 				continue;
 			}
 
-			$value = $this->substituteSearch((string) ($row['value'] ?? ''), $searchPhrase) ?? '';
+			$value = $this->substitute((string) ($row['value'] ?? ''), $token, $replacement) ?? '';
 			$name = str_replace(["\r", "\n"], '', $name);
 			$value = str_replace(["\r", "\n"], '', $value);
 			$out[] = $name . ': ' . $value;
@@ -113,12 +118,88 @@ final class DonorRequestBuilder {
 		return $out;
 	}
 
-	private function substituteSearch(?string $text, string $searchPhrase): ?string {
+	/**
+	 * Строки тела становятся одним объектом JSON. Битый вложенный JSON не отправляется.
+	 *
+	 * @param   list<array{name?:string,type?:string,value?:string,source?:string}>  $rows
+	 * @param   array<string, mixed>                                                  $formFields
+	 * @param   array<string, mixed>|null                                             $authMethod
+	 */
+	public function bodyString(array $rows, string $searchPhrase, array $formFields = [], ?array $authMethod = NULL): ?string {
+		$object = [];
+
+		foreach($rows as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$name = trim((string) ($row['name'] ?? ''));
+
+			if($name === '') {
+				continue;
+			}
+
+			$object[$name] = $this->bodyValue($row, $searchPhrase, $formFields);
+		}
+
+		$overlay = $authMethod === NULL? NULL : (new DonorRequestAuth())->bodyField($authMethod);
+
+		if($overlay !== NULL) {
+			$object[$overlay['name']] = $overlay['value'];
+		}
+
+		if($object === []) {
+			return NULL;
+		}
+
+		return (string) json_encode($object, JSON_UNESCAPED_UNICODE);
+	}
+
+	/**
+	 * @param   array<string, mixed>  $row
+	 * @param   array<string, mixed>  $formFields
+	 */
+	private function bodyValue(array $row, string $searchPhrase, array $formFields): mixed {
+		$type = (string) ($row['type'] ?? 'string');
+		$value = (string) ($row['value'] ?? '');
+
+		if($type === 'news') {
+			$value = NewsFormFieldCatalog::paramsForRequest([[
+				'name'   => 'v',
+				'mode'   => 'dynamic',
+				'source' => (string) ($row['source'] ?? ''),
+			]], $formFields, true)[0]['value'] ?? '';
+		}
+
+		$value = str_replace(self::SEARCH_PLACEHOLDER, $searchPhrase, $value);
+
+		if($type === 'number') {
+			return is_numeric($value)? $value + 0 : 0;
+		}
+
+		if($type === 'bool') {
+			return in_array(strtolower($value), ['1', 'true', 'yes', 'да'], true);
+		}
+
+		if($type === 'json') {
+			$decoded = json_decode($value, true);
+
+			if($value !== '' && json_last_error() !== JSON_ERROR_NONE) {
+				throw new RuntimeException(__('Вложенный JSON в теле не разбирается и не отправлен'));
+			}
+
+			return $decoded;
+		}
+
+		return $value;
+	}
+
+	private function substitute(?string $text, string $token, string $replacement): ?string {
 		if($text === NULL || $text === '') {
 			return $text;
 		}
 
-		return str_replace(self::SEARCH_PLACEHOLDER, $searchPhrase, $text);
+		return str_replace($token, $replacement, $text);
 	}
 
 }

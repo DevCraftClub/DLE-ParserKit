@@ -25,17 +25,25 @@ ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS request_headers_j
 ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS request_body TEXT NULL DEFAULT NULL;
 ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS user_agent_mode VARCHAR(16) NOT NULL DEFAULT 'fixed';
 ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS user_agent_custom VARCHAR(512) NULL DEFAULT NULL;
-UPDATE {prefix}_parserkit_donors SET request_headers_json = '[]' WHERE request_headers_json IS NULL OR request_headers_json = '';]]></mysqlupgrade>
+UPDATE {prefix}_parserkit_donors SET request_headers_json = '[]' WHERE request_headers_json IS NULL OR request_headers_json = '';
+ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS record_http_method VARCHAR(8) NOT NULL DEFAULT 'GET';
+ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS record_request_headers_json TEXT NOT NULL;
+ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS record_request_body TEXT NULL DEFAULT NULL;
+UPDATE {prefix}_parserkit_donors SET record_request_headers_json = '[]' WHERE record_request_headers_json IS NULL OR record_request_headers_json = '';]]></mysqlupgrade>
 	<mysqlenable><![CDATA[INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
 VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1,2')
 ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png', allow_groups = '1,2';]]></mysqlenable>
 	<mysqldisable><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';]]></mysqldisable>
 	<mysqldelete><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';
+DROP TABLE IF EXISTS {prefix}_parserkit_request_schemas;
 DROP TABLE IF EXISTS {prefix}_parserkit_user_agents;
 DROP TABLE IF EXISTS {prefix}_parserkit_templates;
 DROP TABLE IF EXISTS {prefix}_parserkit_donors;]]></mysqldelete>
 	<phpinstall><![CDATA[]]></phpinstall>
-	<phpupgrade><![CDATA[]]></phpupgrade>
+	<phpupgrade><![CDATA[require_once DLEPlugins::Check(ROOT_DIR . '/devcraft/init.php');
+if (class_exists('DevCraft\\Modules\\ParserKit\\Services\\RequestSchemaLegacyCopy')) {
+	DevCraft\Modules\ParserKit\Services\RequestSchemaLegacyCopy::copyIfNeeded();
+}]]></phpupgrade>
 	<phpenable><![CDATA[]]></phpenable>
 	<phpdisable><![CDATA[]]></phpdisable>
 	<phpdelete><![CDATA[]]></phpdelete>
