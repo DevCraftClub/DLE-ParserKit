@@ -44,7 +44,7 @@ final class FillService {
 		array $newsContext,
 		array $recordFields = [],
 	): array {
-		$event = (string) ($newsContext['event'] ?? 'addnews');
+		$event = (string) ($newsContext['event'] ?? '');
 		$matched = $this->matcher->match(
 			$repo->findActiveByDonor($donorId),
 			$newsContext,

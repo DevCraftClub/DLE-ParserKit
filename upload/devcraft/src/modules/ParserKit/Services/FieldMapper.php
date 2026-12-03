@@ -255,7 +255,9 @@ final class FieldMapper {
 					return '';
 				}
 
-				$safeScheme = preg_match('~^(https?:|mailto:|/|#|\./)~i', $val) === 1;
+				// Не принимать //host (протокольно-относительный) как «путь /…».
+				$safeScheme = preg_match('~^(https?:|mailto:|#|\./)~i', $val) === 1
+					|| preg_match('~^/(?!/)~', $val) === 1;
 				$safeRel = preg_match('~^[A-Za-z0-9][A-Za-z0-9_./?#&=%-]*$~', $val) === 1;
 
 				if(!$safeScheme && !$safeRel) {

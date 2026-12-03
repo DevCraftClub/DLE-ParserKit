@@ -22,7 +22,9 @@ use DevCraft\Modules\ParserKit\Services\ProbeService;
 final class FillHandler implements AjaxHandlerInterface {
 
 	public function handle(AjaxRequest $request): ResponseInterface {
-		if(!$this->canFillNews($request)) {
+		$gateEvent = $this->sessionFillEvent($request);
+
+		if(!$this->canFillNews($gateEvent)) {
 			return JsonResponse::fail(__('Ошибка'), __('Недостаточно прав для заполнения новости'), 'forbidden', 403);
 		}
 
@@ -60,8 +62,8 @@ final class FillHandler implements AjaxHandlerInterface {
 		$newsContext = is_array($request->data['news_context'] ?? NULL)
 			? $request->data['news_context']
 			: [];
-		// Режим add/edit — только из fill_gate (canFillNews уже проверил).
-		$newsContext['event'] = $this->sessionFillEvent($request) ?? '';
+		// Режим add/edit — только из fill_gate (уже проверен в canFillNews).
+		$newsContext['event'] = $gateEvent;
 
 		/** @var DonorRepository $donorRepo */
 		$donorRepo = Application::instance()->database()->repository(Donor::class);
@@ -200,25 +202,25 @@ final class FillHandler implements AjaxHandlerInterface {
 		return (new ProbeService())->publicError($e);
 	}
 
-	private function canFillNews(AjaxRequest $request): bool {
+	/**
+	 * @param   string|null  $gateEvent  Уже разобранное событие из fill_gate
+	 */
+	private function canFillNews(?string $gateEvent): bool {
 		global $member_id, $user_group;
 
 		if(empty($member_id['user_id'])) {
 			return false;
 		}
 
-		$gateEvent = $this->sessionFillEvent($request);
-
 		// Gate обязателен для всех (в т.ч. admin): привязка к открытой форме новости.
 		if($gateEvent === NULL) {
 			return false;
 		}
 
-		$event = $gateEvent;
 		$gid = (int) ($member_id['user_group'] ?? 0);
 		$group = is_array($user_group[$gid] ?? NULL)? $user_group[$gid] : [];
 
-		if($event === 'editnews') {
+		if($gateEvent === 'editnews') {
 			return !empty($group['allow_edit']) || !empty($group['allow_all_edit']);
 		}
 
@@ -227,6 +229,7 @@ final class FillHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Событие формы новости по fill_gate из сессии.
+	 * Только массив {event, user_id, exp}; строковый legacy отклоняется.
 	 */
 	private function sessionFillEvent(AjaxRequest $request): ?string {
 		global $member_id;
@@ -244,16 +247,16 @@ final class FillHandler implements AjaxHandlerInterface {
 		}
 
 		$row = $gates[$gate];
-		// Старый формат: строка события.
-		if(is_string($row)) {
-			return ($row === 'addnews' || $row === 'editnews')? $row : NULL;
-		}
 
+		// Старый формат (строка) — без user/TTL, больше не принимаем.
 		if(!is_array($row)) {
+			unset($_SESSION['parserkit_fill_gates'][$gate]);
+
 			return NULL;
 		}
 
-		$event = (string) ($row['event'] ?? '');
+		$eventRaw = $row['event'] ?? NULL;
+		$event = is_string($eventRaw)? $eventRaw : '';
 		$userId = (int) ($row['user_id'] ?? 0);
 		$exp = (int) ($row['exp'] ?? 0);
 		$current = (int) ($member_id['user_id'] ?? 0);
@@ -262,11 +265,11 @@ final class FillHandler implements AjaxHandlerInterface {
 			return NULL;
 		}
 
-		if($userId > 0 && $current > 0 && $userId !== $current) {
+		if($userId <= 0 || $current <= 0 || $userId !== $current) {
 			return NULL;
 		}
 
-		if($exp > 0 && $exp < time()) {
+		if($exp <= 0 || $exp < time()) {
 			unset($_SESSION['parserkit_fill_gates'][$gate]);
 
 			return NULL;
