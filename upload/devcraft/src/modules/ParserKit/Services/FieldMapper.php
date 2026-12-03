@@ -234,40 +234,72 @@ final class FieldMapper {
 			return trim($this->scrubHtmlAttributes(strip_tags($value, $allowed)));
 		}
 
-		return trim(html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+		// Сначала сущности, потом теги — иначе &lt;img…&gt; снова станет разметкой.
+		$plain = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+		return trim(strip_tags($plain));
 	}
 
 	/**
-	 * Убирает on* и опасные схемы в href/src (strip_tags атрибуты не трогает).
+	 * Пересобирает теги: чужие атрибуты (on*, formaction, style…) сбрасываются.
+	 * У &lt;a&gt; остаётся только проверенный href.
 	 */
 	private function scrubHtmlAttributes(string $html): string {
-		$html = preg_replace('/\s+on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/iu', '', $html) ?? $html;
-		$html = preg_replace('/\s+style\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/iu', '', $html) ?? $html;
-
 		return preg_replace_callback(
-			'/\s(href|src)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/iu',
-			static function(array $m): string {
-				$attr = strtolower($m[1]);
-				$raw = $m[2] !== ''? $m[2] : ($m[3] !== ''? $m[3] : ($m[4] ?? ''));
-				$val = trim(html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+			'/<(\/?)([a-z0-9]+)([^>]*)>/iu',
+			function(array $m): string {
+				$name = strtolower($m[2]);
+				$closing = $m[1] === '/';
 
-				if($val === '' || preg_match('~^\s*(javascript|vbscript|data)\s*:~i', $val) === 1) {
-					return '';
+				if($closing) {
+					return '</' . $name . '>';
 				}
 
-				// Не принимать //host (протокольно-относительный) как «путь /…».
-				$safeScheme = preg_match('~^(https?:|mailto:|#|\./)~i', $val) === 1
-					|| preg_match('~^/(?!/)~', $val) === 1;
-				$safeRel = preg_match('~^[A-Za-z0-9][A-Za-z0-9_./?#&=%-]*$~', $val) === 1;
-
-				if(!$safeScheme && !$safeRel) {
-					return '';
+				if($name === 'br') {
+					return '<br>';
 				}
 
-				return ' ' . $attr . '="' . htmlspecialchars($val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+				$attrs = '';
+
+				if($name === 'a') {
+					$href = $this->extractSafeHref($m[3] ?? '');
+
+					if($href !== NULL) {
+						$attrs = ' href="' . htmlspecialchars($href, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+					}
+				}
+
+				return '<' . $name . $attrs . '>';
 			},
 			$html,
 		) ?? $html;
+	}
+
+	/**
+	 * Достаёт и проверяет href из сырой строки атрибутов тега.
+	 */
+	private function extractSafeHref(string $attrChunk): ?string {
+		if(preg_match('/\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/iu', $attrChunk, $hm) !== 1) {
+			return NULL;
+		}
+
+		$raw = ($hm[1] ?? '') !== ''? $hm[1] : (($hm[2] ?? '') !== ''? $hm[2] : ($hm[3] ?? ''));
+		$val = trim(html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+		if($val === '' || preg_match('~^\s*(javascript|vbscript|data)\s*:~i', $val) === 1) {
+			return NULL;
+		}
+
+		// http(s) только с ://; не принимать //host как путь.
+		$safeScheme = preg_match('~^(https?://|mailto:|#|\./)~i', $val) === 1
+			|| preg_match('~^/(?!/)~', $val) === 1;
+		$safeRel = preg_match('~^[A-Za-z0-9][A-Za-z0-9_./?#&=%-]*$~', $val) === 1;
+
+		if(!$safeScheme && !$safeRel) {
+			return NULL;
+		}
+
+		return $val;
 	}
 
 	/**
