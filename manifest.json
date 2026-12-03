@@ -5,5 +5,5 @@
 	"php": ["8.3"],
 	"name": "DLE-ParserKit",
 	"description": "Универсальный парсер новостей DLE на донорах с автообнаружением полей и шаблонами заполнения (DevCraft Admin)",
-	"devcraft_admin": "200.4.1"
+	"devcraft_admin": "200.4.2"
 }

@@ -1,77 +1,58 @@
-# ==============================================================================
-# ОС
-# ==============================================================================
-.DS_Store
-.AppleDouble
-.LSOverride
-Icon
-._*
-Thumbs.db
-ehthumbs.db
-Desktop.ini
-$RECYCLE.BIN/
-*~
-.directory
-.Trash-*
+/nbproject
+.idea/*
+.cursor
+.cursor/*
+.specify/
+.specify/*
+/graphify-out/
 
-# ==============================================================================
-# IDE
-# ==============================================================================
-.idea/
-*.iml
-*.ipr
-*.iws
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
+# DevCraft — runtime / сгенерированное (не канон пакета)
+upload/devcraft/cache/**
+!upload/devcraft/cache/**/
+!upload/devcraft/cache/**/.htaccess
+upload/devcraft/config/*.json
+# Cycle ORM — миграции генерируются на каждой установке, не в каноне пакета
+upload/devcraft/src/modules/*/Migrations/
+upload/devcraft/src/modules/*/Migrations/**
+upload/devcraft/composer.lock
+upload/devcraft/.composer_initialized
+upload/devcraft/composer.phar
+upload/devcraft/vendor/
+upload/devcraft/vendor/**
 
-# ==============================================================================
-# PHP / Composer
-# ==============================================================================
-/vendor/
+# Composer — зависимости нигде не в каноне
+**/vendor/
+vendor/
+**/composer.lock
+composer.lock
+**/composer.phar
 composer.phar
 
-# ==============================================================================
-# Архивы установки
-# ==============================================================================
-*.zip
-*.rar
-*.7z
-*.tar
-*.gz
-*.bz2
-*.xz
-
-
-# ==============================================================================
-# DevCraft / DLE Plugin
-# ==============================================================================
-!upload/devcraft/
-!upload/devcraft/src/
-!upload/devcraft/src/*
-upload/devcraft/vendor/
-upload/devcraft/composer.phar
-upload/devcraft/logs/*
-upload/devcraft/cache/*
-upload/devcraft/.composer/*
-
-# ==============================================================================
-# Прочее
-# ==============================================================================
+# Analysis tool specific
+analysis/
+analysis/**
 *.log
-*.bak
-*.swp
-*.tmp
+*.cache
 .env
-# AI worktrees
-/.kilo/
-/.cursor/
-/specs/
-/.specify/
-/docs/
-CONTEXT.md
-AGENTS.md
-.phpunit.result.cache
-.phpunit.cache/
+.env.*
+!.env.example
+
+# PHP / IDE
+*.php~
+*.php.bak
+*.php.orig
+*.php.swp
+*.php.swo
+*~
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/
+
+# Analysis tool output
+*.md.bak
+*.md.tmp
+
+*.zip
