@@ -56,7 +56,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			throw new RuntimeException($probe->error ?? __('Ошибка опроса'));
 		}
 
-		$parsed = $this->parseBody($probe->body, $probe->format);
+		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
 		$candidates = $this->detectListNodeCandidates($parsed);
 		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
 		$items = $this->extractItems($parsed, $node, 100);
@@ -106,6 +106,26 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		?string $listNode = NULL,
 		int $maxItems = 100,
 	): array {
+		return iterator_to_array(
+			$this->eachRecord($probe, $schemaFields, $primaryKeyPath, $listNode, $maxItems),
+			false,
+		);
+	}
+
+	/**
+	 * Записи списка по одной (без полного массива Record[]).
+	 *
+	 * @param   list<array<string, mixed>>  $schemaFields
+	 *
+	 * @return \Generator<int, Record>
+	 */
+	public function eachRecord(
+		ProbeResult $probe,
+		array $schemaFields,
+		string $primaryKeyPath,
+		?string $listNode = NULL,
+		int $maxItems = 100,
+	): \Generator {
 		if(!$probe->isSuccess()) {
 			throw new RuntimeException($probe->error ?? __('Ошибка опроса'));
 		}
@@ -114,17 +134,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			throw new RuntimeException(__('Не задан путь первичного ключа'));
 		}
 
-		$parsed = $this->parseBody($probe->body, $probe->format);
+		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
 		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
-		$items = $this->extractItems($parsed, $node, $maxItems);
-		$records = [];
 		$seen = [];
 
-		foreach($items as $item) {
-			if(!is_array($item)) {
-				continue;
-			}
-
+		foreach($this->eachListItem($parsed, $node, $maxItems) as $item) {
 			$fields = $this->flatten($item);
 			$lookup = str_starts_with($primaryKeyPath, 'query.')? substr($primaryKeyPath, 6) : $primaryKeyPath;
 			$key = trim((string) ($fields[$lookup] ?? ''));
@@ -138,10 +152,9 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			}
 
 			$seen[$key] = true;
-			$records[] = new Record($key, $fields);
-		}
 
-		return $records;
+			yield new Record($key, $fields);
+		}
 	}
 
 	/**
@@ -154,7 +167,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return NULL;
 		}
 
-		$parsed = $this->parseBody($probe->body, $probe->format);
+		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
 		$root = $parsed['__root'] ?? NULL;
 
 		if(!is_array($root)) {
@@ -232,7 +245,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return NULL;
 		}
 
-		$parsed = $this->parseBody($probe->body, $probe->format);
+		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
 		$root = $parsed['__root'] ?? NULL;
 
 		if(!is_array($root)) {
@@ -281,7 +294,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return [];
 		}
 
-		$parsed = $this->parseBody($probe->body, $probe->format);
+		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
 		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
 		$items = $this->extractItems($parsed, $node, $maxItems);
 		$out = [];
@@ -301,31 +314,100 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		string $primaryKeyPath,
 		string $primaryKeyValue,
 		?string $listNode = NULL,
+		int $maxItems = 100,
 	): Record {
-		foreach($this->listRecords($probe, $schemaFields, $primaryKeyPath, $listNode) as $record) {
-			if($record->key === $primaryKeyValue) {
-				return $record;
+		if(!$probe->isSuccess()) {
+			throw new RuntimeException($probe->error ?? __('Ошибка опроса'));
+		}
+
+		if($primaryKeyPath === '') {
+			throw new RuntimeException(__('Не задан путь первичного ключа'));
+		}
+
+		// Пустая строка = карточка (один объект ответа), null = узел списка по умолчанию.
+		if($listNode === '') {
+			return $this->fetchCardRecord($probe, $primaryKeyPath, $primaryKeyValue);
+		}
+
+		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
+		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
+		$prefix = $this->pathHead($primaryKeyPath);
+		$seen = [];
+
+		foreach($this->eachListItem($parsed, $node, $maxItems) as $item) {
+			$fields = $this->flatten($item);
+			$lookup = $prefix !== '' && str_starts_with($primaryKeyPath, $prefix . '.')
+				? substr($primaryKeyPath, strlen($prefix) + 1)
+				: $primaryKeyPath;
+			$key = trim((string) ($fields[$lookup] ?? ''));
+
+			if($key === '' || isset($seen[$key])) {
+				continue;
 			}
+
+			$seen[$key] = true;
+
+			if($key !== $primaryKeyValue) {
+				continue;
+			}
+
+			if($prefix !== '') {
+				$fields = $this->prefixFlat($fields, $prefix);
+			}
+
+			return new Record($key, $fields);
 		}
 
 		throw new RuntimeException(__('Запись с ключом «') . $primaryKeyValue . __('» не найдена'));
 	}
 
 	/**
+	 * Карточка: корень ответа + префикс пути ключа (single / kp / …).
+	 */
+	private function fetchCardRecord(ProbeResult $probe, string $primaryKeyPath, string $primaryKeyValue): Record {
+		$root = $this->cardRoot($probe);
+
+		if($root === NULL) {
+			throw new RuntimeException(__('Запись с ключом «') . $primaryKeyValue . __('» не найдена'));
+		}
+
+		$fields = $this->flatten($root);
+		$prefix = $this->pathHead($primaryKeyPath);
+
+		if($prefix !== '') {
+			$fields = $this->prefixFlat($fields, $prefix);
+		}
+
+		return new Record($primaryKeyValue, $fields);
+	}
+
+	private function pathHead(string $path): string {
+		$dot = strpos($path, '.');
+
+		return $dot === false? '' : substr($path, 0, $dot);
+	}
+
+	/**
+	 * @param   array<string, mixed>|null  $decoded
+	 *
 	 * @return array<string, mixed>
 	 */
-	private function parseBody(string $body, string $format): array {
+	private function parseBody(string $body, string $format, ?array $decoded = NULL): array {
 		return match ($format) {
-			'json'  => $this->parseJson($body),
+			'json'  => $this->parseJson($body, $decoded),
 			default => $this->parseXml($body),
 		};
 	}
 
 	/**
+	 * @param   array<string, mixed>|null  $decoded
+	 *
 	 * @return array<string, mixed>
 	 */
-	private function parseJson(string $body): array {
-		$decoded = json_decode($body, true);
+	private function parseJson(string $body, ?array $decoded = NULL): array {
+		if($decoded === NULL) {
+			$decoded = json_decode($body, true);
+		}
 
 		if(!is_array($decoded)) {
 			throw new RuntimeException(__('Некорректный JSON'));
@@ -334,12 +416,19 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		return ['__format' => 'json', '__root' => $decoded];
 	}
 
+	/** Предел глубины XML при разборе в массив. */
+	private const int MAX_XML_DEPTH = 32;
+
+	/** Предел числа узлов XML при разборе (защита памяти/стека). */
+	private const int MAX_XML_NODES = 5000;
+
 	/**
 	 * @return array<string, mixed>
 	 */
 	private function parseXml(string $body): array {
 		$prev = libxml_use_internal_errors(true);
-		$xml = simplexml_load_string($body, SimpleXMLElement::class, LIBXML_NOCDATA);
+		$flags = LIBXML_NOCDATA | LIBXML_NONET;
+		$xml = simplexml_load_string($body, SimpleXMLElement::class, $flags);
 
 		if($xml === false) {
 			libxml_clear_errors();
@@ -348,11 +437,17 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		}
 
 		libxml_use_internal_errors($prev);
+		$nodes = 0;
 
-		return ['__format' => 'xml', '__root' => $this->xmlToArray($xml)];
+		return ['__format' => 'xml', '__root' => $this->xmlToArray($xml, 0, $nodes)];
 	}
 
-	private function xmlToArray(SimpleXMLElement $xml): mixed {
+	private function xmlToArray(SimpleXMLElement $xml, int $depth = 0, int &$nodes = 0): mixed {
+		if($depth > self::MAX_XML_DEPTH || $nodes >= self::MAX_XML_NODES) {
+			return [];
+		}
+
+		$nodes++;
 		$children = $xml->children();
 		$attrs = [];
 
@@ -377,7 +472,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		$result = $attrs;
 
 		foreach($children as $name => $child) {
-			$value = $this->xmlToArray($child);
+			if($nodes >= self::MAX_XML_NODES) {
+				break;
+			}
+
+			$value = $this->xmlToArray($child, $depth + 1, $nodes);
 			$key = (string) $name;
 
 			if(isset($result[$key])) {
@@ -499,50 +598,117 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<array<string, mixed>>
 	 */
 	private function extractItems(array $parsed, string $listNode, int $maxItems): array {
+		return iterator_to_array($this->eachListItem($parsed, $listNode, $maxItems), false);
+	}
+
+	/**
+	 * Элементы списка по одному (ранний выход у вызывающего — без полного массива).
+	 *
+	 * @param   array<string, mixed>  $parsed
+	 *
+	 * @return \Generator<int, array<string, mixed>>
+	 */
+	private function eachListItem(array $parsed, string $listNode, int $maxItems): \Generator {
 		$maxItems = max(1, min(1000, $maxItems));
+		$n = 0;
 
 		if(($parsed['__format'] ?? '') === 'json') {
-			return $this->extractJsonItems($parsed['__root'] ?? [], $listNode, $maxItems);
+			foreach($this->eachJsonItem($parsed['__root'] ?? [], $listNode) as $item) {
+				yield $item;
+				$n++;
+
+				if($n >= $maxItems) {
+					return;
+				}
+			}
+
+			return;
 		}
 
 		$root = is_array($parsed['__root'] ?? NULL)? $parsed['__root'] : [];
 
 		if($listNode === '') {
-			return [$root];
+			yield $root;
+
+			return;
 		}
 
-		$items = $this->resolveListNode($root, $listNode);
+		foreach($this->resolveListNode($root, $listNode) as $item) {
+			if(!is_array($item)) {
+				continue;
+			}
 
-		return array_slice($items, 0, $maxItems);
+			yield $item;
+			$n++;
+
+			if($n >= $maxItems) {
+				return;
+			}
+		}
 	}
 
 	/**
 	 * @return list<array<string, mixed>>
 	 */
 	private function extractJsonItems(mixed $root, string $listNode, int $maxItems): array {
+		$out = [];
+		$n = 0;
+
+		foreach($this->eachJsonItem($root, $listNode) as $item) {
+			$out[] = $item;
+			$n++;
+
+			if($n >= $maxItems) {
+				break;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @return \Generator<int, array<string, mixed>>
+	 */
+	private function eachJsonItem(mixed $root, string $listNode): \Generator {
 		if(!is_array($root)) {
-			return [];
+			return;
 		}
 
 		if($listNode === '') {
 			if(array_is_list($root)) {
-				return array_slice(array_values(array_filter($root, 'is_array')), 0, $maxItems);
+				foreach($root as $row) {
+					if(is_array($row)) {
+						yield $row;
+					}
+				}
+
+				return;
 			}
 
-			return [$root];
+			yield $root;
+
+			return;
 		}
 
 		$target = $this->resolvePath($root, $listNode);
 
 		if(is_array($target)) {
-			return array_slice($this->recordsFromNode($target, $listNode), 0, $maxItems);
+			foreach($this->recordsFromNode($target, $listNode) as $row) {
+				if(is_array($row)) {
+					yield $row;
+				}
+			}
+
+			return;
 		}
 
 		if(array_is_list($root)) {
-			return array_slice(array_values(array_filter($root, 'is_array')), 0, $maxItems);
+			foreach($root as $row) {
+				if(is_array($row)) {
+					yield $row;
+				}
+			}
 		}
-
-		return [];
 	}
 
 	/**
@@ -773,10 +939,18 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 *
 	 * @return array<string, array{sample:string,source:string}>
 	 */
-	private function flattenRich(array $data, string $prefix = '', string $sourcePrefix = ''): array {
+	private function flattenRich(array $data, string $prefix = '', string $sourcePrefix = '', int $depth = 0, int &$nodes = 0): array {
 		$out = [];
 
+		if($depth > self::MAX_XML_DEPTH || $nodes >= self::MAX_XML_NODES) {
+			return $out;
+		}
+
 		foreach($data as $key => $value) {
+			if($nodes >= self::MAX_XML_NODES) {
+				break;
+			}
+
 			if(is_int($key) || (is_string($key) && ctype_digit($key))) {
 				continue;
 			}
@@ -787,6 +961,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 				continue;
 			}
 
+			$nodes++;
 			$path = $prefix === ''? $key : $prefix . '.' . $key;
 			$source = $sourcePrefix === ''? $key : $sourcePrefix . '.' . $key;
 
@@ -824,7 +999,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 					}
 
 					if($first) {
-						foreach($this->flattenRich($item, $path, $source . '.0') as $leaf => $row) {
+						foreach($this->flattenRich($item, $path, $source . '.0', $depth + 1, $nodes) as $leaf => $row) {
 							if(!isset($out[$leaf])) {
 								$out[$leaf] = $row;
 							}
@@ -862,7 +1037,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			}
 
 			$out[$path] = ['sample' => '', 'source' => $source];
-			$out += $this->flattenRich($value, $path, $source);
+			$out += $this->flattenRich($value, $path, $source, $depth + 1, $nodes);
 		}
 
 		return $out;

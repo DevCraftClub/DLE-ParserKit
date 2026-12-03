@@ -9,18 +9,21 @@ use DevCraft\Core\Http\AjaxRequest;
 use DevCraft\Core\Http\JsonResponse;
 use DevCraft\Core\Interfaces\AjaxHandlerInterface;
 use DevCraft\Core\Interfaces\ResponseInterface;
+use DevCraft\Core\Logging\LogGenerator;
 use DateTimeImmutable;
 use DevCraft\Modules\ParserKit\Donor\DonorDriverRegistry;
 use DevCraft\Modules\ParserKit\Donor\Feed\FeedDonorDriver;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\Models\RequestSchema;
+use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
 use DevCraft\Modules\ParserKit\Repositories\RequestSchemaRepository;
 use DevCraft\Modules\ParserKit\Services\ConfigExchange;
 use DevCraft\Modules\ParserKit\Services\DonorProbeCoordinator;
 use DevCraft\Modules\ParserKit\Services\DonorRequestAuth;
+use DevCraft\Modules\ParserKit\Services\Dto\ProbeResult;
 use DevCraft\Modules\ParserKit\Services\PrimaryKeyHintService;
 use InvalidArgumentException;
 
@@ -62,6 +65,14 @@ final class DonorHandler implements AjaxHandlerInterface {
 			$repo->saveEntity($item);
 
 			return JsonResponse::ok(['id' => $item->id(), 'active' => $item->active]);
+		}
+
+		if($request->method === 'donor_probe_draft') {
+			return $this->probeDraft($request, $repo);
+		}
+
+		if($request->method === 'donor_probe_commit') {
+			return $this->probeCommit($request, $repo);
 		}
 
 		if(array_key_exists('schemas', $request->data)) {
@@ -122,10 +133,23 @@ final class DonorHandler implements AjaxHandlerInterface {
 			$repo->saveEntity($item);
 			$this->saveSchemas($item);
 		} catch(\Throwable $e) {
-			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+			return JsonResponse::fail(__('Ошибка'), $this->publicAdminError($e), 'validation', 422);
 		}
 
 		return JsonResponse::ok(['id' => $item->id()], __('Сохранено'));
+	}
+
+	/**
+	 * Короткий текст для админки: детали проверки — да; сырые исключения — нет.
+	 */
+	private function publicAdminError(\Throwable $e): string {
+		if($e instanceof InvalidArgumentException) {
+			$msg = trim($e->getMessage());
+
+			return $msg !== ''? $msg : __('Ошибка проверки данных');
+		}
+
+		return __('Операция не выполнена');
 	}
 
 	/**
@@ -140,8 +164,14 @@ final class DonorHandler implements AjaxHandlerInterface {
 			$existing[$old->prefix] = $old;
 		}
 
+		$posted = [];
+
 		foreach($donor->requestSchemas as $schema) {
 			$schema->donor_id = $donor->id();
+			$posted[$schema->prefix] = [
+				'prefix'               => $schema->prefix,
+				'search_schema_prefix' => $schema->search_schema_prefix,
+			];
 
 			if(isset($existing[$schema->prefix])) {
 				$dst = $existing[$schema->prefix];
@@ -165,6 +195,20 @@ final class DonorHandler implements AjaxHandlerInterface {
 			} else {
 				$schemas->saveEntity($schema);
 			}
+		}
+
+		foreach($existing as $prefix => $old) {
+			if(isset($posted[$prefix]) || $prefix === RequestSchema::PREFIX_QUERY) {
+				continue;
+			}
+
+			$reason = $this->schemaDeleteBlock($donor->id(), $prefix, $posted);
+
+			if($reason !== NULL) {
+				continue;
+			}
+
+			$schemas->deleteEntity($old);
 		}
 	}
 
@@ -430,22 +474,197 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	private function saveShell(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
+		$persisted = $this->persistShell($request, $repo);
+
+		if($persisted['ok'] !== true) {
+			return $persisted['response'];
+		}
+
+		$item   = $persisted['item'];
+		$stored = $persisted['stored'];
+		/** @var RequestSchemaRepository $schemas */
+		$schemas = Application::instance()->database()->repository(RequestSchema::class);
+
+		$reset = trim((string) ($request->data['reset_prefix'] ?? ''));
+
+		if($reset !== '' && isset($stored[$reset])) {
+			$stored[$reset]->clearProbe();
+			$schemas->saveEntity($stored[$reset]);
+
+			return JsonResponse::ok(['id' => $item->id()], __('Схема запроса сброшена'));
+		}
+
+		// Опрос схемы — только donor_probe_draft / donor_probe_commit (не через run_probe).
+		return JsonResponse::ok(['id' => $item->id()], __('Сохранено'));
+	}
+
+	/**
+	 * Черновик опроса: сохраняет оболочку, гоняет discovery без записи полей схемы.
+	 */
+	private function probeDraft(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
+		$persisted = $this->persistShell($request, $repo);
+
+		if($persisted['ok'] !== true) {
+			return $persisted['response'];
+		}
+
+		$item   = $persisted['item'];
+		$stored = $persisted['stored'];
+		$prefix = trim((string) ($request->data['probe_prefix'] ?? RequestSchema::PREFIX_QUERY));
+
+		if($prefix === '' || !isset($stored[$prefix])) {
+			return JsonResponse::fail(__('Ошибка'), __('Схема запроса для опроса не найдена'), 'validation', 422);
+		}
+
+		$merge = (string) ($request->data['schema_merge'] ?? 'keep');
+		if(!in_array($merge, ['keep', 'heuristic', 'replace'], true)) {
+			$merge = 'keep';
+		}
+
+		$draft = $this->buildProbeDraft(
+			$item,
+			$stored[$prefix],
+			array_key_exists('search', $request->data)? trim((string) $request->data['search']) : NULL,
+			$merge,
+		);
+
+		// last_error у способов входа мог обновиться в памяти — без полей схемы.
+		$repo->saveEntity($item);
+
+		if(is_array($draft['sample_tree'] ?? NULL)) {
+			$draft['sample_tree'] = $this->truncateSampleTree(
+				DonorProbeCoordinator::maskSampleTree($draft['sample_tree']),
+				40,
+				0,
+			);
+		}
+
+		return JsonResponse::ok([
+			'id'           => $item->id(),
+			'probe_prefix' => $prefix,
+			'draft'        => $draft,
+		], $draft['error'] !== NULL? __('Опрос завершился с ошибкой') : __('Черновик схемы готов'));
+	}
+
+	/**
+	 * Подтверждение: повторный опрос на сервере, затем запись полей / ключа / образца.
+	 *
+	 * Клиентский список полей не принимается — только search и schema_merge.
+	 */
+	private function probeCommit(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
+		$id = (int) ($request->data['id'] ?? 0);
+		$item = $id > 0? $repo->findOneById($id) : NULL;
+
+		if($item === NULL) {
+			return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
+		}
+
+		$prefix = trim((string) ($request->data['probe_prefix'] ?? ''));
+
+		if($prefix === '') {
+			return JsonResponse::fail(__('Ошибка'), __('Нет черновика для подтверждения'), 'validation', 422);
+		}
+
+		$merge = (string) ($request->data['schema_merge'] ?? 'keep');
+
+		if(!in_array($merge, ['keep', 'heuristic', 'replace'], true)) {
+			$merge = 'keep';
+		}
+
+		$search = array_key_exists('search', $request->data)
+			? trim((string) $request->data['search'])
+			: NULL;
+
+		/** @var RequestSchemaRepository $schemas */
+		$schemas = Application::instance()->database()->repository(RequestSchema::class);
+		$schema  = NULL;
+
+		foreach($schemas->findByDonor($item->id()) as $row) {
+			if($row->prefix === $prefix) {
+				$schema = $row;
+				break;
+			}
+		}
+
+		if($schema === NULL) {
+			return JsonResponse::fail(__('Ошибка'), __('Схема запроса не найдена'), 'not_found', 404);
+		}
+
+		$draft = $this->buildProbeDraft($item, $schema, $search, $merge);
+
+		if(($draft['error'] ?? NULL) !== NULL) {
+			// last_error пула мог обновиться даже при неуспехе повторного опроса.
+			$repo->saveEntity($item);
+
+			return JsonResponse::fail(__('Ошибка'), (string) $draft['error'], 'probe', 422);
+		}
+
+		$fields = $draft['fields'] ?? NULL;
+
+		if(!is_array($fields) || $fields === []) {
+			$repo->saveEntity($item);
+
+			return JsonResponse::fail(__('Ошибка'), __('В черновике нет полей схемы'), 'validation', 422);
+		}
+
+		$schema->last_probed_at    = new DateTimeImmutable();
+		$schema->last_probe_status = 'success';
+		$schema->last_probe_error  = NULL;
+		$schema->replaceSchemaFields($fields);
+
+		$key = trim((string) ($draft['primary_key_path'] ?? ''));
+		$schema->primary_key_path = $key !== ''? $key : NULL;
+
+		if($schema->isMany() && array_key_exists('list_node', $draft)) {
+			$node = trim((string) ($draft['list_node'] ?? ''));
+			$schema->list_node = $node !== ''? $node : NULL;
+		}
+
+		$sample = $draft['sample_tree'] ?? NULL;
+		$schema->replaceSampleTree(is_array($sample)? $sample : NULL);
+		$schemas->saveEntity($schema);
+		// Пул входа / last_error могли обновиться в buildProbeDraft → fetchSchema.
+		$repo->saveEntity($item);
+
+		LogGenerator::for(ParserKitIdentity::MODULE)
+			->log('schema_probe_commit', 'info', [
+				'donor_id'  => $item->id(),
+				'prefix'    => $prefix,
+				'fields'    => count($fields),
+			]);
+
+		return JsonResponse::ok(['id' => $item->id(), 'probe_prefix' => $prefix], __('Схема подтверждена'));
+	}
+
+	/**
+	 * @return array{ok:true,item:Donor,stored:array<string,RequestSchema>}|array{ok:false,response:ResponseInterface}
+	 */
+	private function persistShell(AjaxRequest $request, DonorRepository $repo): array {
 		$id   = (int) ($request->data['id'] ?? 0);
 		$name = trim((string) ($request->data['name'] ?? ''));
 		$url  = trim((string) ($request->data['url'] ?? ''));
 
 		if($name === '' || $url === '') {
-			return JsonResponse::fail(__('Ошибка'), __('Укажите имя и основной адрес'), 'validation', 422);
+			return [
+				'ok'       => false,
+				'response' => JsonResponse::fail(__('Ошибка'), __('Укажите имя и основной адрес'), 'validation', 422),
+			];
 		}
 
 		if($repo->isNameTaken($name, $id > 0? $id : NULL)) {
-			return JsonResponse::fail(__('Ошибка'), __('Имя донора уже занято'), 'validation', 422);
+			return [
+				'ok'       => false,
+				'response' => JsonResponse::fail(__('Ошибка'), __('Имя донора уже занято'), 'validation', 422),
+			];
 		}
 
 		$existing = $id > 0? $repo->findOneById($id) : NULL;
 
 		if($id > 0 && $existing === NULL) {
-			return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
+			return [
+				'ok'       => false,
+				'response' => JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404),
+			];
 		}
 
 		/** @var RequestSchemaRepository $schemas */
@@ -453,13 +672,19 @@ final class DonorHandler implements AjaxHandlerInterface {
 		$rows    = $request->data['schemas'];
 
 		if(!is_array($rows) || $rows === []) {
-			return JsonResponse::fail(__('Ошибка'), __('Нужна хотя бы схема запроса списка'), 'validation', 422);
+			return [
+				'ok'       => false,
+				'response' => JsonResponse::fail(__('Ошибка'), __('Нужна хотя бы схема запроса списка'), 'validation', 422),
+			];
 		}
 
 		try {
 			$posted = $this->normalizeSchemaRows($rows);
 		} catch(InvalidArgumentException $e) {
-			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+			return [
+				'ok'       => false,
+				'response' => JsonResponse::fail(__('Ошибка'), $this->publicAdminError($e), 'validation', 422),
+			];
 		}
 
 		$item = $existing ?? new Donor();
@@ -472,8 +697,17 @@ final class DonorHandler implements AjaxHandlerInterface {
 		$item->user_agent_mode   = in_array($uaMode, ['fixed', 'pool', 'fresh'], true)? $uaMode : 'fixed';
 		$uaCustom                = trim((string) ($request->data['user_agent_custom'] ?? ''));
 		$item->user_agent_custom = $uaCustom !== ''? $uaCustom : NULL;
-		$pool                    = $request->data['auth_pool'] ?? ['random' => false, 'methods' => []];
-		$item->replaceAuthPool(is_array($pool)? $pool : []);
+		$pool = $request->data['auth_pool'] ?? ['random' => false, 'methods' => []];
+		$pool = is_array($pool)? $pool : [];
+
+		if($existing !== NULL) {
+			$pool = (new ConfigExchange())->keepPoolSecrets(
+				(new DonorRequestAuth())->normalizePool($pool),
+				$existing->authPool(),
+			);
+		}
+
+		$item->replaceAuthPool($pool);
 		$repo->saveEntity($item);
 
 		$stored = [];
@@ -490,7 +724,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 			$reason = $this->schemaDeleteBlock($item->id(), $prefix, $posted);
 
 			if($reason !== NULL) {
-				return JsonResponse::fail(__('Ошибка'), $reason, 'validation', 422);
+				return [
+					'ok'       => false,
+					'response' => JsonResponse::fail(__('Ошибка'), $reason, 'validation', 422),
+				];
 			}
 
 			$schemas->deleteEntity($stored[$prefix]);
@@ -508,38 +745,13 @@ final class DonorHandler implements AjaxHandlerInterface {
 				$sort++;
 			}
 		} catch(InvalidArgumentException $e) {
-			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+			return [
+				'ok'       => false,
+				'response' => JsonResponse::fail(__('Ошибка'), $this->publicAdminError($e), 'validation', 422),
+			];
 		}
 
-		$reset = trim((string) ($request->data['reset_prefix'] ?? ''));
-
-		if($reset !== '' && isset($stored[$reset])) {
-			$stored[$reset]->clearProbe();
-			$schemas->saveEntity($stored[$reset]);
-
-			return JsonResponse::ok(['id' => $item->id()], __('Схема запроса сброшена'));
-		}
-
-		$probeError = NULL;
-		$probePrefix = trim((string) ($request->data['probe_prefix'] ?? RequestSchema::PREFIX_QUERY));
-
-		if(!empty($request->data['run_probe']) && isset($stored[$probePrefix])) {
-			$probeError = $this->probeOneSchema(
-				$item,
-				$stored[$probePrefix],
-				array_key_exists('search', $request->data)? trim((string) $request->data['search']) : NULL,
-			);
-			$repo->saveEntity($item);
-			$schemas->saveEntity($stored[$probePrefix]);
-		}
-
-		$payload = ['id' => $item->id()];
-
-		if($probeError !== NULL) {
-			$payload['probe_error'] = $probeError;
-		}
-
-		return JsonResponse::ok($payload, __('Сохранено'));
+		return ['ok' => true, 'item' => $item, 'stored' => $stored];
 	}
 
 	/**
@@ -630,8 +842,13 @@ final class DonorHandler implements AjaxHandlerInterface {
 		$schema->search_default       = $phrase !== ''? $phrase : NULL;
 		$key                          = trim((string) ($row['primary_key_path'] ?? ''));
 		$schema->primary_key_path     = $key !== ''? $key : NULL;
-		$node                         = trim((string) ($row['list_node'] ?? ''));
-		$schema->list_node            = $schema->isMany() && $node !== ''? $node : ($schema->isMany()? $schema->list_node : NULL);
+		if(!$schema->isMany()) {
+			$schema->list_node = NULL;
+		} elseif(array_key_exists('list_node', $row)) {
+			// Пустая строка = корень списка; не оставляем прежний узел.
+			$node = trim((string) ($row['list_node'] ?? ''));
+			$schema->list_node = $node !== ''? $node : NULL;
+		}
 		$schema->sort_order           = $sort;
 		$schema->replaceRequestParams(is_array($row['params'] ?? NULL)? $row['params'] : []);
 		$schema->replaceRequestHeaders(is_array($row['headers'] ?? NULL)? $row['headers'] : []);
@@ -666,49 +883,154 @@ final class DonorHandler implements AjaxHandlerInterface {
 		return NULL;
 	}
 
-	private function probeOneSchema(Donor $donor, RequestSchema $schema, ?string $search): ?string {
+	/**
+	 * Discovery без записи в сущность схемы.
+	 *
+	 * @return array{
+	 *     error:?string,
+	 *     fields:list<array<string,mixed>>,
+	 *     list_node:?string,
+	 *     primary_key_path:?string,
+	 *     sample_tree:?array,
+	 *     request_preview:array{url:string,method:string,headers:list<string>,body:mixed},
+	 *     response_preview:array{http_code:int,status:string,format:string,body:string,truncated:bool,error:?string}
+	 * }
+	 */
+	private function buildProbeDraft(
+		Donor $donor,
+		RequestSchema $schema,
+		?string $search,
+		string $schemaMerge = 'keep',
+	): array {
 		$coordinator = new DonorProbeCoordinator();
 		$phrase      = $search ?? (string) ($schema->search_default ?? '');
 		$fetched     = $coordinator->fetchSchema($donor, $schema, $phrase);
 		$probe       = $fetched['probe'];
-		$schema->last_probed_at = new DateTimeImmutable();
+		$preview     = DonorProbeCoordinator::maskRequestPreview($fetched['request'] ?? []);
+		$response    = $this->probeResponsePreview($probe);
 
 		if(!$probe->isSuccess()) {
-			$schema->last_probe_status = 'error';
-			$schema->last_probe_error  = $probe->error;
+			$err = (string) ($probe->error ?? __('Запрос не выполнен'));
 
-			return $probe->error ?? __('Запрос не выполнен');
+			return [
+				'error'             => DonorProbeCoordinator::maskPreviewText($err),
+				'fields'            => [],
+				'list_node'         => $schema->isMany()? $schema->list_node : NULL,
+				'primary_key_path'  => $schema->primary_key_path,
+				'sample_tree'       => NULL,
+				'request_preview'   => $preview,
+				'response_preview'  => $response,
+			];
 		}
 
 		$driver = DonorDriverRegistry::get($donor->parse_type);
+		// replace — с нуля; heuristic — прошлые поля нужны (терминалы / «пропавшие»), мета обновляется эвристикой.
+		$previous = $schemaMerge === 'replace'
+			? []
+			: $schema->schemaFields();
 		$snapshot = $driver instanceof FeedDonorDriver
 			? $driver->discoverSchema(
 				$probe,
 				$schema->isMany()? $schema->list_node : '',
 				[],
-				$schema->schemaFields(),
-				'keep',
+				$previous,
+				$schemaMerge === 'heuristic'? 'heuristic' : 'keep',
 				$schema->prefix,
 			)
 			: $driver->discoverSchema($probe, $schema->isMany()? $schema->list_node : '');
 		$fields = $snapshot->fieldsToArray();
-		$schema->last_probe_status = 'success';
-		$schema->last_probe_error  = NULL;
-		$schema->replaceSchemaFields($fields);
+		$key    = trim((string) ($schema->primary_key_path ?? ''));
 
-		if(trim((string) ($schema->primary_key_path ?? '')) === '') {
+		if($key === '') {
 			$ranked = (new PrimaryKeyHintService())->rank($fields);
-			$schema->primary_key_path = $ranked[0] ?? NULL;
+			$key    = (string) ($ranked[0] ?? '');
 		}
+
+		$sample = NULL;
 
 		if($driver instanceof FeedDonorDriver) {
 			$tree = $schema->isMany()
 				? $driver->extractFirstItemTree($probe, $schema->list_node)
 				: $driver->cardRoot($probe);
-			$schema->replaceSampleTree(is_array($tree)? $tree : NULL);
+			// Полное дерево — для commit в БД; для AJAX draft режется/маскируется в probeDraft.
+			$sample = is_array($tree)? $tree : NULL;
 		}
 
-		return NULL;
+		return [
+			'error'             => NULL,
+			'fields'            => $fields,
+			'list_node'         => $schema->isMany()? $schema->list_node : NULL,
+			'primary_key_path'  => $key !== ''? $key : NULL,
+			'sample_tree'       => $sample,
+			'request_preview'   => $preview,
+			'response_preview'  => $response,
+		];
+	}
+
+	/**
+	 * Укороченный снимок ответа для окна черновика (с маскировкой тела).
+	 *
+	 * @return array{http_code:int,status:string,format:string,body:string,truncated:bool,error:?string}
+	 */
+	private function probeResponsePreview(ProbeResult $probe): array {
+		// Сначала маска по полному телу (JSON-ключи), потом обрезка для окна.
+		$body = DonorProbeCoordinator::maskPreviewText((string) $probe->body);
+		$max  = 8000;
+		$cut  = strlen($body) > $max;
+
+		if($cut) {
+			$body = substr($body, 0, $max) . "\n…";
+		}
+
+		$error = $probe->error;
+
+		if(is_string($error) && $error !== '') {
+			$error = DonorProbeCoordinator::maskPreviewText($error);
+		}
+
+		return [
+			'http_code' => $probe->http_code,
+			'status'    => $probe->status,
+			'format'    => $probe->format,
+			'body'      => $body,
+			'truncated' => $cut,
+			'error'     => $error,
+		];
+	}
+
+	/**
+	 * Ограничение глубины и числа ключей в sample_tree для ответа AJAX.
+	 *
+	 * @param   array<string, mixed>  $tree
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function truncateSampleTree(array $tree, int $maxKeys, int $depth): array {
+		if($depth >= 4) {
+			return ['_' => '…'];
+		}
+
+		$out   = [];
+		$count = 0;
+
+		foreach($tree as $key => $value) {
+			if($count >= $maxKeys) {
+				$out['…'] = 'обрезано';
+				break;
+			}
+
+			if(is_array($value)) {
+				$out[$key] = $this->truncateSampleTree($value, $maxKeys, $depth + 1);
+			} else {
+				$out[$key] = is_string($value) && strlen($value) > 200
+					? substr($value, 0, 200) . '…'
+					: $value;
+			}
+
+			$count++;
+		}
+
+		return $out;
 	}
 
 }

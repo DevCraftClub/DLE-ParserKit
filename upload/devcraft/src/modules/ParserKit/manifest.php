@@ -50,12 +50,14 @@ return ModuleManifestBuilder::create()
 	->ajax(
 		ModuleAjaxConfigBuilder::create('admin')
 			->methods([
-				'donor_save'       => DonorHandler::class,
-				'donor_delete'     => DonorHandler::class,
-				'donor_toggle'     => DonorHandler::class,
-				'donor_export'     => DonorHandler::class,
-				'donor_import'     => DonorHandler::class,
-				'donor_probe'      => ProbeHandler::class,
+				'donor_save'         => DonorHandler::class,
+				'donor_probe_draft'  => DonorHandler::class,
+				'donor_probe_commit' => DonorHandler::class,
+				'donor_delete'       => DonorHandler::class,
+				'donor_toggle'       => DonorHandler::class,
+				'donor_export'       => DonorHandler::class,
+				'donor_import'       => DonorHandler::class,
+				'donor_probe'        => ProbeHandler::class,
 				'template_save'         => TemplateHandler::class,
 				'template_preview_expr' => TemplateHandler::class,
 				'template_delete'       => TemplateHandler::class,

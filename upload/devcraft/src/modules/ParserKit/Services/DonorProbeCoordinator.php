@@ -16,6 +16,10 @@ use DevCraft\Modules\ParserKit\Services\Dto\ProbeResult;
  */
 final class DonorProbeCoordinator {
 
+	public function __construct(
+		private readonly ProbeService $probeService = new ProbeService(),
+	) {}
+
 	/**
 	 * @return array{timeout_sec:int,max_bytes:int,max_items:int,user_agent:string}
 	 */
@@ -37,7 +41,7 @@ final class DonorProbeCoordinator {
 	 *
 	 * @param   array<string, mixed>  $formFields
 	 *
-	 * @return array{probe:ProbeResult}
+	 * @return array{probe:ProbeResult,request:array{url:string,method:string,headers:list<string>,body:mixed}}
 	 */
 	public function fetchSchema(Donor $donor, RequestSchema $schema, string $phrase, array $formFields = []): array {
 		$auth    = new DonorRequestAuth();
@@ -48,6 +52,12 @@ final class DonorProbeCoordinator {
 		$base    = $this->moduleOptions();
 		$driver  = DonorDriverRegistry::get($donor->parse_type);
 		$last    = new ProbeResult(status: 'error', error: __('Запрос не выполнен'));
+		$lastReq = [
+			'url'     => '',
+			'method'  => 'GET',
+			'headers' => [],
+			'body'    => NULL,
+		];
 		$tries   = $order !== []? $order : [['index' => -1, 'method' => ['type' => 'none']]];
 
 		foreach($tries as $try) {
@@ -62,13 +72,22 @@ final class DonorProbeCoordinator {
 
 			try {
 				$applied = $auth->apply($method, $built['url'], $options);
+				$req = [
+					'url'     => (string) $applied['url'],
+					'method'  => (string) ($applied['options']['http_method'] ?? $built['method']),
+					'headers' => array_values(array_map('strval', $applied['options']['http_headers'] ?? [])),
+					'body'    => $applied['options']['request_body'] ?? NULL,
+				];
+				$lastReq = $req;
 				$probe   = $driver->probe($applied['url'], $applied['options']);
 			} catch(\Throwable $e) {
+				$safe = $this->probeService->publicError($e);
+
 				if($index >= 0) {
-					$methods[$index]['last_error'] = $e->getMessage();
+					$methods[$index]['last_error'] = $safe;
 				}
 
-				$last = new ProbeResult(status: 'error', error: $e->getMessage());
+				$last = new ProbeResult(status: 'error', error: $safe);
 
 				continue;
 			}
@@ -80,11 +99,11 @@ final class DonorProbeCoordinator {
 
 				$donor->replaceAuthPool(['random' => $pool['random'], 'methods' => $methods]);
 
-				return ['probe' => $probe];
+				return ['probe' => $probe, 'request' => $req];
 			}
 
 			if($index >= 0) {
-				$methods[$index]['last_error'] = (string) $probe->error;
+				$methods[$index]['last_error'] = (string) ($probe->error ?? __('Запрос не выполнен'));
 			}
 
 			$last  = $probe;
@@ -97,7 +116,168 @@ final class DonorProbeCoordinator {
 
 		$donor->replaceAuthPool(['random' => $pool['random'], 'methods' => $methods]);
 
-		return ['probe' => $last];
+		return ['probe' => $last, 'request' => $lastReq];
+	}
+
+	/**
+	 * Снимок запроса для окна черновика: без открытых секретов.
+	 *
+	 * @param   array{url?:string,method?:string,headers?:list<string>,body?:mixed}  $request
+	 *
+	 * @return array{url:string,method:string,headers:list<string>,body:mixed}
+	 */
+	public static function maskRequestPreview(array $request): array {
+		return [
+			'url'     => self::maskPreviewUrl((string) ($request['url'] ?? '')),
+			'method'  => strtoupper((string) ($request['method'] ?? 'GET')),
+			'headers' => self::maskPreviewHeaders($request['headers'] ?? []),
+			'body'    => self::maskPreviewBody($request['body'] ?? NULL),
+		];
+	}
+
+	/**
+	 * Маскировка текста (тело ответа / фрагменты) для окна черновика.
+	 */
+	public static function maskPreviewText(string $text): string {
+		$trimmed = trim($text);
+
+		if($trimmed === '') {
+			return $text;
+		}
+
+		$decoded = json_decode($trimmed, true);
+
+		if(is_array($decoded)) {
+			$masked = self::maskBodyTree($decoded);
+			$json   = json_encode($masked, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+			return is_string($json)? $json : '***';
+		}
+
+		if(preg_match('/(api[_-]?key|access[_-]?key|token|secret|password|authorization|bearer\s+\S+)/i', $text) === 1) {
+			return '***';
+		}
+
+		return $text;
+	}
+
+	private static function maskPreviewUrl(string $url): string {
+		$parts = parse_url($url);
+
+		if(!is_array($parts)) {
+			return $url;
+		}
+
+		$rebuild = '';
+
+		if(isset($parts['scheme'])) {
+			$rebuild .= $parts['scheme'] . '://';
+		}
+
+		if(isset($parts['user']) || isset($parts['pass'])) {
+			$rebuild .= '***:***@';
+		}
+
+		$rebuild .= $parts['host'] ?? '';
+
+		if(isset($parts['port'])) {
+			$rebuild .= ':' . $parts['port'];
+		}
+
+		$rebuild .= $parts['path'] ?? '';
+
+		if(isset($parts['query'])) {
+			parse_str((string) $parts['query'], $query);
+			$query = is_array($query)? self::maskBodyTree($query) : [];
+			$qs    = http_build_query($query);
+
+			if($qs !== '') {
+				$rebuild .= '?' . $qs;
+			}
+		}
+
+		if(isset($parts['fragment']) && (string) $parts['fragment'] !== '') {
+			$rebuild .= '#***';
+		}
+
+		return $rebuild !== ''? $rebuild : $url;
+	}
+
+	/**
+	 * Маскировка дерева образца для ответа черновика (не для записи в БД).
+	 *
+	 * @param   array<string, mixed>  $tree
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function maskSampleTree(array $tree): array {
+		return self::maskBodyTree($tree);
+	}
+
+	/**
+	 * @param   list<mixed>|mixed  $headers
+	 *
+	 * @return list<string>
+	 */
+	private static function maskPreviewHeaders(mixed $headers): array {
+		$out = [];
+
+		foreach(is_array($headers)? $headers : [] as $line) {
+			$line = (string) $line;
+
+			if(preg_match('/^(Authorization|Proxy-Authorization|Cookie|Set-Cookie)\s*:/i', $line) === 1) {
+				$out[] = preg_replace('/^([^:]+:\s*).+$/s', '$1***', $line) ?? ($line);
+				continue;
+			}
+
+			if(preg_match('/^([^:]+):\s*(.+)$/s', $line, $m) === 1 && self::isSecretKey($m[1])) {
+				$out[] = $m[1] . ': ***';
+				continue;
+			}
+
+			$out[] = $line;
+		}
+
+		return array_values($out);
+	}
+
+	private static function maskPreviewBody(mixed $body): mixed {
+		if(is_array($body)) {
+			return self::maskBodyTree($body);
+		}
+
+		if(!is_string($body)) {
+			return $body;
+		}
+
+		return self::maskPreviewText($body);
+	}
+
+	/**
+	 * @param   array<string, mixed>  $tree
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function maskBodyTree(array $tree): array {
+		$out = [];
+
+		foreach($tree as $key => $value) {
+			if(self::isSecretKey((string) $key)) {
+				$out[$key] = '***';
+				continue;
+			}
+
+			$out[$key] = is_array($value)? self::maskBodyTree($value) : $value;
+		}
+
+		return $out;
+	}
+
+	private static function isSecretKey(string $key): bool {
+		return preg_match(
+			'/(api[_-]?key|access[_-]?key|client[_-]?secret|token|secret|password|passwd|authorization|auth|cookie|csrf)/i',
+			$key,
+		) === 1;
 	}
 
 }

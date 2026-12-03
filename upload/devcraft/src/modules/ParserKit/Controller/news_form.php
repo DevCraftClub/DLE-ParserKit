@@ -14,6 +14,28 @@ if(!defined('DATALIFEENGINE') || !defined('LOGGED_IN')) {
  */
 function parserkitNewsFormHtml(string $context = 'admin'): string {
 	$event = $context === 'editnews' ? 'editnews' : 'addnews';
+	// Режим fill_* привязан к nonce формы (несколько вкладок add/edit не затирают друг друга).
+	$gate = bin2hex(random_bytes(16));
+	$gates = $_SESSION['parserkit_fill_gates'] ?? [];
+
+	if(!is_array($gates)) {
+		$gates = [];
+	}
+
+	global $member_id;
+	$userId = (int) ($member_id['user_id'] ?? 0);
+	$gates[$gate] = [
+		'event'   => $event,
+		'user_id' => $userId,
+		'exp'     => time() + 86400,
+	];
+
+	if(count($gates) > 32) {
+		$gates = array_slice($gates, -32, NULL, true);
+	}
+
+	$_SESSION['parserkit_fill_gates'] = $gates;
+	unset($_SESSION['parserkit_fill_event']);
 	$ajaxBase = '/devcraft/ajax.php';
 
 	if(!empty($GLOBALS['config']['http_home_url'])) {
@@ -22,7 +44,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 
 	ob_start();
 	?>
-	<div class="form-group parserkit-news-panel" id="parserkit-news-panel" data-pk-event="<?= htmlspecialchars($event, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-pk-ajax="<?= htmlspecialchars($ajaxBase, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+	<div class="form-group parserkit-news-panel" id="parserkit-news-panel" data-pk-event="<?= htmlspecialchars($event, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-pk-gate="<?= htmlspecialchars($gate, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-pk-ajax="<?= htmlspecialchars($ajaxBase, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
 		<label class="control-label col-sm-2">ParserKit</label>
 		<div class="col-sm-10">
 			<div class="well well-sm" style="position:relative;">
@@ -81,11 +103,12 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 
 		var ajaxBase = panel.getAttribute('data-pk-ajax') || '/devcraft/ajax.php';
 		var eventName = panel.getAttribute('data-pk-event') || 'addnews';
+		var fillGate = panel.getAttribute('data-pk-gate') || '';
 		var donorSel = document.getElementById('parserkit-fill-donor');
 		var tplSel = document.getElementById('parserkit-fill-template');
 		var schemaSel = document.getElementById('parserkit-fill-schema');
 		var recSel = document.getElementById('parserkit-fill-record');
-		var pendingPrefix = '';
+		var pendingChainKey = '';
 		var status = document.getElementById('parserkit-fill-status');
 		var loader = document.getElementById('parserkit-fill-loader');
 		var busy = 0;
@@ -129,6 +152,12 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 			return inp && inp.value ? inp.value : '';
 		}
 
+		function withGate(data) {
+			var payload = data || {};
+			if (fillGate) payload.fill_gate = fillGate;
+			return payload;
+		}
+
 		function post(method, data) {
 			// Админская форма новости: admin + явный mod=parserkit (не зависит от body.dataset.mod)
 			setBusy(true);
@@ -139,7 +168,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 				body: new URLSearchParams({
 					user_hash: userHash(),
-					data: JSON.stringify(data || {})
+					data: JSON.stringify(withGate(data))
 				}).toString()
 			}).then(function (r) { return r.json(); }).then(function (payload) {
 				if (payload && payload.success === false) {
@@ -164,7 +193,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 				body: new URLSearchParams({
 					user_hash: userHash(),
-					data: JSON.stringify(data || {})
+					data: JSON.stringify(withGate(data))
 				}).toString()
 			}).then(function (r) { return r.json(); }).then(function (payload) {
 				if (payload && payload.success === false) {
@@ -209,7 +238,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 			var chainedFrom = schemaSel ? (schemaSel.options[schemaSel.selectedIndex] || {}).getAttribute('data-search-schema-prefix') : '';
 			var search = searchFromDonor();
 			if (chainedFrom) {
-				search = recSel.value || '';
+				search = pendingChainKey || recSel.value || '';
 				if (!search) {
 					resetRecords();
 					status.textContent = 'Сначала выберите запись схемы «' + chainedFrom + '»';
@@ -235,6 +264,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 					status.textContent = 'Записей нет';
 					return;
 				}
+				pendingChainKey = '';
 				records.forEach(function (r) {
 					var o = document.createElement('option');
 					o.value = r.key;
@@ -497,6 +527,9 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 
 		if (schemaSel) {
 			schemaSel.addEventListener('change', function () {
+				var opt = schemaSel.options[schemaSel.selectedIndex];
+				var chainedFrom = opt ? opt.getAttribute('data-search-schema-prefix') : '';
+				pendingChainKey = (chainedFrom && recSel.value) ? recSel.value : '';
 				resetRecords();
 				if (tplSel.value) loadRecords();
 			});
@@ -549,13 +582,25 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 			var main = document.createElement('div');
 			var title = document.createElement('strong');
 			title.textContent = row.label || row.target;
+			if (row.target) {
+				title.setAttribute('data-parse-info', row.target);
+			}
 			var note = document.createElement('div');
 			note.className = 'pk-fill-note';
 			note.textContent = fillStatusLabel[row.status] || row.status;
-			if (row.detail) note.textContent += ' — ' + row.detail;
+			if (row.detail && row.status !== 'error') {
+				note.textContent += ' — ' + row.detail;
+			}
 			main.appendChild(title);
 			main.appendChild(note);
 			div.appendChild(main);
+			if (row.status === 'error' && row.detail) {
+				div.style.cursor = 'pointer';
+				div.title = 'Показать ошибку';
+				div.addEventListener('click', function () {
+					showFillErrorDialog(row);
+				});
+			}
 			if (row.status === 'conflict') {
 				var actions = document.createElement('div');
 				actions.className = 'pk-fill-actions';
@@ -564,6 +609,19 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 				div.appendChild(actions);
 			}
 			return div;
+		}
+
+		function showFillErrorDialog(row) {
+			var text = (row.label || row.target || '') + '\n\n' + (row.detail || '');
+			if (typeof DLEconfirm === 'function') {
+				DLEconfirm(text, 'Ошибка заполнения');
+				return;
+			}
+			if (typeof dile_alert === 'function') {
+				dile_alert(text);
+				return;
+			}
+			window.alert(text);
 		}
 
 		function fillBtn(text, onClick) {
@@ -630,8 +688,14 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 			}).then(function (res) {
 				var data = (res && res.data) || {};
 				setFieldValue(row.target, data.value || '');
-				row.status = 'written';
-				row.detail = '';
+				if (data.error) {
+					row.status = 'error';
+					row.detail = data.error;
+					row.proposed = data.value || row.proposed || '';
+				} else {
+					row.status = 'written';
+					row.detail = '';
+				}
 			}).catch(function (e) {
 				row.status = 'error';
 				row.detail = (e && e.message) || 'Файл не сохранён';
@@ -643,7 +707,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 		}
 
 		function pumpFillFiles() {
-			while (fileActive < 3 && fileQueue.length) {
+			while (fileActive < 1 && fileQueue.length) {
 				startFillFile(fileQueue.shift());
 			}
 		}
@@ -658,12 +722,15 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 				status.textContent = 'Выберите запись';
 				return;
 			}
+			var prefix = schemaSel ? schemaSel.value : 'query';
+			var chainedFrom = schemaSel ? (schemaSel.options[schemaSel.selectedIndex] || {}).getAttribute('data-search-schema-prefix') : '';
+			var search = chainedFrom ? recSel.value : searchFromDonor();
 			applyFill({
 				donor_id: donorSel.value,
 				template_id: tplSel.value,
-				schema_prefix: schemaSel ? schemaSel.value : 'query',
+				schema_prefix: prefix,
 				key: recSel.value,
-				search: searchFromDonor(),
+				search: search,
 				form_snapshot: formFields(),
 				form_fields: formFields(),
 				news_context: newsContext()

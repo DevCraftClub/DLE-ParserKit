@@ -47,7 +47,7 @@
 	}
 
 	/** Превью строки без полноэкранной заставки. */
-	function ajaxPostSilent(method, data) {
+	function ajaxPostSilent(method, data, options) {
 		var base = document.body.dataset.ajaxBase || '';
 		var url = new URL(base, window.location.origin);
 		url.searchParams.set('controller', 'admin');
@@ -57,16 +57,39 @@
 		}
 		var hashEl = document.querySelector('input[name="user_hash"]');
 		var hash = hashEl ? hashEl.value : (typeof dle_login_hash !== 'undefined' ? dle_login_hash : '');
+		var opts = options || {};
 
 		return fetch(url.toString(), {
 			method: 'POST',
+			credentials: 'same-origin',
 			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 			body: new URLSearchParams({
 				user_hash: hash,
 				data: JSON.stringify(data || {})
-			}).toString()
+			}).toString(),
+			signal: opts.signal
 		}).then(function (response) {
-			return response.json();
+			return response.text().then(function (text) {
+				var parsed = null;
+				try {
+					parsed = text ? JSON.parse(text) : null;
+				} catch (e) {
+					throw new Error(response.ok ? 'Ответ сервера не разобран' : ('Ошибка сервера ' + response.status));
+				}
+				if (!response.ok && (!parsed || parsed.success !== false)) {
+					throw new Error('Ошибка сервера ' + response.status);
+				}
+				return parsed || {};
+			});
+		}).catch(function (err) {
+			if (err && err.name === 'AbortError') {
+				throw err;
+			}
+			var msg = (err && err.message) || 'Ошибка сети';
+			if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+				msg = 'Сеть оборвалась при запросе превью';
+			}
+			throw new Error(msg);
 		});
 	}
 
@@ -213,7 +236,7 @@
 			return '{% for item in ' + ref + ' %}{{ item }}{% endfor %}';
 		}
 		if (type === 'date' || type === 'datetime') {
-			return '{{ ' + ref + "|date('d.m.Y') }}";
+			return '{{ ' + ref + "|formatDate('d.m.Y') }}";
 		}
 		return '{{ ' + ref + ' }}';
 	}
@@ -298,6 +321,8 @@
 		});
 	}
 
+	var previewAbort = null;
+
 	function schedulePreview(donorId, expr, previewEl, warnEl, immediate) {
 		if (previewTimer) {
 			clearTimeout(previewTimer);
@@ -324,14 +349,31 @@
 				}
 				return;
 			}
-			ajaxPostSilent('template_preview_expr', { donor_id: donorId, expr: expr }).then(function (res) {
+			if (previewAbort) {
+				try {
+					previewAbort.abort();
+				} catch (e) {}
+			}
+			previewAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+			ajaxPostSilent('template_preview_expr', { donor_id: donorId, expr: expr }, {
+				signal: previewAbort ? previewAbort.signal : undefined
+			}).then(function (res) {
 				var data = (res && res.data) || {};
 				var preview = data.preview || '';
 				var warning = data.warning || '';
 				var demoLine = data.demo ? 'Примерные данные: образца записи нет.' : '';
+				var failMsg = '';
+
+				if (res && res.success === false) {
+					var err = res.error || res.message || {};
+					failMsg = (typeof err === 'string') ? err : (err.message || err.detail || '');
+				}
 
 				if (!warning && data.ok === false && !preview && res && res.message) {
-					warning = res.message;
+					warning = typeof res.message === 'string' ? res.message : (res.message.message || '');
+				}
+				if (!preview && !warning && failMsg) {
+					warning = failMsg;
 				}
 				if (!preview && !warning && String(expr || '').trim()) {
 					warning = 'Пустой результат.';
@@ -350,6 +392,9 @@
 					warnEl.style.display = 'none';
 				}
 			}).catch(function (err) {
+				if (err && err.name === 'AbortError') {
+					return;
+				}
 				var message = (err && err.error && err.error.message) || (err && err.message) || 'Ошибка превью';
 				if (previewEl) {
 					previewEl.textContent = message;
@@ -439,6 +484,9 @@
 			if (type === 'date') {
 				return { ref: '', format: 'd.m.Y' };
 			}
+			if (type === 'split') {
+				return { value: '', by: ',', as: '', start: '0', end: '' };
+			}
 			if (type === 'category') {
 				return { id: '' };
 			}
@@ -452,6 +500,7 @@
 				['while', 'Пока'],
 				['break', 'Прервать'],
 				['set', 'Переменная'],
+				['split', 'Разделить'],
 				['text', 'Текст'],
 				['field', 'Поле'],
 				['date', 'Дата'],
@@ -575,6 +624,27 @@
 				head += 'Дата';
 				body = '<label>Поле</label>' + namedInput(node, 'ref', props.ref) +
 					'<label>Формат</label><input data-prop="format" value="' + escapeHtml(props.format || 'd.m.Y') + '">';
+			} else if (node.type === 'split') {
+				head += 'Разделить';
+				var asType = String(props.as || '');
+				var placeholder = '';
+				if (asType === 'image') {
+					placeholder = '<div class="pk-split-placeholder"><span class="mif-file-picture"></span> изображение</div>';
+				} else if (asType === 'file') {
+					placeholder = '<div class="pk-split-placeholder"><span class="mif-attach-file"></span> файл</div>';
+				}
+				body = '<label>Значение</label>' + namedInput(node, 'value', props.value) +
+					'<label>Разделитель</label><input data-prop="by" value="' + escapeHtml(props.by != null ? props.by : ',') + '">' +
+					'<label>Тип</label><select data-prop="as">' +
+					'<option value=""' + (asType === '' ? ' selected' : '') + '>из поля</option>' +
+					'<option value="text"' + (asType === 'text' ? ' selected' : '') + '>text</option>' +
+					'<option value="date"' + (asType === 'date' ? ' selected' : '') + '>date</option>' +
+					'<option value="image"' + (asType === 'image' ? ' selected' : '') + '>image</option>' +
+					'<option value="file"' + (asType === 'file' ? ' selected' : '') + '>file</option>' +
+					'</select>' +
+					'<label>С</label><input data-prop="start" value="' + escapeHtml(props.start != null ? props.start : '0') + '">' +
+					'<label>По</label><input data-prop="end" value="' + escapeHtml(props.end || '') + '">' +
+					placeholder;
 			} else if (node.type === 'category') {
 				head += 'Категория';
 				body = '<label>Категория</label>' + categorySelectHtml(props.id);
@@ -1130,6 +1200,7 @@
 			'<button type="button" class="button small" data-chain-type="while">Пока</button>' +
 			'<button type="button" class="button small" data-chain-type="break">Прервать</button>' +
 			'<button type="button" class="button small" data-chain-type="set">Переменная</button>' +
+			'<button type="button" class="button small" data-chain-type="split">Разделить</button>' +
 			'<button type="button" class="button small" data-chain-type="text">Текст</button>' +
 			'<button type="button" class="button small" data-chain-type="field">Поле</button>' +
 			'<button type="button" class="button small" data-chain-type="date">Дата</button>' +
@@ -1245,6 +1316,7 @@
 				}
 				ta.value = next;
 				ta.dispatchEvent(new Event('input', { bubbles: true }));
+				schedulePreview(donorId, chainApi.compactTwig(ta.value), previewEl, warnEl, false);
 			});
 		});
 
@@ -2082,42 +2154,221 @@
 		});
 	}
 
-	function runDonorProbe(form, extra) {
+	/**
+	 * Единый вход опроса схемы: merge → (опционально) фраза → draft Window.
+	 * @param {HTMLFormElement} form
+	 * @param {object} [extra]  rebuild_schema, probe_prefix, …
+	 * @param {function(object):object} [buildPayload]  иначе collectDonorFormPayload
+	 */
+	function startProbeDraft(form, extra, buildPayload) {
 		extra = extra || {};
 		var params = collectRequestParams();
 		var isRebuild = !!(extra && extra.rebuild_schema);
+		var makePayload = typeof buildPayload === 'function'
+			? buildPayload
+			: function (merge) {
+				return collectDonorFormPayload(form, Object.assign({ schema_merge: merge }, extra));
+			};
 
-		function doProbe(payload) {
+		function doProbeDraft(payload) {
 			closeRuntimeDialogs();
 			var isNew = donorFormIsNew(form);
-			ajaxPost('donor_save', payload).then(function (res) {
-				afterDonorSave(res, isNew);
+			var search = Object.prototype.hasOwnProperty.call(payload, 'search')
+				? String(payload.search)
+				: null;
+			var merge = payload.schema_merge || 'keep';
+			ajaxPost('donor_probe_draft', payload).then(function (res) {
+				if (!res || res.success === false) {
+					showProbeError(ajaxFailText(res));
+					return;
+				}
+				var data = (res && res.data) || {};
+				if (data.id && isNew) {
+					var idInput = form.querySelector('[name="id"]');
+					if (idInput) {
+						idInput.value = String(data.id);
+					}
+					form.setAttribute('data-donor-id', String(data.id));
+				}
+				openProbeDraftWindow(form, data, isNew, { search: search, schema_merge: merge });
 			}).catch(function (err) {
 				showProbeError(ajaxFailText(err));
 			});
 		}
 
 		function afterMergeChoice(merge) {
-			var payload = collectDonorFormPayload(form, Object.assign({ run_probe: true, schema_merge: merge }, extra));
+			var payload = makePayload(merge);
+			payload.schema_merge = merge;
+			delete payload.run_probe;
 			if (needsSearchPhrase(params)) {
 				var def = payload.search_default || '';
 				promptSearchPhrase(def, function (phrase) {
 					closeRuntimeDialogs();
 					payload.search = phrase;
-					doProbe(payload);
+					doProbeDraft(payload);
 				});
 			} else {
-				doProbe(payload);
+				doProbeDraft(payload);
 			}
 		}
 
-		// Полная перестройка — без диалога merge: сервер сбрасывает previous.
 		if (isRebuild) {
 			afterMergeChoice('heuristic');
 		} else if (hasExistingSchemaMeta()) {
 			promptSchemaMerge(afterMergeChoice);
 		} else {
 			afterMergeChoice('keep');
+		}
+	}
+
+	function runDonorProbe(form, extra) {
+		startProbeDraft(form, extra);
+	}
+
+	function shellSingleQuote(value) {
+		return "'" + String(value == null ? '' : value).replace(/'/g, "'\\''") + "'";
+	}
+
+	/** Предпросмотр опроса в виде команды curl (секреты уже замаскированы на сервере). */
+	function formatProbeRequestPreview(preview) {
+		preview = preview || {};
+		var method = String(preview.method || 'GET').toUpperCase();
+		var url = String(preview.url || '');
+		var parts = ['curl -X ' + method + ' ' + shellSingleQuote(url)];
+
+		(preview.headers || []).forEach(function (h) {
+			var line = String(h || '').trim();
+			if (!line) {
+				return;
+			}
+			parts.push('  -H ' + shellSingleQuote(line));
+		});
+
+		if (preview.body != null && preview.body !== '') {
+			var body = typeof preview.body === 'string'
+				? preview.body
+				: JSON.stringify(preview.body);
+			if (body !== '') {
+				parts.push('  -d ' + shellSingleQuote(body));
+			}
+		}
+
+		return parts.join(' \\\n');
+	}
+
+	function formatProbeResponsePreview(response) {
+		response = response || {};
+		var head = [];
+		if (response.http_code) {
+			head.push('HTTP ' + String(response.http_code));
+		}
+		if (response.format) {
+			head.push('format=' + String(response.format));
+		}
+		if (response.status) {
+			head.push('status=' + String(response.status));
+		}
+		if (response.error) {
+			head.push('error=' + String(response.error));
+		}
+		var body = response.body != null ? String(response.body) : '';
+		if (response.truncated) {
+			body = body || '';
+		}
+		return (head.length ? head.join(' · ') + '\n\n' : '') + body;
+	}
+
+	function openProbeDraftWindow(form, data, isNew, probeCtx) {
+		probeCtx = probeCtx || {};
+		var draft = data.draft || {};
+		var preview = draft.request_preview || {};
+		var response = draft.response_preview || {};
+		var fields = Array.isArray(draft.fields) ? draft.fields : [];
+		var err = draft.error ? String(draft.error) : '';
+		var summary = err
+			? '<div class="remark alert mb-2">' + escapeHtml(err) + '</div>'
+			: '<div class="remark success mb-2">Найдено полей: ' + fields.length +
+				(draft.primary_key_path ? '; ключ: ' + escapeHtml(String(draft.primary_key_path)) : '') +
+				(draft.list_node != null && draft.list_node !== '' ? '; узел: ' + escapeHtml(String(draft.list_node)) : '') +
+				'</div>';
+
+		var fieldRows = fields.slice(0, 40).map(function (f) {
+			return '<tr><td class="mono">' + escapeHtml(String(f.path || f.alias || '')) +
+				'</td><td>' + escapeHtml(String(f.type || '')) +
+				'</td><td>' + escapeHtml(String(f.alias || '')) + '</td></tr>';
+		}).join('');
+		if (fields.length > 40) {
+			fieldRows += '<tr><td colspan="3">… ещё ' + (fields.length - 40) + '</td></tr>';
+		}
+
+		var html = ''
+			+ '<div class="p-2" id="parserkit-probe-draft-root">'
+			+ summary
+			+ '<div class="table-container mb-2" style="max-height:220px;overflow:auto">'
+			+ '<table class="table striped table-border compact"><thead><tr><th>Путь</th><th>Тип</th><th>Alias</th></tr></thead>'
+			+ '<tbody>' + (fieldRows || '<tr><td colspan="3">Нет полей</td></tr>') + '</tbody></table></div>'
+			+ '<details class="mb-2"><summary>Предпросмотр запроса (curl)</summary>'
+			+ '<pre class="bg-light p-2" style="white-space:pre-wrap;max-height:180px;overflow:auto">'
+			+ escapeHtml(formatProbeRequestPreview(preview)) + '</pre></details>'
+			+ '<details class="mb-3"><summary>Предпросмотр ответа</summary>'
+			+ '<pre class="bg-light p-2" style="white-space:pre-wrap;max-height:220px;overflow:auto">'
+			+ escapeHtml(formatProbeResponsePreview(response) || 'Пусто') + '</pre></details>'
+			+ '<div class="d-flex flex-justify-end">'
+			+ '<button type="button" class="button mr-2" data-pk-probe-cancel>Отмена</button>'
+			+ '<button type="button" class="button primary" data-pk-probe-commit' + (err ? ' disabled' : '') + '>Подтвердить</button>'
+			+ '</div></div>';
+
+		var handle = metroWindowCreate({
+			title: 'Черновик схемы',
+			width: 720,
+			content: html
+		});
+
+		if (!handle) {
+			showProbeError('Окно Metro Window недоступно — черновик не принят.');
+			return;
+		}
+
+		var root = metroWindowElement(handle);
+		if (!root) {
+			metroWindowClose(handle);
+			showProbeError('Не удалось открыть окно черновика.');
+			return;
+		}
+
+		var cancelBtn = root.querySelector('[data-pk-probe-cancel]');
+		var commitBtn = root.querySelector('[data-pk-probe-commit]');
+		if (cancelBtn) {
+			cancelBtn.addEventListener('click', function () {
+				metroWindowClose(handle);
+			});
+		}
+		if (commitBtn && !err) {
+			commitBtn.addEventListener('click', function () {
+				commitBtn.disabled = true;
+				var idEl = form.querySelector('[name="id"]');
+				var donorId = data.id || (idEl ? parseInt(idEl.value || '0', 10) : 0) || 0;
+				var commitBody = {
+					id: donorId,
+					probe_prefix: data.probe_prefix || '',
+					schema_merge: probeCtx.schema_merge || 'keep'
+				};
+				if (probeCtx.search !== null && probeCtx.search !== undefined) {
+					commitBody.search = String(probeCtx.search);
+				}
+				ajaxPost('donor_probe_commit', commitBody).then(function (res) {
+					if (!res || res.success === false) {
+						commitBtn.disabled = false;
+						showProbeError(ajaxFailText(res));
+						return;
+					}
+					metroWindowClose(handle);
+					afterDonorSave(res, !!isNew);
+				}).catch(function (err2) {
+					commitBtn.disabled = false;
+					showProbeError(ajaxFailText(err2));
+				});
+			});
 		}
 	}
 
@@ -2350,6 +2601,178 @@
 		sync();
 	}
 
+	/**
+	 * Metro Page Control: «общие сведения» + вкладка на каждую схему.
+	 * Статичные <li> в этой сборке Metro ломаются — вкладки только через API.
+	 *
+	 * @param {{schemas:Array,active:string,onSchemaTab:Function}|null} ctx
+	 * @param {string} focus '__shell__' или prefix схемы
+	 */
+	function syncDonorZoneTabs(ctx, focus) {
+		var ul = document.getElementById('parserkit-donor-zones');
+		if (!ul || !window.Metro || typeof Metro.makePlugin !== 'function') {
+			return;
+		}
+
+		var wrap = ul.closest('.page-control');
+		if (wrap && wrap.parentNode) {
+			wrap.parentNode.insertBefore(ul, wrap);
+			wrap.parentNode.removeChild(wrap);
+		}
+		ul.innerHTML = '';
+		ul.removeAttribute('data-role-pagecontrol');
+		ul.removeAttribute('data-pk-zones-ready');
+
+		var shellPanel = document.getElementById('parserkit-zone-shell');
+		var schemaPanel = document.getElementById('parserkit-zone-schema');
+		if (shellPanel) {
+			shellPanel.style.display = '';
+		}
+		if (schemaPanel) {
+			schemaPanel.style.display = 'none';
+		}
+
+		Metro.makePlugin(ul, 'page-control', {
+			appendButton: true,
+			refControl: true,
+			tabsPosition: 'left',
+			activateNewTab: false,
+			defaultNewCanClose: false,
+			onTabActivate: function (arg) {
+				var tab = arg && arg.tab ? arg.tab : arg;
+				var key = null;
+				if (tab && window.Dom) {
+					key = Dom(tab).data('data');
+				}
+				if ((key == null || key === '') && tab && tab.getAttribute) {
+					key = tab.getAttribute('data-pk-zone');
+				}
+				if (key === '__shell__' || key == null || key === '') {
+					return;
+				}
+				if (ctx && typeof ctx.onSchemaTab === 'function') {
+					ctx.onSchemaTab(String(key));
+				}
+			}
+		});
+
+		var plugin = typeof Metro.getPlugin === 'function' ? Metro.getPlugin(ul, 'page-control') : null;
+		if (!plugin || typeof plugin.addTab !== 'function') {
+			return;
+		}
+
+		wireSchemaAddAppendTab(ul);
+
+		var shellTab = plugin.addTab({
+			caption: ul.getAttribute('data-label-shell') || 'Общие сведения и доступ',
+			canClose: false,
+			hasMenu: false,
+			data: '__shell__',
+			ref: '#parserkit-zone-shell'
+		}, 'after');
+		if (shellTab && shellTab.setAttribute) {
+			shellTab.setAttribute('data-pk-zone', '__shell__');
+		}
+
+		var schemas = (ctx && ctx.schemas) || [];
+		var active = focus || (ctx && ctx.active) || 'query';
+		var activate = shellTab;
+
+		schemas.forEach(function (schema) {
+			var prefix = schema.prefix || '';
+			if (!prefix) {
+				return;
+			}
+			var tab = plugin.addTab({
+				caption: schema.title || prefix,
+				canClose: false,
+				hasMenu: false,
+				data: prefix,
+				ref: '#parserkit-zone-schema'
+			}, 'after');
+			if (tab && tab.setAttribute) {
+				tab.setAttribute('data-pk-zone', prefix);
+			}
+			if (prefix === active) {
+				activate = tab;
+			}
+		});
+
+		if (active === '__shell__') {
+			activate = shellTab;
+		}
+
+		if (activate && typeof plugin.activateTab === 'function') {
+			plugin.activateTab(activate);
+		} else if (typeof plugin._updateRefs === 'function') {
+			plugin._updateRefs();
+		}
+
+		placeSchemaAddAppendAtEnd(ul);
+
+		if (typeof plugin.organizeTabs === 'function') {
+			window.setTimeout(function () {
+				try {
+					plugin.organizeTabs();
+				} catch (e) {}
+				placeSchemaAddAppendAtEnd(ul);
+			}, 0);
+		}
+
+		ul.setAttribute('data-pk-zones-ready', '1');
+	}
+
+	/** Append-вкладка «добавить» — справа после схем (Metro по умолчанию ставит её слева). */
+	function placeSchemaAddAppendAtEnd(ul) {
+		var append = ul.querySelector(':scope > .page-control__tab__append');
+		if (!append) {
+			return;
+		}
+		var tabs = ul.querySelectorAll(':scope > .page-control__tab');
+		var last = tabs.length ? tabs[tabs.length - 1] : null;
+		if (last) {
+			last.after(append);
+			return;
+		}
+		var service = ul.querySelector(':scope > .page-control__tab__service');
+		if (service) {
+			ul.insertBefore(append, service);
+		} else {
+			ul.appendChild(append);
+		}
+	}
+
+	/**
+	 * Штатная append-вкладка Metro («+» слева, как в Page Control demo),
+	 * со значком папки; клик открывает окно новой схемы, без пустой вкладки.
+	 */
+	function wireSchemaAddAppendTab(ul) {
+		var append = ul.querySelector(':scope > .page-control__tab__append');
+		if (!append) {
+			return;
+		}
+
+		var addLabel = ul.getAttribute('data-label-add') || 'Добавить схему запроса';
+		append.setAttribute('data-pk-schema-add', '1');
+		append.setAttribute('role', 'button');
+		append.setAttribute('title', addLabel);
+		append.setAttribute('aria-label', addLabel);
+		// mif первым классом ([class^=mif-]); на .toggle, не во вложенном span (тот даёт 0×0).
+		append.innerHTML = '<span class="mif-folder-plus toggle" aria-hidden="true"></span>';
+
+		append.addEventListener('click', function (event) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (typeof event.stopImmediatePropagation === 'function') {
+				event.stopImmediatePropagation();
+			}
+			var bar = ul.closest('.parserkit-zones-bar');
+			if (bar) {
+				bar.dispatchEvent(new CustomEvent('pk-schema-add'));
+			}
+		}, true);
+	}
+
 	function bindDonorShell(form) {
 		var raw = document.getElementById('parserkit-shell-json');
 		var shell = {};
@@ -2397,14 +2820,15 @@
 			var schema = activeSchema();
 			var base = (document.getElementById('parserkit-base-url') || {}).value || '';
 			var endpoint = (document.getElementById('parserkit-schema-endpoint') || {}).value || '';
-			var method = (document.getElementById('parserkit-schema-method') || {}).value || 'GET';
+			var method = getMetroSelect(document.getElementById('parserkit-schema-method'), 'GET');
+			var card = getMetroSelect(document.getElementById('parserkit-schema-cardinality'), schema ? schema.cardinality : 'many');
 			var primary = document.getElementById('parserkit-path-primary');
 			var secondary = document.getElementById('parserkit-path-secondary');
 			if (primary) {
 				primary.textContent = joinPath(base, endpoint);
 			}
 			if (secondary && schema) {
-				secondary.textContent = method + ' · ' + (schema.cardinality === 'one' ? 'одна запись' : 'много записей');
+				secondary.textContent = method + ' · ' + (card === 'one' ? 'одна запись' : 'много записей');
 			}
 		}
 
@@ -2412,7 +2836,7 @@
 			var select = document.getElementById('parserkit-schema-key');
 			var primary = document.getElementById('parserkit-key-primary');
 			var secondary = document.getElementById('parserkit-key-secondary');
-			var path = select ? select.value : '';
+			var path = getMetroSelect(select, '');
 			if (primary) {
 				primary.textContent = path || 'не выбран';
 			}
@@ -2624,14 +3048,14 @@
 			schema.title = (document.getElementById('parserkit-schema-title') || {}).value || schema.title;
 			if (!schema.locked && schema.kind === 'custom') {
 				schema.prefix = ((document.getElementById('parserkit-schema-prefix') || {}).value || schema.prefix).trim();
-				schema.cardinality = (document.getElementById('parserkit-schema-cardinality') || {}).value || schema.cardinality;
+				schema.cardinality = getMetroSelect(document.getElementById('parserkit-schema-cardinality'), schema.cardinality);
 			}
 			schema.endpoint = ((document.getElementById('parserkit-schema-endpoint') || {}).value || '').split('{key}').join('{search}');
-			schema.http_method = (document.getElementById('parserkit-schema-method') || {}).value || 'GET';
+			schema.http_method = getMetroSelect(document.getElementById('parserkit-schema-method'), 'GET');
 			schema.search_default = (document.getElementById('parserkit-schema-search-default') || {}).value || '';
 			schema.list_node = (document.getElementById('parserkit-schema-list-node') || {}).value || '';
-			schema.primary_key_path = (document.getElementById('parserkit-schema-key') || {}).value || '';
-			var from = (document.getElementById('parserkit-schema-search-from') || {}).value || '';
+			schema.primary_key_path = getMetroSelect(document.getElementById('parserkit-schema-key'), '');
+			var from = getMetroSelect(document.getElementById('parserkit-schema-search-from'), '');
 			if (from.indexOf('schema:') === 0) {
 				schema.search_schema_prefix = from.slice(7);
 				schema.search_source = '';
@@ -2666,17 +3090,26 @@
 				prefixEl.disabled = schema.kind !== 'custom' || !!schema.locked;
 			}
 			if (card) {
-				card.value = schema.cardinality === 'one' ? 'one' : 'many';
+				setMetroSelect(card, schema.cardinality === 'one' ? 'one' : 'many');
 				card.disabled = schema.kind !== 'custom';
 			}
 			if (endpoint) endpoint.value = schema.endpoint || '';
-			if (method) method.value = schema.http_method || 'GET';
+			if (method) setMetroSelect(method, schema.http_method || 'GET');
 			if (phrase) phrase.value = schema.search_default || '';
 			if (listNode) listNode.value = schema.list_node || '';
 			if (listWrap) listWrap.style.display = schema.cardinality === 'one' ? 'none' : '';
 			if (del) del.style.display = schema.prefix === 'query' ? 'none' : '';
 			fillSearchSelect(schema);
 			fillKeySelect(schema);
+			setMetroSelect(document.getElementById('parserkit-schema-key'), schema.primary_key_path || '');
+			if (schema.search_schema_prefix) {
+				setMetroSelect(document.getElementById('parserkit-schema-search-from'), 'schema:' + schema.search_schema_prefix);
+			} else {
+				setMetroSelect(
+					document.getElementById('parserkit-schema-search-from'),
+					'field:' + (schema.search_source || 'title')
+				);
+			}
 			initRequestParamsRows(schema.params || []);
 			initRequestHeadersRows(schema.headers || []);
 			initBodyRows(schema.body || []);
@@ -2684,53 +3117,20 @@
 			paintPath();
 			paintKey();
 			applyAcc();
-			document.querySelectorAll('#parserkit-schema-tabs a[data-prefix]').forEach(function (link) {
-				var li = link.parentElement;
-				if (li) {
-					li.classList.toggle('active', link.getAttribute('data-prefix') === prefix);
-				}
-			});
 		}
 
-		function paintList() {
-			var ul = document.getElementById('parserkit-schema-tabs');
-			if (!ul) {
-				return;
-			}
-			var host = ul.parentNode;
-			if (host && host.classList.contains('tabs')) {
-				host.parentNode.replaceChild(ul, host);
-			}
-			ul.innerHTML = '';
-			state.schemas.forEach(function (schema) {
-				var li = document.createElement('li');
-				var link = document.createElement('a');
-				link.href = '#';
-				link.setAttribute('data-prefix', schema.prefix);
-				link.textContent = schema.title || schema.prefix;
-				if (schema.prefix === state.active) {
-					li.className = 'active';
+		function paintList(focus) {
+			syncDonorZoneTabs({
+				schemas: state.schemas,
+				active: state.active,
+				onSchemaTab: function (prefix) {
+					if (!prefix || prefix === state.active) {
+						return;
+					}
+					flushSchema();
+					showSchema(prefix);
 				}
-				li.appendChild(link);
-				ul.appendChild(li);
-			});
-			if (window.Metro && Metro.makePlugin) {
-				try {
-					Metro.makePlugin(ul, 'tabs', { expand: true });
-				} catch (e) {}
-			}
-			ul.onclick = function (event) {
-				var link = event.target.closest('a[data-prefix]');
-				if (!link) {
-					return;
-				}
-				var prefix = link.getAttribute('data-prefix') || '';
-				if (!prefix || prefix === state.active) {
-					return;
-				}
-				flushSchema();
-				showSchema(prefix);
-			};
+			}, focus || state.active);
 		}
 
 		function authCaption(method) {
@@ -2750,7 +3150,7 @@
 				return '<div class="cell-md-6 mt-2"><label>' + label + '</label><input type="' + (secret ? 'password' : 'text') +
 					'" data-role="input" data-auth-field="' + attr + '" value="' + escapeHtml(value || '') + '"></div>';
 			}
-			var html = '<div class="row">';
+			var html = '<input type="hidden" data-auth-field="id" value="' + escapeHtml(method.id || '') + '"><div class="row">';
 			html += '<div class="cell-md-4 mt-2"><label>Тип</label><select data-auth-field="type">' +
 				['bearer', 'basic', 'query', 'header', 'oauth2', 'body'].map(function (type) {
 					var label = authCaption({ type: type });
@@ -2792,6 +3192,7 @@
 					return el.value || '';
 				}
 				methods.push({
+					id: val('id'),
 					type: val('type') || 'bearer',
 					name: val('name'),
 					enabled: val('enabled') !== false && val('enabled') !== '',
@@ -2937,13 +3338,24 @@
 			});
 		}
 
-		['parserkit-schema-endpoint', 'parserkit-schema-method', 'parserkit-base-url'].forEach(function (id) {
+		['parserkit-schema-endpoint', 'parserkit-schema-method', 'parserkit-schema-cardinality', 'parserkit-base-url'].forEach(function (id) {
 			var el = document.getElementById(id);
 			if (el) {
 				el.addEventListener('input', paintPath);
 				el.addEventListener('change', paintPath);
 			}
 		});
+		var cardSelect = document.getElementById('parserkit-schema-cardinality');
+		if (cardSelect && !cardSelect.getAttribute('data-pk-card-bound')) {
+			cardSelect.setAttribute('data-pk-card-bound', '1');
+			cardSelect.addEventListener('change', function () {
+				var listWrap = document.getElementById('parserkit-list-node-wrap');
+				if (listWrap) {
+					listWrap.style.display = getMetroSelect(cardSelect, 'many') === 'one' ? 'none' : '';
+				}
+				paintPath();
+			});
+		}
 		var keySelect = document.getElementById('parserkit-schema-key');
 		if (keySelect) {
 			keySelect.addEventListener('change', paintKey);
@@ -2991,61 +3403,65 @@
 			});
 		}
 
-		var schemaAdd = document.getElementById('parserkit-schema-add');
-		if (schemaAdd) {
-			schemaAdd.addEventListener('click', function () {
-				flushSchema();
-				var hasSingle = schemaIndex('single') >= 0;
-				metroDialogCreate({
-					title: 'Новая схема запроса',
-					content: '<label>Название</label><input id="parserkit-new-schema-title" data-role="input" class="w-100 mb-2" value="">' +
-						'<label>Префикс</label><input id="parserkit-new-schema-prefix" data-role="input" class="w-100 mb-2" value="">' +
-						'<label>Сколько записей</label><select id="parserkit-new-schema-card" class="w-100"><option value="many">Много</option><option value="one">Одна</option></select>' +
-						(hasSingle ? '' : '<p class="text-small mt-2"><label><input type="checkbox" id="parserkit-new-schema-single"> Одна запись с префиксом single</label></p>'),
-					actions: [
-						{ text: 'Отмена', cls: 'js-dialog-close' },
-						{
-							text: 'Добавить',
-							cls: 'primary js-dialog-close',
-							onclick: function () {
-								var asSingle = document.getElementById('parserkit-new-schema-single');
-								var title = (document.getElementById('parserkit-new-schema-title') || {}).value || '';
-								var prefix = ((document.getElementById('parserkit-new-schema-prefix') || {}).value || '').trim();
-								var card = (document.getElementById('parserkit-new-schema-card') || {}).value || 'many';
-								if (asSingle && asSingle.checked) {
-									prefix = 'single';
-									card = 'one';
-									title = title || 'Одна запись';
-								}
-								if (!prefix) {
-									return;
-								}
-								state.schemas.push({
-									id: 0,
-									kind: prefix === 'single' ? 'single' : 'custom',
-									cardinality: card,
-									prefix: prefix,
-									title: title || prefix,
-									endpoint: '',
-									http_method: 'GET',
-									params: [],
-									headers: [],
-									body: [],
-									search_source: prefix === 'query' ? 'title' : '',
-									search_schema_prefix: prefix === 'single' ? 'query' : '',
-									search_default: '',
-									primary_key_path: '',
-									list_node: '',
-									fields: [],
-									locked: false
-								});
-								paintList();
-								showSchema(prefix);
+		function openNewSchemaDialog() {
+			flushSchema();
+			var hasSingle = schemaIndex('single') >= 0;
+			metroDialogCreate({
+				title: 'Новая схема запроса',
+				content: '<label>Название</label><input id="parserkit-new-schema-title" data-role="input" class="w-100 mb-2" value="">' +
+					'<label>Префикс</label><input id="parserkit-new-schema-prefix" data-role="input" class="w-100 mb-2" value="">' +
+					'<label>Сколько записей</label><select id="parserkit-new-schema-card" class="w-100"><option value="many">Много</option><option value="one">Одна</option></select>' +
+					(hasSingle ? '' : '<p class="text-small mt-2"><label><input type="checkbox" id="parserkit-new-schema-single"> Одна запись с префиксом single</label></p>'),
+				actions: [
+					{ text: 'Отмена', cls: 'js-dialog-close' },
+					{
+						text: 'Добавить',
+						cls: 'primary js-dialog-close',
+						onclick: function () {
+							var asSingle = document.getElementById('parserkit-new-schema-single');
+							var title = (document.getElementById('parserkit-new-schema-title') || {}).value || '';
+							var prefix = ((document.getElementById('parserkit-new-schema-prefix') || {}).value || '').trim();
+							var card = (document.getElementById('parserkit-new-schema-card') || {}).value || 'many';
+							if (asSingle && asSingle.checked) {
+								prefix = 'single';
+								card = 'one';
+								title = title || 'Одна запись';
 							}
+							if (!prefix) {
+								return;
+							}
+							state.schemas.push({
+								id: 0,
+								kind: prefix === 'single' ? 'single' : 'custom',
+								cardinality: card,
+								prefix: prefix,
+								title: title || prefix,
+								endpoint: '',
+								http_method: 'GET',
+								params: [],
+								headers: [],
+								body: [],
+								search_source: prefix === 'query' ? 'title' : '',
+								search_schema_prefix: prefix === 'single' ? 'query' : '',
+								search_default: '',
+								primary_key_path: '',
+								list_node: '',
+								fields: [],
+								locked: false
+							});
+							state.active = prefix;
+							paintList(prefix);
+							showSchema(prefix);
 						}
-					]
-				});
+					}
+				]
 			});
+		}
+
+		var zonesBar = document.querySelector('.parserkit-zones-bar');
+		if (zonesBar && !zonesBar.getAttribute('data-pk-add-bound')) {
+			zonesBar.setAttribute('data-pk-add-bound', '1');
+			zonesBar.addEventListener('pk-schema-add', openNewSchemaDialog);
 		}
 
 		var schemaDel = document.getElementById('parserkit-schema-delete');
@@ -3058,7 +3474,8 @@
 				state.schemas = state.schemas.filter(function (row) {
 					return row.prefix !== schema.prefix;
 				});
-				paintList();
+				state.active = 'query';
+				paintList('query');
 				showSchema('query');
 			});
 		}
@@ -3076,14 +3493,17 @@
 		var probeBtn = document.getElementById('parserkit-donor-probe');
 		if (probeBtn && !probeBtn.disabled) {
 			probeBtn.addEventListener('click', function () {
-				var schema = activeSchema();
-				var phrase = schema ? schema.search_default : '';
-				promptSearchPhrase(phrase, function (search) {
-					ajaxPost('donor_save', payload({ run_probe: 1, probe_prefix: state.active, search: search })).then(function (res) {
-						afterDonorSave(res, false);
-					}).catch(function (err) {
-						showProbeError(ajaxFailText(err));
+				startProbeDraft(form, { probe_prefix: state.active }, function (merge) {
+					var body = payload({
+						schema_merge: merge,
+						probe_prefix: state.active
 					});
+					delete body.run_probe;
+					var schema = activeSchema();
+					if (schema && schema.search_default) {
+						body.search_default = schema.search_default;
+					}
+					return body;
 				});
 			});
 		}
@@ -3422,11 +3842,54 @@
 		return document.querySelector('#parserkit-schema-table');
 	}
 
+	function metroSelectPlugin(el) {
+		if (!el || !window.Metro || typeof Metro.getPlugin !== 'function') {
+			return null;
+		}
+		return Metro.getPlugin(el, 'select');
+	}
+
+	function setMetroSelect(el, value) {
+		if (!el || value === undefined || value === null) {
+			return;
+		}
+		var next = String(value);
+		el.value = next;
+		var plugin = metroSelectPlugin(el);
+		if (plugin && typeof plugin.val === 'function') {
+			plugin.val(next);
+			return;
+		}
+		el.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
+	function getMetroSelect(el, fallback) {
+		if (!el) {
+			return fallback || '';
+		}
+		var plugin = metroSelectPlugin(el);
+		if (plugin && typeof plugin.val === 'function') {
+			var picked = plugin.val();
+			if (Array.isArray(picked)) {
+				picked = picked[0];
+			}
+			if (picked !== undefined && picked !== null && String(picked) !== '') {
+				return String(picked);
+			}
+		}
+		return el.value || fallback || '';
+	}
+
 	function setInput(selector, value) {
 		var el = document.querySelector(selector);
-		if (el && value !== undefined && value !== null) {
-			el.value = value;
+		if (!el || value === undefined || value === null) {
+			return;
 		}
+		if (el.tagName === 'SELECT') {
+			setMetroSelect(el, value);
+			return;
+		}
+		el.value = value;
 	}
 
 	function importNote(text) {

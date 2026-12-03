@@ -30,6 +30,7 @@ final class DonorRequestAuth {
 		}
 
 		return [
+			'id'            => $this->stableMethodId($raw),
 			'type'          => $type,
 			'name'          => $this->clean((string) ($raw['name'] ?? '')),
 			'enabled'       => !array_key_exists('enabled', $raw) || !empty($raw['enabled']),
@@ -48,6 +49,21 @@ final class DonorRequestAuth {
 			'client_secret' => $this->clean((string) ($raw['client_secret'] ?? '')),
 			'scope'         => $this->clean((string) ($raw['scope'] ?? '')),
 		];
+	}
+
+	/**
+	 * Стабильный id способа входа (round-trip из формы / файла).
+	 *
+	 * @param   array<string, mixed>  $raw
+	 */
+	private function stableMethodId(array $raw): string {
+		$id = $this->clean((string) ($raw['id'] ?? ''));
+
+		if($id !== '' && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $id) === 1) {
+			return $id;
+		}
+
+		return bin2hex(random_bytes(8));
 	}
 
 	/**
@@ -394,71 +410,55 @@ final class DonorRequestAuth {
 	 * @return array{0:int,1:string}
 	 */
 	private function postForm(string $url, string $body, int $timeout): array {
-		if(function_exists('curl_init')) {
-			$ch = curl_init($url);
-
-			if($ch === false) {
-				throw new RuntimeException(__('Не удалось инициализировать curl'));
-			}
-
-			curl_setopt_array($ch, [
-				CURLOPT_RETURNTRANSFER => true,
-				CURLOPT_POST           => true,
-				CURLOPT_POSTFIELDS     => $body,
-				CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
-				CURLOPT_FOLLOWLOCATION => true,
-				CURLOPT_MAXREDIRS      => 3,
-				CURLOPT_TIMEOUT        => $timeout,
-				CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
-				CURLOPT_SSL_VERIFYPEER => true,
-			]);
-
-			$raw = curl_exec($ch);
-			$err = curl_error($ch);
-			$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-			curl_close($ch);
-
-			if($raw === false) {
-				throw new RuntimeException($err !== ''? $err : __('Ошибка запроса ключа OAuth2'));
-			}
-
-			return [$code, (string) $raw];
+		if(!function_exists('curl_init')) {
+			throw new RuntimeException(__('Нужен curl для безопасных запросов к донору'));
 		}
 
-		$context = stream_context_create([
-			'http' => [
-				'method'        => 'POST',
-				'timeout'       => $timeout,
-				'header'        => "Content-Type: application/x-www-form-urlencoded\r\n",
-				'content'       => $body,
-				'ignore_errors' => true,
-			],
-			'ssl' => [
-				'verify_peer'      => true,
-				'verify_peer_name' => true,
-			],
-		]);
-		$raw = @file_get_contents($url, false, $context);
+		$ch = curl_init($url);
+
+		if($ch === false) {
+			throw new RuntimeException(__('Не удалось инициализировать curl'));
+		}
+
+		$probe = new ProbeService();
+		$resolve = $probe->curlResolvePin($url);
+		$opts = [
+			CURLOPT_RETURNTRANSFER => true,
+			CURLOPT_POST           => true,
+			CURLOPT_POSTFIELDS     => $body,
+			CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
+			CURLOPT_FOLLOWLOCATION => false,
+			CURLOPT_TIMEOUT        => $timeout,
+			CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
+			CURLOPT_SSL_VERIFYPEER => true,
+			CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+			CURLOPT_RESOLVE        => [$resolve],
+		];
+
+		curl_setopt_array($ch, $opts);
+
+		$raw = curl_exec($ch);
+		$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+		$effective = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+		$primaryIp = (string) curl_getinfo($ch, CURLINFO_PRIMARY_IP);
+		curl_close($ch);
+
+		$probe->assertResolvedHost($effective !== ''? $effective : $url, $primaryIp);
 
 		if($raw === false) {
 			throw new RuntimeException(__('Ошибка запроса ключа OAuth2'));
 		}
 
-		$code = 0;
-		$responseHeaders = function_exists('http_get_last_response_headers')? http_get_last_response_headers() : NULL;
-
-		if(isset($responseHeaders[0]) && preg_match('/\s(\d{3})\s/', (string) $responseHeaders[0], $m)) {
-			$code = (int) $m[1];
-		}
-
-		return [$code, $raw];
+		return [$code, (string) $raw];
 	}
 
 	private function assertTokenUrl(string $url): void {
-		$scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+		$blocked = (new ProbeService())->urlBlockReason($url);
 
-		if(!in_array($scheme, ['http', 'https'], true)) {
-			throw new RuntimeException(__('Адрес выдачи ключа должен начинаться с http:// или https://'));
+		if($blocked !== NULL) {
+			throw new RuntimeException($blocked === __('URL должен быть абсолютным http(s)')
+				? __('Адрес выдачи ключа должен начинаться с http:// или https://')
+				: $blocked);
 		}
 	}
 

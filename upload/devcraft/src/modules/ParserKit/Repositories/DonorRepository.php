@@ -43,7 +43,11 @@ final class DonorRepository extends AbstractRepository {
 	 */
 	public function findActiveWithSchema(): array {
 		/** @var list<Donor> $all */
-		$all = $this->select()->where('active', true)->orderBy('name')->fetchAll();
+		$all = $this->select()
+			->where('active', true)
+			->load('requestSchemas')
+			->orderBy('name')
+			->fetchAll();
 		$out = [];
 
 		foreach($all as $donor) {

@@ -32,46 +32,155 @@ final class RequestSchemaLegacyCopy {
 		}
 
 		self::ensureTable($schemas);
-		$rows = $db->query('SELECT * FROM `' . $donors . '`')->fetchAll();
+		$lastId = 0;
+		$window = 50;
+
+		while(true) {
+			$rows = $db->query(
+				'SELECT * FROM `' . $donors . '` WHERE id > :last ORDER BY id ASC LIMIT ' . $window,
+				['last' => $lastId],
+			)->fetchAll();
+
+			if($rows === []) {
+				break;
+			}
+
+			$ids = [];
+
+			foreach($rows as $row) {
+				if(is_array($row) && (int) ($row['id'] ?? 0) > 0) {
+					$ids[] = (int) $row['id'];
+				}
+			}
+
+			$existing = self::existingQueryDonorIds($db, $schemas, $ids);
+			$keys = self::templateKeysForDonors($db, $templates, $ids);
+
+			foreach($rows as $row) {
+				if(!is_array($row)) {
+					continue;
+				}
+
+				$donorId = (int) ($row['id'] ?? 0);
+
+				if($donorId < 1) {
+					continue;
+				}
+
+				$lastId = $donorId;
+
+				if(isset($existing[$donorId])) {
+					continue;
+				}
+
+				$key = $keys[$donorId] ?? '';
+				$payloads = self::schemasFromLegacy($row, $key);
+				$baseUrl = trim((string) ($payloads[0]['base_url'] ?? ''));
+
+				foreach($payloads as $payload) {
+					self::insertSchema($db, $schemas, $donorId, $payload);
+				}
+
+				$pool = self::poolFromAuth(json_decode((string) ($row['auth_json'] ?? ''), true));
+				$db->query(
+					'UPDATE `' . $donors . '` SET auth_json = :auth, url = :url WHERE id = :id',
+					[
+						'auth' => (string) json_encode($pool, JSON_UNESCAPED_UNICODE),
+						'url'  => $baseUrl !== ''? $baseUrl : (string) ($row['url'] ?? ''),
+						'id'   => $donorId,
+					],
+				);
+			}
+		}
+	}
+
+	/**
+	 * @param   list<int>  $donorIds
+	 *
+	 * @return array<int, true>
+	 */
+	private static function existingQueryDonorIds(object $db, string $schemas, array $donorIds): array {
+		if($donorIds === []) {
+			return [];
+		}
+
+		$placeholders = [];
+		$params = ['prefix' => RequestSchema::PREFIX_QUERY];
+
+		foreach($donorIds as $i => $id) {
+			$key = 'd' . $i;
+			$placeholders[] = ':' . $key;
+			$params[$key] = $id;
+		}
+
+		$rows = $db->query(
+			'SELECT donor_id FROM `' . $schemas . '` WHERE prefix = :prefix AND donor_id IN (' . implode(',', $placeholders) . ')',
+			$params,
+		)->fetchAll();
+		$out = [];
+
+		foreach($rows as $row) {
+			if(is_array($row)) {
+				$out[(int) ($row['donor_id'] ?? 0)] = true;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param   list<int>  $donorIds
+	 *
+	 * @return array<int, string>
+	 */
+	private static function templateKeysForDonors(object $db, string $table, array $donorIds): array {
+		if($donorIds === []) {
+			return [];
+		}
+
+		$known = $db->query(
+			'SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :table',
+			['table' => $table],
+		)->fetchAll();
+
+		if((int) ($known[0]['total'] ?? 0) < 1) {
+			return [];
+		}
+
+		$placeholders = [];
+		$params = [];
+
+		foreach($donorIds as $i => $id) {
+			$key = 'd' . $i;
+			$placeholders[] = ':' . $key;
+			$params[$key] = $id;
+		}
+
+		$rows = $db->query(
+			'SELECT donor_id, primary_key_path FROM `' . $table . '` WHERE active = 1 AND primary_key_path <> \'\' AND donor_id IN (' . implode(',', $placeholders) . ') ORDER BY id ASC',
+			$params,
+		)->fetchAll();
+		$out = [];
 
 		foreach($rows as $row) {
 			if(!is_array($row)) {
 				continue;
 			}
 
-			$donorId = (int) ($row['id'] ?? 0);
+			$donorId = (int) ($row['donor_id'] ?? 0);
 
-			if($donorId < 1) {
+			if($donorId < 1 || isset($out[$donorId])) {
 				continue;
 			}
 
-			$exists = $db->query(
-				'SELECT id FROM `' . $schemas . '` WHERE donor_id = :donor AND prefix = :prefix LIMIT 1',
-				['donor' => $donorId, 'prefix' => RequestSchema::PREFIX_QUERY],
-			)->fetchAll();
+			$path = trim((string) ($row['primary_key_path'] ?? ''));
 
-			if($exists !== []) {
-				continue;
+			if($path !== '') {
+				$out[$donorId] = $path;
 			}
-
-			$key = self::templateKey($db, $templates, $donorId);
-			$payloads = self::schemasFromLegacy($row, $key);
-			$baseUrl = trim((string) ($payloads[0]['base_url'] ?? ''));
-
-			foreach($payloads as $payload) {
-				self::insertSchema($db, $schemas, $donorId, $payload);
-			}
-
-			$pool = self::poolFromAuth(json_decode((string) ($row['auth_json'] ?? ''), true));
-			$db->query(
-				'UPDATE `' . $donors . '` SET auth_json = :auth, url = :url WHERE id = :id',
-				[
-					'auth' => (string) json_encode($pool, JSON_UNESCAPED_UNICODE),
-					'url'  => $baseUrl !== ''? $baseUrl : (string) ($row['url'] ?? ''),
-					'id'   => $donorId,
-				],
-			);
 		}
+
+		return $out;
 	}
 
 	/**

@@ -11,6 +11,7 @@ use DevCraft\Core\Interfaces\AjaxHandlerInterface;
 use DevCraft\Core\Interfaces\ResponseInterface;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
+use DevCraft\Modules\ParserKit\Models\RequestSchema;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
 use DevCraft\Modules\ParserKit\Services\BrokenTagService;
@@ -18,6 +19,7 @@ use DevCraft\Modules\ParserKit\Services\ConfigExchange;
 use DevCraft\Modules\ParserKit\Services\CopyHelper;
 use DevCraft\Modules\ParserKit\Services\FieldMapper;
 use DevCraft\Modules\ParserKit\Services\RecordContextBuilder;
+use InvalidArgumentException;
 
 /**
  * CRUD шаблонов заполнения.
@@ -241,10 +243,20 @@ final class TemplateHandler implements AjaxHandlerInterface {
 			(new BrokenTagService())->refreshTemplate($item, $donor);
 			$repo->saveEntity($item);
 		} catch(\Throwable $e) {
-			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+			return JsonResponse::fail(__('Ошибка'), $this->publicAdminError($e), 'validation', 422);
 		}
 
 		return JsonResponse::ok(['id' => $item->id()], __('Сохранено'));
+	}
+
+	private function publicAdminError(\Throwable $e): string {
+		if($e instanceof InvalidArgumentException) {
+			$msg = trim($e->getMessage());
+
+			return $msg !== ''? $msg : __('Ошибка проверки данных');
+		}
+
+		return __('Операция не выполнена');
 	}
 
 	private function previewExpr(AjaxRequest $request, DonorRepository $donorRepo): ResponseInterface {
@@ -256,8 +268,7 @@ final class TemplateHandler implements AjaxHandlerInterface {
 			return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
 		}
 
-		$query = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
-		$sample = $query?->sampleTree();
+		$sample = $this->previewSampleTree($donor);
 		$builder = new RecordContextBuilder();
 		$demo = false;
 
@@ -284,6 +295,41 @@ final class TemplateHandler implements AjaxHandlerInterface {
 			'warning' => $warning,
 			'demo'    => $demo,
 		]);
+	}
+
+	/**
+	 * Образцы всех схем донора под своими префиксами (query / single / …).
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function previewSampleTree(Donor $donor): ?array {
+		$merged = [];
+
+		foreach($donor->requestSchemas as $schema) {
+			if(!$schema instanceof RequestSchema) {
+				continue;
+			}
+
+			$tree = $schema->sampleTree();
+
+			if($tree === NULL || $tree === []) {
+				continue;
+			}
+
+			$prefix = trim($schema->prefix);
+
+			if($prefix === '') {
+				continue;
+			}
+
+			if(array_key_exists($prefix, $tree) && is_array($tree[$prefix])) {
+				$merged[$prefix] = $tree[$prefix];
+			} else {
+				$merged[$prefix] = $tree;
+			}
+		}
+
+		return $merged === [] ? NULL : $merged;
 	}
 
 	/**

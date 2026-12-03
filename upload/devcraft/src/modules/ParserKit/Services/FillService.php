@@ -22,9 +22,12 @@ use RuntimeException;
  */
 final class FillService {
 
+	/** Сколько схем (список + карточки) максимум тянуть за одно заполнение. */
+	private const MAX_APPLY_PREFIXES = 5;
+
 	public function __construct(
 		private readonly DonorProbeCoordinator $coordinator = new DonorProbeCoordinator(),
-		private readonly DonorUrlBuilder $urlBuilder = new DonorUrlBuilder(),
+		private readonly DonorRequestBuilder $requestBuilder = new DonorRequestBuilder(),
 		private readonly TemplateMatcher $matcher = new TemplateMatcher(),
 		private readonly FieldMapper $mapper = new FieldMapper(),
 		private readonly RecordContextBuilder $contextBuilder = new RecordContextBuilder(),
@@ -86,7 +89,27 @@ final class FillService {
 		$driver = DonorDriverRegistry::get($donor->parse_type);
 		$fields = $schema->schemaFields();
 		$keyPath = trim((string) ($schema->primary_key_path ?? ''));
-		$listNode = $schema->isMany()? $schema->list_node : NULL;
+
+		if(!$schema->isMany()) {
+			$phrase = trim((string) ($search ?? ''));
+
+			if($phrase === '') {
+				$phrase = trim((string) ($schema->search_default ?? ''));
+			}
+
+			if($phrase === '') {
+				throw new RuntimeException(__('Записей нет'));
+			}
+
+			$record = $driver->fetchRecord($probe, $fields, $keyPath, $phrase, '');
+
+			return [
+				'records'     => $this->presentList([$record], $template, $donor, $fields),
+				'sample_tree' => NULL,
+			];
+		}
+
+		$listNode = $schema->list_node;
 		$records = $driver->listRecords(
 			$probe,
 			$fields,
@@ -196,7 +219,8 @@ final class FillService {
 			throw new RuntimeException(__('Схема запроса не найдена'));
 		}
 
-		$probe = $this->fetchProbe($donor, $search, $formFields, $schema);
+		$phrase = $this->searchPhraseForSchema($schema, $key, $search, $formFields);
+		$probe = $this->fetchProbe($donor, $phrase, $formFields, $schema);
 		$driver = DonorDriverRegistry::get($donor->parse_type);
 
 		return $driver->fetchRecord(
@@ -204,7 +228,7 @@ final class FillService {
 			$schema->schemaFields(),
 			trim((string) ($schema->primary_key_path ?? '')),
 			$key,
-			$schema->isMany()? $schema->list_node : NULL,
+			$schema->isMany()? $schema->list_node : '',
 		);
 	}
 
@@ -225,15 +249,187 @@ final class FillService {
 			$formFields = $formSnapshot;
 		}
 
-		$schema = $donor->schemaByPrefix($prefix !== ''? $prefix : RequestSchema::PREFIX_QUERY);
-		$record = $this->fetchRecord($donor, $template, $key, $search, $formFields, $prefix);
-		$schemaFields = $schema !== NULL? $schema->schemaFields() : $donor->getSchemaFields();
-		$sample = $schema?->sampleTree();
-		$twigContext = $sample !== NULL
-			? $this->contextBuilder->buildFromNested($sample, $schemaFields)
-			: $this->contextBuilder->build($record->fields, $schemaFields);
+		$prefix = $prefix !== ''? $prefix : RequestSchema::PREFIX_QUERY;
+		$this->assertTemplateReady($donor, $template);
+		$prefixes = $this->prefixesForApply($donor, $template, $prefix, $formFields);
+		$flat = [];
+
+		foreach($prefixes as $applyPrefix) {
+			$schema = $donor->schemaByPrefix($applyPrefix);
+			$applySearch = $this->searchPhraseForSchema($schema, $key, $search, $formFields);
+			$record = $this->fetchRecordUnchecked($donor, $key, $applySearch, $formFields, $applyPrefix);
+			$flat = array_merge($flat, $record->fields);
+		}
+
+		$twigContext = $this->contextBuilder->build($flat, $donor->getSchemaFields());
 
 		return $this->mapper->apply($template, $twigContext, $formSnapshot, $confirmOverwrite);
+	}
+
+	/**
+	 * Запись без повторного assertTemplateReady (уже проверен в applyDraft).
+	 *
+	 * @param   array<string, string>  $formFields
+	 */
+	private function fetchRecordUnchecked(
+		Donor $donor,
+		string $key,
+		?string $search,
+		array $formFields,
+		string $prefix,
+	): Record {
+		$schema = $donor->schemaByPrefix($prefix !== ''? $prefix : RequestSchema::PREFIX_QUERY);
+
+		if($schema === NULL) {
+			throw new RuntimeException(__('Схема запроса не найдена'));
+		}
+
+		$phrase = $this->searchPhraseForSchema($schema, $key, $search, $formFields);
+		$probe = $this->fetchProbe($donor, $phrase, $formFields, $schema);
+		$driver = DonorDriverRegistry::get($donor->parse_type);
+
+		return $driver->fetchRecord(
+			$probe,
+			$schema->schemaFields(),
+			trim((string) ($schema->primary_key_path ?? '')),
+			$key,
+			$schema->isMany()? $schema->list_node : '',
+		);
+	}
+
+	/**
+	 * Какие схемы тянуть при заполнении.
+	 * Явно выбранная карточка — только она.
+	 * Список — он (если нужен шаблону) плюс все карточные профили, чьи поля есть в карте:
+	 * с цепочкой от этого списка, или с фразой уже в поле формы.
+	 *
+	 * @param   array<string, string>  $formFields
+	 *
+	 * @return list<string>
+	 */
+	public function prefixesForApply(
+		Donor $donor,
+		FillTemplate $template,
+		string $selectedPrefix,
+		array $formFields = [],
+	): array {
+		$selectedPrefix = $selectedPrefix !== ''? $selectedPrefix : RequestSchema::PREFIX_QUERY;
+		$selected = $donor->schemaByPrefix($selectedPrefix);
+
+		if($selected === NULL) {
+			throw new RuntimeException(__('Схема запроса не найдена'));
+		}
+
+		if(!$selected->isMany()) {
+			return [$selectedPrefix];
+		}
+
+		$cards = [];
+
+		foreach($donor->requestSchemas as $schema) {
+			if(!$schema instanceof RequestSchema || $schema->isMany()) {
+				continue;
+			}
+
+			if(!$this->templateUsesPrefix($template, $schema->prefix)) {
+				continue;
+			}
+
+			$fromSchema = trim($schema->search_schema_prefix);
+
+			if($fromSchema === $selectedPrefix) {
+				$cards[] = $schema->prefix;
+				continue;
+			}
+
+			if($fromSchema !== '') {
+				continue;
+			}
+
+			$source = trim($schema->search_source);
+
+			if($source !== '' && trim((string) ($formFields[$source] ?? '')) !== '') {
+				$cards[] = $schema->prefix;
+			}
+		}
+
+		if($cards === []) {
+			return [$selectedPrefix];
+		}
+
+		if($this->templateUsesPrefix($template, $selectedPrefix)) {
+			$cards = array_values(array_merge([$selectedPrefix], $cards));
+		}
+
+		if(count($cards) > self::MAX_APPLY_PREFIXES) {
+			throw new RuntimeException(
+				__('Слишком много схем для одного заполнения (максимум ') . self::MAX_APPLY_PREFIXES . ')'
+			);
+		}
+
+		return $cards;
+	}
+
+	/**
+	 * @param   array<string, string>  $formFields
+	 */
+	private function searchPhraseForSchema(
+		?RequestSchema $schema,
+		string $key,
+		?string $search,
+		array $formFields,
+	): ?string {
+		if($schema === NULL) {
+			return $search;
+		}
+
+		if(!$schema->isMany() && trim($schema->search_schema_prefix) !== '') {
+			return $key;
+		}
+
+		if(!$schema->isMany()) {
+			$source = trim($schema->search_source);
+
+			if($source !== '') {
+				$fromForm = trim((string) ($formFields[$source] ?? ''));
+
+				if($fromForm !== '') {
+					return $fromForm;
+				}
+			}
+		}
+
+		return $search;
+	}
+
+	/**
+	 * Есть ли в выражениях шаблона псевдонимы/пути выбранного префикса.
+	 */
+	public function templateUsesPrefix(FillTemplate $template, string $prefix): bool {
+		$prefix = trim($prefix);
+
+		if($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
+			return false;
+		}
+
+		$graph = $template->getFieldGraphArray();
+		$mappings = is_array($graph['mappings'] ?? NULL)? $graph['mappings'] : [];
+		// Границы токена: alias prefix_… или путь prefix.… — не подстрока внутри другого имени.
+		$pattern = '/(?<![A-Za-z0-9_])' . preg_quote($prefix, '/') . '(_[A-Za-z0-9_]+|\.)/';
+
+		foreach($mappings as $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$expr = (string) ($row['expr'] ?? '');
+
+			if($expr !== '' && preg_match($pattern, $expr) === 1) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -253,6 +449,60 @@ final class FillService {
 		$type = (string) ($meta['type'] ?? $meta['typefield'] ?? '');
 
 		return in_array($type, ['image', 'imagegalery', 'file', 'video', 'audio'], true);
+	}
+
+	/**
+	 * Копит куски без повторной склейки (склейка — в finishAccumulated).
+	 *
+	 * @param   array<string, mixed>  $bag
+	 * @param   array<string, mixed>  $xfields
+	 */
+	private function accumulateApplyPart(array &$bag, string $target, string $proposed, array $xfields): void {
+		if($this->joinByLine($target, $xfields)) {
+			$bag['lines'][] = $proposed;
+
+			return;
+		}
+
+		if(!isset($bag['tokens']) || !is_array($bag['tokens'])) {
+			$bag['tokens'] = [];
+		}
+
+		foreach(explode(',', $proposed) as $piece) {
+			$piece = trim($piece);
+
+			if($piece !== '' && !isset($bag['tokens'][$piece])) {
+				$bag['tokens'][$piece] = true;
+			}
+		}
+	}
+
+	/**
+	 * @param   array<string, mixed>  $bag
+	 * @param   array<string, mixed>  $xfields
+	 */
+	private function finishAccumulated(string $target, array $bag, array $xfields): string {
+		if(isset($bag['lines']) && is_array($bag['lines'])) {
+			/** @var list<string> $lines */
+			$lines = array_values(array_filter(
+				$bag['lines'],
+				static fn(mixed $line): bool => is_string($line) && $line !== '',
+			));
+
+			return $this->joinParts($target, $lines, $xfields);
+		}
+
+		if(isset($bag['tokens']) && is_array($bag['tokens']) && $bag['tokens'] !== []) {
+			$pieces = array_keys($bag['tokens']);
+
+			if($target === 'category') {
+				return implode(',', $pieces);
+			}
+
+			return implode(', ', $pieces);
+		}
+
+		return '';
 	}
 
 	/**
@@ -363,17 +613,9 @@ final class FillService {
 		$driver = DonorDriverRegistry::get($donor->parse_type);
 		$fields = $schema->schemaFields();
 		$keyPath = trim((string) ($schema->primary_key_path ?? ''));
-		$records = $driver->listRecords(
-			$probe,
-			$fields,
-			$keyPath,
-			$schema->list_node,
-			$options['max_items'],
-		);
-
-		if($records === []) {
-			throw new RuntimeException(__('Записей нет'));
-		}
+		$recordWalk = $driver instanceof FeedDonorDriver
+			? $driver->eachRecord($probe, $fields, $keyPath, $schema->list_node, $options['max_items'])
+			: $driver->listRecords($probe, $fields, $keyPath, $schema->list_node, $options['max_items']);
 
 		try {
 			$xfields = DleDataService::postXfields();
@@ -388,8 +630,10 @@ final class FillService {
 		$schemaFields = $fields;
 		$buckets = [];
 		$labels = [];
+		$seenAny = false;
 
-		foreach($records as $record) {
+		foreach($recordWalk as $record) {
+			$seenAny = true;
 			$context = $this->contextBuilder->build($record->fields, $schemaFields);
 			$one = $this->mapper->apply($template, $context, [], true);
 
@@ -420,8 +664,12 @@ final class FillService {
 					continue;
 				}
 
-				$buckets[$target]['parts'][] = $proposed;
+				$this->accumulateApplyPart($buckets[$target], $target, $proposed, $xfields);
 			}
+		}
+
+		if(!$seenAny) {
+			throw new RuntimeException(__('Записей нет'));
 		}
 
 		$draft = [];
@@ -444,7 +692,9 @@ final class FillService {
 				continue;
 			}
 
-			if(isset($bag['error']) && empty($bag['parts'])) {
+			$joined = $this->finishAccumulated($target, $bag, $xfields);
+
+			if(isset($bag['error']) && $joined === '') {
 				$rows[] = [
 					'target'   => $target,
 					'label'    => $label,
@@ -456,8 +706,6 @@ final class FillService {
 
 				continue;
 			}
-
-			$joined = $this->joinParts($target, $bag['parts'] ?? [], $xfields);
 			$current = trim((string) ($formSnapshot[$target] ?? ''));
 			$status = FieldMapper::classify($current, $joined, NULL, false);
 
@@ -517,13 +765,10 @@ final class FillService {
 				];
 			}
 
-			$params = $query?->requestParams() ?? [];
-			$endpoint = (string) ($query?->endpoint ?? '');
-
 			return [
 				'id'              => $d->id(),
 				'name'            => $d->name,
-				'needs_search'    => $this->urlBuilder->needsSearchPhrase($params, $d->url . $endpoint),
+				'needs_search'    => $this->requestBuilder->needsSearchPhrase($d),
 				'search_default'  => $query?->search_default,
 				'search_source'   => $source,
 				'search_label'    => NewsFormFieldCatalog::label($source),

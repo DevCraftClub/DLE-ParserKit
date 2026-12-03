@@ -256,3 +256,63 @@
 .pk-node.pk-pending {
 	outline: 2px solid #1a73e8;
 }
+
+/* Зоны донора: полная ширина; «добавить схему» — штатная append-вкладка */
+.parserkit-zones-bar {
+	width: 100%;
+}
+
+.parserkit-zones-bar > .page-control,
+#parserkit-donor-form .page-control:has(#parserkit-donor-zones) {
+	width: 100%;
+	display: block;
+	box-sizing: border-box;
+}
+
+#parserkit-donor-zones.page-control__tabs {
+	width: 100%;
+	min-height: 36px;
+}
+
+.page-control:has(#parserkit-donor-zones) .page-control__tab__closer,
+.page-control:has(#parserkit-donor-zones) .page-control__tab__menu__holder,
+.page-control:has(#parserkit-donor-zones) .page-control__tab__service {
+	display: none !important;
+}
+
+/* Как «+» в Metro Page Control: mif на .toggle (вложенный пустой span даёт 0×0) */
+#parserkit-donor-zones > .page-control__tab__append[data-pk-schema-add] {
+	cursor: pointer;
+}
+
+#parserkit-donor-zones > .page-control__tab__append[data-pk-schema-add] > .toggle.mif-folder-plus {
+	color: inherit;
+	font-size: 16px;
+	line-height: 1;
+}
+
+#parserkit-donor-zones > .page-control__tab__append[data-pk-schema-add] > .toggle.mif-folder-plus::before {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	line-height: 1;
+	vertical-align: middle;
+}
+
+#parserkit-zone-shell,
+#parserkit-zone-schema {
+	padding-top: 0.5rem;
+}
+
+.pk-split-placeholder {
+	margin-top: 0.5rem;
+	padding: 0.35rem 0.5rem;
+	color: #555;
+	font-size: 0.9rem;
+}
+
+.pk-split-placeholder .mif-file-picture,
+.pk-split-placeholder .mif-attach-file {
+	margin-right: 0.35rem;
+	vertical-align: middle;
+}

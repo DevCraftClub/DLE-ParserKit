@@ -9,6 +9,9 @@ namespace DevCraft\Modules\ParserKit\Services\Dto;
  */
 final class ProbeResult {
 
+	/**
+	 * @param   array<string, mixed>|null  $decoded  уже разобранный JSON (без повторного json_decode)
+	 */
 	public function __construct(
 		public readonly string $status,
 		public readonly string $format = 'unknown',
@@ -16,6 +19,7 @@ final class ProbeResult {
 		public readonly ?string $error = NULL,
 		public readonly int $elapsed_ms = 0,
 		public readonly int $http_code = 0,
+		public readonly ?array $decoded = NULL,
 	) {}
 
 	public function isSuccess(): bool {

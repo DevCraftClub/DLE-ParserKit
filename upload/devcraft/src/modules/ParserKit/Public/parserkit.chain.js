@@ -177,6 +177,21 @@
 			if (node.type === 'break') {
 				return '{% break %}';
 			}
+			if (node.type === 'split') {
+				var splitOut = '{% split value=' + String(props.value || 'value');
+				var by = props.by != null && String(props.by) !== '' ? String(props.by) : ',';
+				splitOut += " by='" + by.replace(/'/g, "\\'") + "'";
+				if (props.as) {
+					splitOut += " as='" + String(props.as).replace(/'/g, "\\'") + "'";
+				}
+				if (props.start != null && String(props.start) !== '' && String(props.start) !== '0') {
+					splitOut += ' start=' + String(parseInt(props.start, 10) || 0);
+				}
+				if (props.end != null && String(props.end) !== '') {
+					splitOut += ' end=' + String(parseInt(props.end, 10));
+				}
+				return splitOut + ' %}';
+			}
 			if (node.type === 'set') {
 				return '{% set ' + String(props.name || 'v') + ' = ' + String(props.expr || '') + ' %}';
 			}
@@ -190,7 +205,7 @@
 				return '{{ ' + (props.ref || '') + ' }}';
 			}
 			if (node.type === 'date') {
-				return '{{ ' + (props.ref || '') + "|date('" + (props.format || 'd.m.Y') + "') }}";
+				return '{{ ' + (props.ref || '') + "|formatDate('" + (props.format || 'd.m.Y') + "') }}";
 			}
 			if (node.type === 'if') {
 				var compare = String(props.compare || '').trim();
@@ -399,6 +414,39 @@
 					props: {}
 				});
 				return breakId;
+			}
+
+			var splitMatch = rest.match(/^\{%\s*split\s+([\s\S]*?)%\}/);
+
+			if (splitMatch) {
+				i += splitMatch[0].length;
+				var attrs = splitMatch[1];
+				var byMatch = attrs.match(/\bby\s*=\s*'([^']*)'/);
+				var asMatch = attrs.match(/\bas\s*=\s*'([^']*)'/);
+				var startMatch = attrs.match(/\bstart\s*=\s*(-?\d+)/);
+				var endMatch = attrs.match(/\bend\s*=\s*(-?\d+)/);
+				var valueExpr = '';
+				var valuePos = attrs.search(/\bvalue\s*=/);
+				if (valuePos >= 0) {
+					var afterEq = attrs.slice(valuePos).replace(/^\s*value\s*=\s*/, '');
+					var stop = afterEq.search(/\s+(?:by|as|start|end)\s*=/);
+					valueExpr = (stop >= 0 ? afterEq.slice(0, stop) : afterEq).trim();
+				}
+				var splitId = uid();
+				nodes.push({
+					id: splitId,
+					type: 'split',
+					x: 40,
+					y: 40,
+					props: {
+						value: valueExpr,
+						by: byMatch ? byMatch[1] : ',',
+						as: asMatch ? asMatch[1] : '',
+						start: startMatch ? startMatch[1] : '0',
+						end: endMatch ? endMatch[1] : ''
+					}
+				});
+				return splitId;
 			}
 
 			var setMatch = rest.match(/^\{%\s*set\s+([A-Za-z_]\w*)\s*=\s*([\s\S]*?)\s*%\}/);
@@ -982,6 +1030,30 @@
 		}
 
 		if (compileChainToTwig(breakModel).replace(/\s+/g, ' ').trim() !== breakSrc) {
+			return false;
+		}
+
+		var splitSrc = "{% split value=genres by=',' as='text' start=1 end=2 %}";
+		var splitModel = parseTwigToChain(splitSrc);
+		var splitNode = splitModel.nodes.filter(function (node) { return node.type === 'split'; })[0];
+
+		if (!splitNode || !splitNode.props || splitNode.props.value !== 'genres' || splitNode.props.as !== 'text') {
+			return false;
+		}
+
+		if (compileChainToTwig(splitModel).replace(/\s+/g, ' ').trim() !== splitSrc) {
+			return false;
+		}
+
+		var splitExprSrc = "{% split value=genres|default('a,b') by=',' as='text' %}";
+		var splitExprModel = parseTwigToChain(splitExprSrc);
+		var splitExprNode = splitExprModel.nodes.filter(function (node) { return node.type === 'split'; })[0];
+
+		if (!splitExprNode || !splitExprNode.props || splitExprNode.props.value !== "genres|default('a,b')") {
+			return false;
+		}
+
+		if (compileChainToTwig(splitExprModel).replace(/\s+/g, ' ').trim() !== splitExprSrc) {
 			return false;
 		}
 

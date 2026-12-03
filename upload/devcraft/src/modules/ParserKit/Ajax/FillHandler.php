@@ -11,10 +11,10 @@ use DevCraft\Core\Interfaces\AjaxHandlerInterface;
 use DevCraft\Core\Interfaces\ResponseInterface;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
-use DevCraft\Modules\ParserKit\Models\RequestSchema;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
 use DevCraft\Modules\ParserKit\Services\FillService;
+use DevCraft\Modules\ParserKit\Services\ProbeService;
 
 /**
  * Заполнение формы новости (права add/edit news, не админ модуля).
@@ -23,7 +23,6 @@ final class FillHandler implements AjaxHandlerInterface {
 
 	public function handle(AjaxRequest $request): ResponseInterface {
 		if(!$this->canFillNews($request)) {
-			// TODO: уточнить проверку прав группы DLE для editnews на фронтенде
 			return JsonResponse::fail(__('Ошибка'), __('Недостаточно прав для заполнения новости'), 'forbidden', 403);
 		}
 
@@ -43,7 +42,10 @@ final class FillHandler implements AjaxHandlerInterface {
 				return JsonResponse::fail(__('Ошибка'), $result['error'], 'store_error', 422);
 			}
 
-			return JsonResponse::ok(['value' => $result['value']]);
+			return JsonResponse::ok([
+				'value' => $result['value'],
+				'error' => (string) ($result['error'] ?? ''),
+			]);
 		}
 
 		if($request->method === 'fill_donors') {
@@ -58,6 +60,8 @@ final class FillHandler implements AjaxHandlerInterface {
 		$newsContext = is_array($request->data['news_context'] ?? NULL)
 			? $request->data['news_context']
 			: [];
+		// Режим add/edit — только из fill_gate (canFillNews уже проверил).
+		$newsContext['event'] = $this->sessionFillEvent($request) ?? '';
 
 		/** @var DonorRepository $donorRepo */
 		$donorRepo = Application::instance()->database()->repository(Donor::class);
@@ -102,22 +106,13 @@ final class FillHandler implements AjaxHandlerInterface {
 			try {
 				$prefix = trim((string) ($request->data['schema_prefix'] ?? 'query'));
 				$result = $fill->listRecords($donor, $template, $search, $formFields, $prefix);
+				$payload = ['records' => $result['records']];
 
-				if($result['sample_tree'] !== NULL) {
-					$schema = $donor->schemaByPrefix($prefix !== ''? $prefix : 'query');
-					if($schema !== NULL) {
-						$schema->replaceSampleTree($result['sample_tree']);
-						$schemaRepo = Application::instance()->database()->repository(RequestSchema::class);
-						$schemaRepo->saveEntity($schema);
-					} else {
-						$donor->setSampleRecord($result['sample_tree']);
-						$donorRepo->saveEntity($donor);
-					}
-				}
+				// sample_tree в fill_list не отдаём — только список записей для формы новости.
 
-				return JsonResponse::ok(['records' => $result['records']]);
+				return JsonResponse::ok($payload);
 			} catch(\Throwable $e) {
-				return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'parse_error', 422);
+				return JsonResponse::fail(__('Ошибка'), $this->publicFillError($e), 'parse_error', 422);
 			}
 		}
 
@@ -129,10 +124,10 @@ final class FillHandler implements AjaxHandlerInterface {
 				return JsonResponse::fail(__('Ошибка'), __('Не указан ключ записи'), 'validation', 422);
 			}
 
-			try {
+		try {
 				return JsonResponse::ok(['record' => $fill->fetchRecord($donor, $template, $key, $search, $formFields, $prefix)->toArray()]);
 			} catch(\Throwable $e) {
-				return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'parse_error', 422);
+				return JsonResponse::fail(__('Ошибка'), $this->publicFillError($e), 'parse_error', 422);
 			}
 		}
 
@@ -155,11 +150,54 @@ final class FillHandler implements AjaxHandlerInterface {
 
 				return JsonResponse::ok($draft->toArray());
 			} catch(\Throwable $e) {
-				return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'parse_error', 422);
+				return JsonResponse::fail(__('Ошибка'), $this->publicFillError($e), 'parse_error', 422);
 			}
 		}
 
 		return JsonResponse::fail(__('Ошибка'), __('Неизвестный метод'), 'bad_method', 400);
+	}
+
+	private function publicFillError(\Throwable $e): string {
+		$msg = trim($e->getMessage());
+
+		if($msg === '') {
+			return __('Запрос не выполнен');
+		}
+
+		$rpcPrefix = __('Удалённый API вернул ошибку');
+
+		if($msg === $rpcPrefix || str_starts_with($msg, $rpcPrefix)) {
+			return $rpcPrefix;
+		}
+
+		if(str_starts_with($msg, __('Сервер ответил ошибкой'))) {
+			return (new ProbeService())->publicError($e);
+		}
+
+		$knownPrefixes = [
+			__('Донор не разрешает'),
+			__('Схема запроса не найдена'),
+			__('Записей нет'),
+			__('Запись с ключом'),
+			__('Не указан'),
+			__('Шаблон'),
+			__('Нужен curl'),
+			__('Адрес указывает'),
+			__('URL должен'),
+			__('Ответ сервера слишком большой'),
+			__('Файл больше'),
+			__('Пустой ответ'),
+			__('Ошибка HTTP'),
+			__('Запрос не выполнен'),
+		];
+
+		foreach($knownPrefixes as $prefix) {
+			if($msg === $prefix || str_starts_with($msg, $prefix)) {
+				return $msg;
+			}
+		}
+
+		return (new ProbeService())->publicError($e);
 	}
 
 	private function canFillNews(AjaxRequest $request): bool {
@@ -169,12 +207,15 @@ final class FillHandler implements AjaxHandlerInterface {
 			return false;
 		}
 
-		if(function_exists('isAdmin') && isAdmin()) {
-			return true;
+		$gateEvent = $this->sessionFillEvent($request);
+
+		// Gate обязателен для всех (в т.ч. admin): привязка к открытой форме новости.
+		if($gateEvent === NULL) {
+			return false;
 		}
 
+		$event = $gateEvent;
 		$gid = (int) ($member_id['user_group'] ?? 0);
-		$event = (string) ($request->data['news_context']['event'] ?? 'addnews');
 		$group = is_array($user_group[$gid] ?? NULL)? $user_group[$gid] : [];
 
 		if($event === 'editnews') {
@@ -182,6 +223,56 @@ final class FillHandler implements AjaxHandlerInterface {
 		}
 
 		return !empty($group['allow_adds']);
+	}
+
+	/**
+	 * Событие формы новости по fill_gate из сессии.
+	 */
+	private function sessionFillEvent(AjaxRequest $request): ?string {
+		global $member_id;
+
+		$gate = trim((string) ($request->data['fill_gate'] ?? ''));
+
+		if($gate === '' || !preg_match('/^[a-f0-9]{32}$/', $gate)) {
+			return NULL;
+		}
+
+		$gates = $_SESSION['parserkit_fill_gates'] ?? NULL;
+
+		if(!is_array($gates) || !isset($gates[$gate])) {
+			return NULL;
+		}
+
+		$row = $gates[$gate];
+		// Старый формат: строка события.
+		if(is_string($row)) {
+			return ($row === 'addnews' || $row === 'editnews')? $row : NULL;
+		}
+
+		if(!is_array($row)) {
+			return NULL;
+		}
+
+		$event = (string) ($row['event'] ?? '');
+		$userId = (int) ($row['user_id'] ?? 0);
+		$exp = (int) ($row['exp'] ?? 0);
+		$current = (int) ($member_id['user_id'] ?? 0);
+
+		if($event !== 'addnews' && $event !== 'editnews') {
+			return NULL;
+		}
+
+		if($userId > 0 && $current > 0 && $userId !== $current) {
+			return NULL;
+		}
+
+		if($exp > 0 && $exp < time()) {
+			unset($_SESSION['parserkit_fill_gates'][$gate]);
+
+			return NULL;
+		}
+
+		return $event;
 	}
 
 }

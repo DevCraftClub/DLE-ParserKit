@@ -15,6 +15,9 @@ final class RemoteFileIngest {
 
 	private const FILE_TYPES = ['image', 'imagegalery', 'file', 'video', 'audio'];
 
+	/** Верхний предел адресов (URL или локальных путей) в одном файловом поле за запрос. */
+	private const MAX_FILE_URLS = 20;
+
 	/**
 	 * @param   array<string, mixed>  $xfields
 	 */
@@ -72,8 +75,18 @@ final class RemoteFileIngest {
 
 		$limit = $this->byteLimit(is_array($meta)? $meta : [], $type, (int) ($options['max_bytes'] ?? 2097152));
 		$out = [];
+		$errors = [];
+		$parts = self::parts($type, $value);
 
-		foreach(self::parts($type, $value) as $part) {
+		if(count($parts) > self::MAX_FILE_URLS) {
+			return [
+				'ok'    => false,
+				'value' => '',
+				'error' => __('Слишком много адресов в поле (максимум ') . self::MAX_FILE_URLS . ')',
+			];
+		}
+
+		foreach($parts as $part) {
 			if($part === '') {
 				continue;
 			}
@@ -81,12 +94,20 @@ final class RemoteFileIngest {
 			$kind = self::addressKind($part);
 
 			if($kind === 'local') {
-				$out[] = $part;
+				$safe = self::normalizeLocalUploadPath($part);
+
+				if($safe === NULL) {
+					$errors[] = __('Локальный путь к файлу недопустим');
+					continue;
+				}
+
+				$out[] = $safe;
 				continue;
 			}
 
 			if($kind !== 'http') {
-				return ['ok' => false, 'value' => '', 'error' => __('Адрес «') . $part . __('» оставлен: нужен http(s)')];
+				$errors[] = __('Адрес оставлен: нужен http(s)');
+				continue;
 			}
 
 			try {
@@ -95,15 +116,24 @@ final class RemoteFileIngest {
 				$body = $this->probe->fetchBody($part, $fetch);
 				$out[] = $this->storeBody($body, $part, $type);
 			} catch(Throwable $e) {
-				return ['ok' => false, 'value' => '', 'error' => __('Файл не сохранён, адрес оставлен: ') . $part . ' — ' . $e->getMessage()];
+				$safe = $this->probe->publicError($e);
+				$errors[] = __('Файл не сохранён') . ($safe !== ''? ': ' . $safe : '');
 			}
 		}
 
 		if($out === []) {
-			return ['ok' => false, 'value' => '', 'error' => __('Нечего сохранять')];
+			return [
+				'ok'    => false,
+				'value' => '',
+				'error' => $errors !== []? implode('; ', $errors) : __('Нечего сохранять'),
+			];
 		}
 
-		return ['ok' => true, 'value' => implode(',', $out), 'error' => ''];
+		return [
+			'ok'    => true,
+			'value' => implode(',', $out),
+			'error' => $errors !== []? implode('; ', $errors) : '',
+		];
 	}
 
 	public function __construct(
@@ -135,8 +165,9 @@ final class RemoteFileIngest {
 	 * @return list<string>
 	 */
 	private static function parts(string $type, string $value): array {
-		if($type === 'imagegalery') {
-			return array_map(trim(...), explode(',', $value));
+		// Несколько URL после {% split %} — через запятую для image/file/галереи.
+		if(in_array($type, ['imagegalery', 'image', 'file', 'video', 'audio'], true)) {
+			return array_values(array_filter(array_map(trim(...), explode(',', $value)), static fn(string $p): bool => $p !== ''));
 		}
 
 		return [trim($value)];
@@ -154,6 +185,29 @@ final class RemoteFileIngest {
 		}
 
 		return $scheme !== '' ? 'bad' : 'local';
+	}
+
+	/**
+	 * Только относительный путь в uploads без «..».
+	 */
+	private static function normalizeLocalUploadPath(string $path): ?string {
+		$path = str_replace('\\', '/', trim($path));
+
+		if($path === '' || str_contains($path, '://') || str_contains($path, "\0")) {
+			return NULL;
+		}
+
+		$path = ltrim($path, '/');
+
+		if(str_contains($path, '..')) {
+			return NULL;
+		}
+
+		if(!str_starts_with($path, 'uploads/') && !str_starts_with($path, 'upload/')) {
+			return NULL;
+		}
+
+		return $path;
 	}
 
 	private function storeBody(string $body, string $url, string $type): string {

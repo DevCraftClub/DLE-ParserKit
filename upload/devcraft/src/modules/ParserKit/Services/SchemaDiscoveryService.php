@@ -102,11 +102,12 @@ final class SchemaDiscoveryService {
 		}
 
 		$fields = [];
+		$listGroupPaths = $this->listGroupPaths(array_keys($paths));
 
 		foreach($groupPaths as $path => $_) {
 			$prev = $previousMap[$path] ?? NULL;
 			$keepMeta = $useKeepMeta && is_array($prev);
-			$isListGroup = $this->pathHasListChildren($path, $paths);
+			$isListGroup = isset($listGroupPaths[$path]);
 			$heuristicType = DiscoveredField::heuristicDataType(NULL, DiscoveredField::ROLE_GROUP, $isListGroup);
 			$fields[] = new DiscoveredField(
 				path       : $path,
@@ -430,18 +431,26 @@ final class SchemaDiscoveryService {
 	}
 
 	/**
-	 * @param   array<string, string>  $leafPaths
+	 * Группы, у которых есть потомки-листы (один проход по путям).
+	 *
+	 * @param   list<string>  $leafPaths
+	 *
+	 * @return array<string, true>
 	 */
-	private function pathHasListChildren(string $groupPath, array $leafPaths): bool {
-		$prefix = $groupPath . '.';
+	private function listGroupPaths(array $leafPaths): array {
+		$out = [];
 
-		foreach(array_keys($leafPaths) as $leafPath) {
-			if(str_starts_with($leafPath, $prefix)) {
-				return true;
+		foreach($leafPaths as $leafPath) {
+			$parts = explode('.', $leafPath);
+			$prefix = '';
+
+			for($i = 0, $n = count($parts) - 1; $i < $n; $i++) {
+				$prefix = $prefix === ''? $parts[$i] : $prefix . '.' . $parts[$i];
+				$out[$prefix] = true;
 			}
 		}
 
-		return false;
+		return $out;
 	}
 
 }

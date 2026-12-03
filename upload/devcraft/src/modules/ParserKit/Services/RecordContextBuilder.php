@@ -327,7 +327,9 @@ final class RecordContextBuilder {
 		$matches = [];
 
 		foreach(array_keys($listPaths) as $name) {
-			if(str_contains($name, '.') || array_key_exists($name, $tree) || $this->containsNestedList($name, $listPaths)) {
+			// Вложенные списки (query.network и т.п.) не мешают: после обёртки wrapAssocLists
+			// приведёт их к виду списка. Раньше containsNestedList блокировал hoist → alias пустые.
+			if(str_contains($name, '.') || array_key_exists($name, $tree)) {
 				continue;
 			}
 
@@ -402,11 +404,9 @@ final class RecordContextBuilder {
 		$paths = array_keys($listPaths);
 		usort($paths, static fn(string $a, string $b): int => substr_count($a, '.') <=> substr_count($b, '.'));
 
+		// Сначала короткие пути (query), потом вложенные (query.network).
+		// Раньше containsNestedList пропускал родителя → assoc вместо списка → alias NULL.
 		foreach($paths as $path) {
-			if($this->containsNestedList($path, $listPaths)) {
-				continue;
-			}
-
 			$this->wrapAssocAt($tree, explode('.', $path));
 		}
 	}

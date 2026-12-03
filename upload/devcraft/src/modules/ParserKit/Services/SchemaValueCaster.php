@@ -98,35 +98,75 @@ final class SchemaValueCaster {
 			return $value;
 		}
 
+		if($value instanceof \DateTimeInterface) {
+			return DateTimeImmutable::createFromInterface($value);
+		}
+
 		if($value === NULL || $value === '') {
 			return NULL;
 		}
 
-		$str = trim((string) $value);
+		return self::parseDateString(trim((string) $value), $withTime);
+	}
+
+	/**
+	 * Гибкий разбор даты для каста схемы и фильтра Twig |date.
+	 * В т.ч. формат доноров вроде Oct/11/2019 (M/d/Y).
+	 */
+	public static function parseDateString(string $str, bool $withTime = true): ?DateTimeImmutable {
+		$str = trim($str);
 
 		if($str === '') {
 			return NULL;
 		}
 
-		$formats = $withTime
-			? ['!Y-m-d H:i:s', '!Y-m-d\TH:i:sP', '!Y-m-d H:i', '!d.m.Y H:i:s', '!d.m.Y H:i']
-			: ['!Y-m-d', '!d.m.Y'];
+		$formats = [
+			'!Y-m-d H:i:s',
+			'!Y-m-d\TH:i:sP',
+			'!Y-m-d\TH:i:s',
+			'!Y-m-d H:i',
+			'!Y-m-d',
+			'!d.m.Y H:i:s',
+			'!d.m.Y H:i',
+			'!d.m.Y',
+			'!M/d/Y H:i:s',
+			'!M/d/Y H:i',
+			'!M/d/Y',
+			'!M j Y',
+			'!F j Y',
+		];
 
 		foreach($formats as $format) {
+			if(!$withTime && str_contains($format, 'H')) {
+				continue;
+			}
+
 			$dt = DateTimeImmutable::createFromFormat($format, $str);
 
-			if($dt !== false) {
-				return $dt;
+			if($dt === false) {
+				continue;
 			}
+
+			$errors = DateTimeImmutable::getLastErrors();
+
+			if(is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
+				continue;
+			}
+
+			return $dt;
 		}
 
 		$ts = strtotime($str);
 
-		if($ts !== false) {
-			return (new DateTimeImmutable())->setTimestamp($ts);
+		if($ts === false && preg_match('/^[A-Za-z]{3,}\/\d{1,2}\/\d{4}/', $str) === 1) {
+			$ts = strtotime(str_replace('/', ' ', $str));
 		}
 
-		return NULL;
+		if($ts === false) {
+			return NULL;
+		}
+
+		return (new DateTimeImmutable())->setTimestamp($ts);
 	}
 
 	/**

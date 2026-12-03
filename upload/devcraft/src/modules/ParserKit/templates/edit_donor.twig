@@ -23,68 +23,74 @@
 	<form id="parserkit-donor-form" method="post" action="#" data-donor-id="{{ item.id }}">
 		<input type="hidden" name="id" value="{{ item.id }}">
 		<div class="grid">
-			<div data-role="accordion" data-one-frame="false" id="parserkit-donor-sections">
-			<div class="frame active">
-				<div class="heading">{{ 'Донор'|trans }}</div>
-				<div class="content">
-			<div class="row">
-				<div class="cell-md-6">
-					<label>{{ 'Название'|trans }}</label>
-					<input type="text" name="name" data-role="input" value="{{ item.name }}" required>
-				</div>
-				<div class="cell-md-6">
-					<label>{{ 'Основной адрес'|trans }}</label>
-					<input type="text" name="url" id="parserkit-base-url" data-role="input" value="{{ item.url }}" required placeholder="https://api.example">
-					<small class="text-muted">{{ 'К нему дописывается путь схемы запроса. Пустой путь — запрос по этому адресу.'|trans }}</small>
-				</div>
+			{# Page Control: вкладки + «новая схема» как append-вкладка (JS). #}
+			<div class="parserkit-zones-bar mb-3">
+				<ul id="parserkit-donor-zones"
+					data-label-shell="{{ 'Общие сведения и доступ'|trans|e('html_attr') }}"
+					data-label-add="{{ 'Добавить схему запроса'|trans|e('html_attr') }}"></ul>
 			</div>
-			<div class="row mt-2">
-				<div class="cell-md-4">
-					<label>{{ 'User-Agent'|trans }}</label>
-					<select name="user_agent_mode" id="parserkit-ua-mode" data-role="select">
-						<option value="fixed" {% if item.user_agent_mode|default('fixed') == 'fixed' %}selected{% endif %}>{{ 'Свой / из настроек'|trans }}</option>
-						<option value="pool" {% if item.user_agent_mode|default('fixed') == 'pool' %}selected{% endif %}>{{ 'Случайный из пула'|trans }}</option>
-						<option value="fresh" {% if item.user_agent_mode|default('fixed') == 'fresh' %}selected{% endif %}>{{ 'Свежий с API'|trans }}</option>
-					</select>
-				</div>
-				<div class="cell-md-8" id="parserkit-ua-custom-wrap">
-					<label>{{ 'Своя строка User-Agent'|trans }}</label>
-					<div class="d-flex flex-align-center">
-						<input type="text" name="user_agent_custom" id="parserkit-ua-custom" data-role="input" class="flex-fill mr-2" value="{{ item.user_agent_custom|default('') }}" placeholder="{{ 'Пусто — взять из настроек модуля'|trans }}">
-						{% if ua_can_generate %}
-							<button type="button" class="button small" id="parserkit-ua-generate-into">{{ 'Сгенерировать'|trans }}</button>
-						{% endif %}
+
+			<div id="parserkit-zone-shell">
+				<div data-role="accordion" data-one-frame="false" id="parserkit-donor-shell-sections">
+					<div class="frame active">
+						<div class="heading">{{ 'Донор'|trans }}</div>
+						<div class="content">
+					<div class="row">
+						<div class="cell-md-6">
+							<label>{{ 'Название'|trans }}</label>
+							<input type="text" name="name" data-role="input" value="{{ item.name }}" required>
+						</div>
+						<div class="cell-md-6">
+							<label>{{ 'Основной адрес'|trans }}</label>
+							<input type="text" name="url" id="parserkit-base-url" data-role="input" value="{{ item.url }}" required placeholder="https://api.example">
+							<small class="text-muted">{{ 'К нему дописывается путь схемы запроса. Пустой путь — запрос по этому адресу.'|trans }}</small>
+						</div>
 					</div>
-					{% if not ua_can_generate %}
-						<small class="text-muted">{{ 'Нет ключа API в настройках — впишите строку вручную.'|trans }}</small>
-					{% endif %}
-				</div>
-			</div>
-			<div class="row mt-2">
-				<div class="cell-12">
-					<input type="checkbox" data-role="checkbox" data-style="2" name="active" value="1" {% if item.active %}checked{% endif %} data-caption="{{ 'Активно'|trans }}">
-					<input type="checkbox" data-role="checkbox" data-style="2" name="allow_all_records" value="1" {% if item.allow_all_records %}checked{% endif %} data-caption="{{ 'Разрешить все записи списка'|trans }}">
-				</div>
-			</div>
+					<div class="row mt-2">
+						<div class="cell-md-4">
+							<label>{{ 'User-Agent'|trans }}</label>
+							<select name="user_agent_mode" id="parserkit-ua-mode" data-role="select">
+								<option value="fixed" {% if item.user_agent_mode|default('fixed') == 'fixed' %}selected{% endif %}>{{ 'Свой / из настроек'|trans }}</option>
+								<option value="pool" {% if item.user_agent_mode|default('fixed') == 'pool' %}selected{% endif %}>{{ 'Случайный из пула'|trans }}</option>
+								<option value="fresh" {% if item.user_agent_mode|default('fixed') == 'fresh' %}selected{% endif %}>{{ 'Свежий с API'|trans }}</option>
+							</select>
+						</div>
+						<div class="cell-md-8" id="parserkit-ua-custom-wrap">
+							<label>{{ 'Своя строка User-Agent'|trans }}</label>
+							<div class="d-flex flex-align-center">
+								<input type="text" name="user_agent_custom" id="parserkit-ua-custom" data-role="input" class="flex-fill mr-2" value="{{ item.user_agent_custom|default('') }}" placeholder="{{ 'Пусто — взять из настроек модуля'|trans }}">
+								{% if ua_can_generate %}
+									<button type="button" class="button small" id="parserkit-ua-generate-into">{{ 'Сгенерировать'|trans }}</button>
+								{% endif %}
+							</div>
+							{% if not ua_can_generate %}
+								<small class="text-muted">{{ 'Нет ключа API в настройках — впишите строку вручную.'|trans }}</small>
+							{% endif %}
+						</div>
+					</div>
+					<div class="row mt-2">
+						<div class="cell-12">
+							<input type="checkbox" data-role="checkbox" data-style="2" name="active" value="1" {% if item.active %}checked{% endif %} data-caption="{{ 'Активно'|trans }}">
+							<input type="checkbox" data-role="checkbox" data-style="2" name="allow_all_records" value="1" {% if item.allow_all_records %}checked{% endif %} data-caption="{{ 'Разрешить все записи списка'|trans }}">
+						</div>
+					</div>
+						</div>
+					</div>
+
+					<div class="frame">
+						<div class="heading">{{ 'Способы входа'|trans }}</div>
+						<div class="content">
+					<p class="text-small text-muted">{{ 'Включённые способы идут в порядке карточек. Без галки берётся первый. С галкой — случайный среди включённых. При отказе берётся следующий.'|trans }}</p>
+					<input type="checkbox" data-role="checkbox" data-style="2" id="parserkit-auth-random" value="1" {% if shell.auth.random %}checked{% endif %} data-caption="{{ 'Случайный способ среди включённых'|trans }}">
+					<div id="parserkit-auth-list" class="mt-3"></div>
+					<button type="button" class="button small mt-2" id="parserkit-auth-add">{{ 'Добавить способ входа'|trans }}</button>
+						</div>
+					</div>
 				</div>
 			</div>
 
-			<div class="frame">
-				<div class="heading">{{ 'Способы входа'|trans }}</div>
-				<div class="content">
-			<p class="text-small text-muted">{{ 'Включённые способы идут в порядке карточек. Без галки берётся первый. С галкой — случайный среди включённых. При отказе берётся следующий.'|trans }}</p>
-			<input type="checkbox" data-role="checkbox" data-style="2" id="parserkit-auth-random" value="1" {% if shell.auth.random %}checked{% endif %} data-caption="{{ 'Случайный способ среди включённых'|trans }}">
-			<div id="parserkit-auth-list" class="mt-3"></div>
-			<button type="button" class="button small mt-2" id="parserkit-auth-add">{{ 'Добавить способ входа'|trans }}</button>
-				</div>
-			</div>
-
-			<div class="frame active">
-				<div class="heading">{{ 'Схемы запроса'|trans }}</div>
-				<div class="content">
-			<ul id="parserkit-schema-tabs" class="mb-2"></ul>
-			<button type="button" class="button small mb-3" id="parserkit-schema-add">{{ 'Добавить схему запроса'|trans }}</button>
-			<div id="parserkit-schema-editor">
+			<div id="parserkit-zone-schema" style="display: none;">
+				<div id="parserkit-schema-editor">
 					<div data-role="accordion" data-one-frame="false" id="parserkit-schema-accordion">
 						<div class="frame active" data-acc="card">
 							<div class="heading">{{ 'Название и адрес'|trans }}</div>
@@ -203,30 +209,30 @@
 						<button type="button" class="button alert" id="parserkit-schema-delete">{{ 'Удалить схему запроса'|trans }}</button>
 					</div>
 				</div>
-				</div>
-			</div>
 
-			<div class="frame">
-				<div class="heading">{{ 'Найденные поля'|trans }}</div>
-				<div class="content">
-					<ul id="parserkit-schema-table" data-role="listview" data-view="table"></ul>
+				<hr class="my-4">
+				<h5 class="mt-0">{{ 'Опрос и найденные поля'|trans }}</h5>
+				<ul id="parserkit-schema-table" data-role="listview" data-view="table"></ul>
+				<div class="row mt-3">
+					<div class="cell-12">
+						<button type="button" class="button secondary" id="parserkit-donor-probe" {% if not item.id %}disabled{% endif %}>{{ 'Опросить схему'|trans }}</button>
+						<button type="button" class="button alert" id="parserkit-reset-schema-btn" {% if not item.id %}disabled{% endif %}>{{ 'Сбросить схему'|trans }}</button>
+						{% if not item.id %}
+							<p class="text-small text-muted mt-2 mb-0">{{ 'Опрос и сброс станут доступны после сохранения донора.'|trans }}</p>
+						{% endif %}
+					</div>
 				</div>
-			</div>
 			</div>
 
 			<div class="row mt-3">
 				<div class="cell-12">
 					<button type="submit" class="button primary">{{ 'Сохранить'|trans }}</button>
-					<button type="button" class="button secondary" id="parserkit-donor-probe" {% if not item.id %}disabled{% endif %}>{{ 'Опросить схему'|trans }}</button>
-					<button type="button" class="button alert" id="parserkit-reset-schema-btn" {% if not item.id %}disabled{% endif %}>{{ 'Сбросить схему'|trans }}</button>
-					{% if not item.id %}
-						<p class="text-small text-muted mt-2 mb-0">{{ 'Опрос и сброс станут доступны после сохранения донора.'|trans }}</p>
-					{% endif %}
 				</div>
 			</div>
 		</div>
 	</form>
 </div>
 
-<script type="application/json" id="parserkit-shell-json">{{ shell|json_encode|raw }}</script>
-<script type="application/json" id="parserkit-param-fields-json">{{ shell.param_fields|default([])|json_encode|raw }}</script>
+{# JSON_HEX_TAG/AMP: без XSS через </script>, при этом JSON.parse остаётся валидным #}
+<script type="application/json" id="parserkit-shell-json">{{ shell|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+<script type="application/json" id="parserkit-param-fields-json">{{ shell.param_fields|default([])|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>

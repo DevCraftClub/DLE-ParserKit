@@ -11,6 +11,7 @@ use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\RequestSchema;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
+use DevCraft\Modules\ParserKit\Services\ConfigExchange;
 use DevCraft\Modules\ParserKit\Services\NewsFormFieldCatalog;
 use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentGeneratorFactory;
 use Throwable;
@@ -32,7 +33,7 @@ final class EditDonorPage extends AbstractPage {
 		$this->addBreadcrumb($item? __('Редактирование') : __('Новый донор'));
 
 		$schemas  = $this->viewSchemas($item);
-		$pool     = $item?->authPool() ?? ['random' => false, 'methods' => []];
+		$pool     = (new ConfigExchange())->publicPool($item?->authPool() ?? ['random' => false, 'methods' => []]);
 		$config = DataManager::getConfig(ParserKitIdentity::code());
 		$config = is_array($config)? $config : [];
 

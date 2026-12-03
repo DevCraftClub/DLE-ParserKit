@@ -119,7 +119,9 @@ final class DonorRequestBuilder {
 	}
 
 	/**
-	 * Строки тела становятся одним объектом JSON. Битый вложенный JSON не отправляется.
+	 * Строки тела становятся одним объектом JSON.
+	 * Одно поле типа `json` уходит корнем (без обёртки по имени) — иначе JSON-RPC видит `{"body":{…}}` и отвечает Invalid Request.
+	 * Битый вложенный JSON не отправляется.
 	 *
 	 * @param   list<array{name?:string,type?:string,value?:string,source?:string}>  $rows
 	 * @param   array<string, mixed>                                                  $formFields
@@ -127,6 +129,8 @@ final class DonorRequestBuilder {
 	 */
 	public function bodyString(array $rows, string $searchPhrase, array $formFields = [], ?array $authMethod = NULL): ?string {
 		$object = [];
+		$soloJsonKey = NULL;
+		$jsonRowCount = 0;
 
 		foreach($rows as $row) {
 			if(!is_array($row)) {
@@ -140,16 +144,40 @@ final class DonorRequestBuilder {
 			}
 
 			$object[$name] = $this->bodyValue($row, $searchPhrase, $formFields);
+
+			if((string) ($row['type'] ?? '') === 'json') {
+				$jsonRowCount++;
+				$soloJsonKey = $name;
+			}
 		}
 
 		$overlay = $authMethod === NULL? NULL : (new DonorRequestAuth())->bodyField($authMethod);
 
-		if($overlay !== NULL) {
-			$object[$overlay['name']] = $overlay['value'];
-		}
-
 		if($object === []) {
 			return NULL;
+		}
+
+		// Одно JSON-поле → корень тела (JSON-RPC и т.п.); auth вливаем в объект, не оборачиваем.
+		if($jsonRowCount === 1 && $soloJsonKey !== NULL && count($object) === 1 && array_key_exists($soloJsonKey, $object)) {
+			$root = $object[$soloJsonKey];
+
+			if(is_array($root) && $overlay !== NULL) {
+				$root[$overlay['name']] = $overlay['value'];
+			}
+
+			if(is_array($root) || $overlay === NULL) {
+				return (string) json_encode($root, JSON_UNESCAPED_UNICODE);
+			}
+
+			// Скалярный JSON + auth: запасная обёртка по имени поля и auth.
+			return (string) json_encode([
+				$soloJsonKey     => $root,
+				$overlay['name'] => $overlay['value'],
+			], JSON_UNESCAPED_UNICODE);
+		}
+
+		if($overlay !== NULL) {
+			$object[$overlay['name']] = $overlay['value'];
 		}
 
 		return (string) json_encode($object, JSON_UNESCAPED_UNICODE);
@@ -216,36 +244,36 @@ final class DonorRequestBuilder {
 	}
 
 	/**
+	 * Замена маркера в том же массиве (без сборки второго дерева `$out`).
+	 *
 	 * @param   mixed  $node
 	 *
 	 * @return mixed
 	 */
 	private function replaceSearchSentinel(mixed $node, string $sentinel, string $searchPhrase): mixed {
-		if(is_string($node)) {
-			if($node === $sentinel) {
-				return is_numeric($searchPhrase) && !str_contains($searchPhrase, 'e') && !str_contains($searchPhrase, 'E')
-					? $searchPhrase + 0
-					: $searchPhrase;
+		if(is_array($node)) {
+			foreach($node as $key => $child) {
+				$node[$key] = $this->replaceSearchSentinel($child, $sentinel, $searchPhrase);
 			}
 
-			if(!str_contains($node, $sentinel)) {
-				return $node;
-			}
-
-			return str_replace($sentinel, $searchPhrase, $node);
-		}
-
-		if(!is_array($node)) {
 			return $node;
 		}
 
-		$out = [];
-
-		foreach($node as $key => $child) {
-			$out[$key] = $this->replaceSearchSentinel($child, $sentinel, $searchPhrase);
+		if(!is_string($node)) {
+			return $node;
 		}
 
-		return $out;
+		if($node === $sentinel) {
+			return is_numeric($searchPhrase) && !str_contains($searchPhrase, 'e') && !str_contains($searchPhrase, 'E')
+				? $searchPhrase + 0
+				: $searchPhrase;
+		}
+
+		if(!str_contains($node, $sentinel)) {
+			return $node;
+		}
+
+		return str_replace($sentinel, $searchPhrase, $node);
 	}
 
 	private function substitute(?string $text, string $token, string $replacement): ?string {

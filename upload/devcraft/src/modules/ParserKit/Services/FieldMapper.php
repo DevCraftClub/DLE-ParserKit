@@ -8,6 +8,8 @@ use DevCraft\Core\Support\DleDataService;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\Services\Dto\NewsDraft;
 use DevCraft\Modules\ParserKit\Services\Dto\Record;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Throwable;
 use Twig\Environment;
 use Twig\Extension\SandboxExtension;
@@ -15,6 +17,7 @@ use Twig\Loader\ArrayLoader;
 use Twig\Runtime\EscaperRuntime;
 use Twig\RuntimeLoader\RuntimeLoaderInterface;
 use Twig\Sandbox\SecurityPolicy;
+use Twig\TwigFilter;
 
 /**
  * Применение field_graph к полям новости DLE через Twig-песочницу.
@@ -78,6 +81,9 @@ final class FieldMapper {
 			$xfields = [];
 		}
 
+		$twigReady = $this->stringsForTwig($twigContext);
+		$twigReady['_pk_xfields'] = $xfields;
+
 		foreach($mappings as $mapping) {
 			if(!is_array($mapping)) {
 				continue;
@@ -90,7 +96,13 @@ final class FieldMapper {
 			}
 
 			$expr = (string) ($mapping['expr'] ?? '');
-			[$value, $warning] = $this->renderExpr($expr, $twigContext);
+			$twigReady['_pk_target'] = $target;
+			[$value, $warning] = $this->renderExpr($expr, $twigReady, false);
+
+			if($warning === NULL && $value !== '') {
+				$value = $this->sanitizeProposed($target, $value, $xfields);
+			}
+
 			$remote = $warning === NULL && RemoteFileIngest::isRemoteFileValue($target, $value, $xfields);
 			$current = trim((string) ($formSnapshot[$target] ?? ''));
 			$status = self::classify($current, $value, $warning, $remote);
@@ -185,10 +197,11 @@ final class FieldMapper {
 
 	/**
 	 * @param   array<string, mixed>  $twigContext
+	 * @param   bool                  $prepare  true — прогнать stringsForTwig; false — контекст уже готов
 	 *
 	 * @return array{0:string,1:?string}
 	 */
-	public function renderExpr(string $expr, array $twigContext): array {
+	public function renderExpr(string $expr, array $twigContext, bool $prepare = true): array {
 		$expr = trim($expr);
 
 		if($expr === '') {
@@ -197,13 +210,85 @@ final class FieldMapper {
 
 		try {
 			$loader = new ArrayLoader(['expr' => $this->quoteUnsafePathSegments($expr)]);
-			$value = trim($this->twigEnvironment($loader)->render('expr', $this->stringsForTwig($twigContext)));
+			$context = $prepare? $this->stringsForTwig($twigContext) : $twigContext;
+			$value = trim($this->twigEnvironment($loader)->render('expr', $context));
 			$value = str_replace(['{new_line}', '{nl}', '{br}'], "\n", $value);
+			// Битый HTML от доноров: закрывающий br не бывает — это перевод строки.
+			$value = preg_replace('#</br\s*>#i', '<br>', $value) ?? $value;
 
 			return [$value, NULL];
-		} catch(Throwable $e) {
-			return ['', $e->getMessage()];
+		} catch(Throwable) {
+			return ['', __('Ошибка выражения')];
 		}
+	}
+
+	/**
+	 * Текст новости — HTML по allowlist; обычные поля — без тегов.
+	 *
+	 * @param   array<string, mixed>  $xfields
+	 */
+	private function sanitizeProposed(string $target, string $value, array $xfields): string {
+		if($this->allowsHtml($target, $xfields)) {
+			$allowed = '<p><br><br/><b><strong><i><em><u><ul><ol><li><a><h2><h3><h4><blockquote><span><div>';
+
+			return trim($this->scrubHtmlAttributes(strip_tags($value, $allowed)));
+		}
+
+		return trim(html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+	}
+
+	/**
+	 * Убирает on* и опасные схемы в href/src (strip_tags атрибуты не трогает).
+	 */
+	private function scrubHtmlAttributes(string $html): string {
+		$html = preg_replace('/\s+on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/iu', '', $html) ?? $html;
+		$html = preg_replace('/\s+style\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/iu', '', $html) ?? $html;
+
+		return preg_replace_callback(
+			'/\s(href|src)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/iu',
+			static function(array $m): string {
+				$attr = strtolower($m[1]);
+				$raw = $m[2] !== ''? $m[2] : ($m[3] !== ''? $m[3] : ($m[4] ?? ''));
+				$val = trim(html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+				if($val === '' || preg_match('~^\s*(javascript|vbscript|data)\s*:~i', $val) === 1) {
+					return '';
+				}
+
+				$safeScheme = preg_match('~^(https?:|mailto:|/|#|\./)~i', $val) === 1;
+				$safeRel = preg_match('~^[A-Za-z0-9][A-Za-z0-9_./?#&=%-]*$~', $val) === 1;
+
+				if(!$safeScheme && !$safeRel) {
+					return '';
+				}
+
+				return ' ' . $attr . '="' . htmlspecialchars($val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+			},
+			$html,
+		) ?? $html;
+	}
+
+	/**
+	 * @param   array<string, mixed>  $xfields
+	 */
+	private function allowsHtml(string $target, array $xfields): bool {
+		if(in_array($target, ['short_story', 'full_story', 'descr'], true)) {
+			return true;
+		}
+
+		if(!str_starts_with($target, 'xfields.')) {
+			return false;
+		}
+
+		$meta = $xfields[substr($target, 8)] ?? NULL;
+
+		if(!is_array($meta)) {
+			return false;
+		}
+
+		$type = (string) ($meta['type'] ?? $meta['typefield'] ?? '');
+
+		return $type === 'textarea' || $type === 'htmljs';
 	}
 
 	/**
@@ -298,11 +383,12 @@ final class FieldMapper {
 	}
 
 	private function isPathChar(string $expr, int $offset): bool {
-		if($offset >= strlen($expr)) {
+		if($offset < 0 || $offset >= strlen($expr)) {
 			return false;
 		}
 
-		return preg_match('/^[\p{L}\p{N}_@#:\-]/u', substr($expr, $offset)) === 1;
+		// \G + offset: без копирования хвоста строки (substr).
+		return preg_match('/\G[\p{L}\p{N}_@#:\-]/u', $expr, $m, 0, $offset) === 1;
 	}
 
 	private function stringsForTwig(mixed $value): mixed {
@@ -321,6 +407,66 @@ final class FieldMapper {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Twig |formatDate: разобрать строку даты и вывести в нужном виде.
+	 * Формат вывода по умолчанию — $config['timestamp_active'] (как у новостей DLE).
+	 * Второй аргумент — явный формат исходной строки (createFromFormat), если авторазбор не подходит.
+	 */
+	public static function twigFormatDate(mixed $value, ?string $format = NULL, ?string $fromFormat = NULL): string {
+		if($value instanceof DateTimeInterface) {
+			$dt = DateTimeImmutable::createFromInterface($value);
+		} elseif(is_int($value) || (is_string($value) && ctype_digit($value))) {
+			$dt = (new DateTimeImmutable())->setTimestamp((int) $value);
+		} elseif(is_string($value) && trim($value) !== '') {
+			$raw = trim($value);
+			$from = $fromFormat !== NULL? trim($fromFormat) : '';
+			$dt = NULL;
+
+			if($from !== '') {
+				$parsed = DateTimeImmutable::createFromFormat('!' . ltrim($from, '!'), $raw);
+
+				if($parsed !== false) {
+					$errors = DateTimeImmutable::getLastErrors();
+
+					if(!is_array($errors) || (($errors['warning_count'] ?? 0) === 0 && ($errors['error_count'] ?? 0) === 0)) {
+						$dt = $parsed;
+					}
+				}
+			}
+
+			if($dt === NULL) {
+				$dt = SchemaValueCaster::parseDateString($raw);
+			}
+
+			if($dt === NULL) {
+				return '';
+			}
+		} else {
+			return '';
+		}
+
+		$out = $format !== NULL? trim($format) : '';
+
+		if($out === '') {
+			$out = self::defaultDateFormat();
+		}
+
+		return $dt->format($out);
+	}
+
+	/** Формат даты новостей DLE: $config['timestamp_active']. */
+	public static function defaultDateFormat(): string {
+		global $config;
+
+		$fromConfig = '';
+
+		if(is_array($config ?? NULL)) {
+			$fromConfig = trim((string) ($config['timestamp_active'] ?? ''));
+		}
+
+		return $fromConfig !== ''? $fromConfig : 'j-m-Y, H:i';
 	}
 
 	public static function flattenPrintedList(array $value): string {
@@ -345,18 +491,23 @@ final class FieldMapper {
 
 	private function twigEnvironment(ArrayLoader $loader): Environment {
 		if($this->twig === NULL) {
+			// Без автоэкранирования: описание донора часто с <br>/<p> для TinyMCE.
+			// Песочница режет опасные теги/фильтры; при нужде — явный |escape.
 			$twig = new Environment($loader, [
-				'autoescape' => 'html',
+				'autoescape' => false,
 				'debug'      => false,
 			]);
 			$policy = new SecurityPolicy(
-				['if', 'for', 'set'],
-				['escape', 'default', 'date'],
+				['if', 'for', 'set', 'split', 'break'],
+				['escape', 'e', 'default', 'date', 'formatDate'],
 				[],
 				[],
 				[],
 			);
 			$twig->addExtension(new SandboxExtension($policy, true));
+			$twig->addTokenParser(new SplitTokenParser());
+			$twig->addTokenParser(new BreakTokenParser());
+			$twig->addFilter(new TwigFilter('formatDate', [self::class, 'twigFormatDate']));
 			$twig->addRuntimeLoader(new class implements RuntimeLoaderInterface {
 				public function load(string $class): ?object {
 					if($class !== EscaperRuntime::class) {

@@ -7,7 +7,7 @@ namespace DevCraft\Modules\ParserKit\Services;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\Models\RequestSchema;
-use RuntimeException;
+use InvalidArgumentException;
 
 /**
  * Файл настроек донора или шаблона. Ключи доступа в файл не входят.
@@ -52,10 +52,19 @@ final class ConfigExchange {
 	}
 
 	/**
+	 * Схемы из полей старого донора (если строк requestSchemas ещё нет).
+	 *
 	 * @return list<RequestSchema>
 	 */
 	private function legacySchemas(Donor $donor): array {
-		return [];
+		$payloads = RequestSchemaLegacyCopy::schemasFromLegacy([
+			'url' => $donor->url,
+		]);
+
+		return array_map(
+			fn(array $row): RequestSchema => $this->schemaFromArray($row),
+			$payloads,
+		);
 	}
 
 	/**
@@ -69,18 +78,155 @@ final class ConfigExchange {
 			'cardinality'          => $s->cardinality,
 			'endpoint'             => $s->endpoint,
 			'http_method'          => $s->http_method,
-			'request_params'       => $s->requestParams(),
-			'request_headers'      => $s->requestHeaders(),
-			'body_rows'            => $s->bodyRows(),
+			'request_params'       => $this->publicSchemaRows($s->requestParams()),
+			'request_headers'      => $this->publicSchemaRows($s->requestHeaders()),
+			'body_rows'            => $this->publicSchemaRows($s->bodyRows()),
 			'search_source'        => $s->search_source,
 			'search_schema_prefix' => $s->search_schema_prefix,
 			'search_default'       => $s->search_default ?? '',
 			'primary_key_path'     => $s->primary_key_path ?? '',
 			'list_node'            => $s->list_node,
-			'schema'               => $s->schemaFields(),
-			'sample_record'        => $s->sampleTree(),
+			'schema'               => $this->publicSchemaFields($s->schemaFields()),
+			'sample_record'        => $this->scrubSampleRecord($s->sampleTree()),
 			'last_probe_status'    => $s->last_probe_status,
 		];
+	}
+
+	/**
+	 * Образец опроса в файле выгрузки — без секретных ключей (импорт всё равно обнуляет).
+	 *
+	 * @param   array<string, mixed>|null  $tree
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function scrubSampleRecord(?array $tree): ?array {
+		if($tree === NULL) {
+			return NULL;
+		}
+
+		$scrubbed = $this->scrubStructuredValue($tree);
+
+		return is_array($scrubbed)? $scrubbed : [];
+	}
+
+	/**
+	 * Поля схемы в выгрузке: пути сохранить, sample у секретных путей/подписей обнулить.
+	 *
+	 * @param   list<array<string, mixed>>  $fields
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	private function publicSchemaFields(array $fields): array {
+		foreach($fields as $i => $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			$path  = strtolower(trim((string) ($row['path'] ?? '')));
+			$label = strtolower(trim((string) ($row['label'] ?? '')));
+			$leaf  = $path;
+
+			if($path !== '' && str_contains($path, '.')) {
+				$leaf = substr($path, (int) strrpos($path, '.') + 1);
+			}
+
+			if(
+				($path !== '' && $this->isSecretLabel($path))
+				|| ($leaf !== '' && $this->isSecretLabel($leaf))
+				|| ($label !== '' && $this->isSecretLabel($label))
+			) {
+				$fields[$i]['sample'] = NULL;
+			}
+		}
+
+		return $fields;
+	}
+
+	/**
+	 * Убирает значения секретных ключей из рядов параметров/заголовков/тела.
+	 *
+	 * @param   list<array<string, mixed>>  $rows
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	private function publicSchemaRows(array $rows): array {
+		foreach($rows as $i => $row) {
+			if(!is_array($row)) {
+				continue;
+			}
+
+			foreach(self::SECRET_KEYS as $key) {
+				if(array_key_exists($key, $row)) {
+					$rows[$i][$key] = is_array($row[$key])? [] : '';
+				}
+			}
+
+			$label = strtolower(trim((string) (
+				$row['name']
+				?? $row['header_name']
+				?? $row['param_name']
+				?? $row['field_name']
+				?? ''
+			)));
+
+			if($label !== '' && $this->isSecretLabel($label)) {
+				if(array_key_exists('value', $rows[$i])) {
+					$rows[$i]['value'] = is_array($rows[$i]['value'] ?? NULL)? [] : '';
+				}
+			} elseif(array_key_exists('value', $rows[$i])) {
+				// JSON/структуры в значении — вычистить вложенные секретные ключи.
+				$rows[$i]['value'] = $this->scrubStructuredValue($rows[$i]['value']);
+			}
+		}
+
+		return $rows;
+	}
+
+	private function isSecretLabel(string $label): bool {
+		return preg_match('/(api[_-]?key|token|secret|password|authorization|auth)/', $label) === 1;
+	}
+
+	/**
+	 * Рекурсивная очистка секретных ключей в массивах и JSON-строках.
+	 */
+	private function scrubStructuredValue(mixed $value): mixed {
+		if(is_array($value)) {
+			$out = [];
+
+			foreach($value as $key => $child) {
+				if($this->isSecretLabel(strtolower((string) $key)) || in_array((string) $key, self::SECRET_KEYS, true)) {
+					$out[$key] = is_array($child)? [] : '';
+					continue;
+				}
+
+				$out[$key] = $this->scrubStructuredValue($child);
+			}
+
+			return $out;
+		}
+
+		if(!is_string($value)) {
+			return $value;
+		}
+
+		$trim = trim($value);
+
+		if($trim === '' || ($trim[0] !== '{' && $trim[0] !== '[')) {
+			return $value;
+		}
+
+		$decoded = json_decode($trim, true);
+
+		if(!is_array($decoded)) {
+			return $value;
+		}
+
+		$json = json_encode(
+			$this->scrubStructuredValue($decoded),
+			JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+		);
+
+		return is_string($json)? $json : '';
 	}
 
 	/**
@@ -148,13 +294,13 @@ final class ConfigExchange {
 		}
 
 		if($raw === []) {
-			throw new RuntimeException(__('Файл пустой или повреждён'));
+			throw new InvalidArgumentException(__('Файл пустой или повреждён'));
 		}
 
 		$kind = (string) ($raw['kind'] ?? '');
 
 		if($kind !== self::KIND_DONOR && $kind !== self::KIND_TEMPLATE) {
-			throw new RuntimeException(__('В файле нет настроек донора или шаблона'));
+			throw new InvalidArgumentException(__('В файле нет настроек донора или шаблона'));
 		}
 
 		return $raw;
@@ -165,7 +311,7 @@ final class ConfigExchange {
 	 */
 	public function requireKind(array $file, string $kind): void {
 		if((string) ($file['kind'] ?? '') !== $kind) {
-			throw new RuntimeException(
+			throw new InvalidArgumentException(
 				$kind === self::KIND_DONOR
 					? __('Нужен файл донора')
 					: __('Нужен файл шаблона'),
@@ -222,7 +368,7 @@ final class ConfigExchange {
 		$url = trim((string) ($file['url'] ?? ''));
 
 		if($name === '' || $url === '') {
-			throw new RuntimeException(__('В файле нет названия или адреса списка'));
+			throw new InvalidArgumentException(__('В файле нет названия или адреса списка'));
 		}
 
 		$donor->name = $name;
@@ -270,15 +416,70 @@ final class ConfigExchange {
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function keepPoolSecrets(array $pool, array $stored): array {
+	public function keepPoolSecrets(array $pool, array $stored): array {
 		$methods = $pool['methods'] ?? [];
-		$storedMethods = $stored['methods'] ?? [];
+		$storedMethods = [];
+
+		foreach($stored['methods'] ?? [] as $storedMethod) {
+			if(is_array($storedMethod)) {
+				$storedMethods[] = $storedMethod;
+			}
+		}
+
+		$byId = [];
+		$byFingerprint = [];
+
+		foreach($storedMethods as $storedMethod) {
+			$id = trim((string) ($storedMethod['id'] ?? ''));
+
+			if($id !== '') {
+				$byId[$id] = $storedMethod;
+			}
+
+			$fp = $this->authFingerprint($storedMethod);
+
+			if($fp === '') {
+				continue;
+			}
+
+			// Коллизия отпечатков — уникальное сопоставление по fp недоступно.
+			if(array_key_exists($fp, $byFingerprint)) {
+				$byFingerprint[$fp] = false;
+
+				continue;
+			}
+
+			$byFingerprint[$fp] = $storedMethod;
+		}
 
 		foreach($methods as $i => $method) {
-			foreach(self::SECRET_KEYS as $key) {
-				$storedValue = (string) ($storedMethods[$i][$key] ?? '');
+			if(!is_array($method)) {
+				continue;
+			}
 
-				if($storedValue !== '') {
+			$match = NULL;
+			$id = trim((string) ($method['id'] ?? ''));
+
+			if($id !== '' && isset($byId[$id])) {
+				$match = $byId[$id];
+			} else {
+				$fp = $this->authFingerprint($method);
+
+				// При коллизии отпечатка — только id; индексный запасной путь не используем.
+				if($fp !== '' && isset($byFingerprint[$fp]) && is_array($byFingerprint[$fp])) {
+					$match = $byFingerprint[$fp];
+				}
+			}
+
+			if(!is_array($match)) {
+				continue;
+			}
+
+			foreach(self::SECRET_KEYS as $key) {
+				$incoming = trim((string) ($method[$key] ?? ''));
+				$storedValue = (string) ($match[$key] ?? '');
+
+				if($incoming === '' && $storedValue !== '') {
 					$methods[$i][$key] = $storedValue;
 				}
 			}
@@ -287,6 +488,31 @@ final class ConfigExchange {
 		$pool['methods'] = $methods;
 
 		return $pool;
+	}
+
+	/**
+	 * Отпечаток способа входа без секретов: тип + поля назначения.
+	 *
+	 * @param   array<string, mixed>  $method
+	 */
+	public function authFingerprint(array $method): string {
+		$type = (string) ($method['type'] ?? '');
+
+		if($type === '' || $type === 'none') {
+			return '';
+		}
+
+		// Без UI-имени: переименование не ломает сопоставление секретов.
+		return implode('|', [
+			$type,
+			(string) ($method['token_url'] ?? ''),
+			(string) ($method['client_id'] ?? ''),
+			(string) ($method['scope'] ?? ''),
+			(string) ($method['param_name'] ?? ''),
+			(string) ($method['header_name'] ?? ''),
+			(string) ($method['field_name'] ?? ''),
+			(string) ($method['username'] ?? ''),
+		]);
 	}
 
 	/**
@@ -343,7 +569,7 @@ final class ConfigExchange {
 		$name = trim((string) ($file['name'] ?? ''));
 
 		if($name === '' || $donorId <= 0) {
-			throw new RuntimeException(__('В файле нет названия шаблона или донора'));
+			throw new InvalidArgumentException(__('В файле нет названия шаблона или донора'));
 		}
 
 		$template->donor_id = $donorId;
@@ -377,6 +603,9 @@ final class ConfigExchange {
 			foreach(self::SECRET_KEYS as $key) {
 				$methods[$i][$key] = '';
 			}
+
+			// Текст ошибки запроса не уезжает в выгрузку / публичный набор.
+			$methods[$i]['last_error'] = '';
 		}
 
 		$pool['methods'] = $methods;
