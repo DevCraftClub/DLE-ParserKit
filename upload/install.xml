@@ -11,28 +11,14 @@
 	<needplugin>DevCraft Admin</needplugin>
 	<mnotice>1</mnotice>
 	<mysqlinstall><![CDATA[INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
-VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1,2')
-ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png', allow_groups = '1,2';]]></mysqlinstall>
+VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlinstall>
 	<mysqlupgrade><![CDATA[INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
-VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1,2')
-ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png', allow_groups = '1,2';
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS request_params_json TEXT NOT NULL;
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS search_default VARCHAR(255) NULL DEFAULT NULL;
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS sample_record_json TEXT NULL;
-UPDATE {prefix}_parserkit_donors SET request_params_json = '[]' WHERE request_params_json IS NULL OR request_params_json = '';
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS http_method VARCHAR(8) NOT NULL DEFAULT 'GET';
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS request_headers_json TEXT NOT NULL;
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS request_body TEXT NULL DEFAULT NULL;
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS user_agent_mode VARCHAR(16) NOT NULL DEFAULT 'fixed';
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS user_agent_custom VARCHAR(512) NULL DEFAULT NULL;
-UPDATE {prefix}_parserkit_donors SET request_headers_json = '[]' WHERE request_headers_json IS NULL OR request_headers_json = '';
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS record_http_method VARCHAR(8) NOT NULL DEFAULT 'GET';
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS record_request_headers_json TEXT NOT NULL;
-ALTER TABLE {prefix}_parserkit_donors ADD COLUMN IF NOT EXISTS record_request_body TEXT NULL DEFAULT NULL;
-UPDATE {prefix}_parserkit_donors SET record_request_headers_json = '[]' WHERE record_request_headers_json IS NULL OR record_request_headers_json = '';]]></mysqlupgrade>
+VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlupgrade>
 	<mysqlenable><![CDATA[INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
-VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1,2')
-ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png', allow_groups = '1,2';]]></mysqlenable>
+VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlenable>
 	<mysqldisable><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';]]></mysqldisable>
 	<mysqldelete><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';
 DROP TABLE IF EXISTS {prefix}_parserkit_request_schemas;
@@ -40,17 +26,15 @@ DROP TABLE IF EXISTS {prefix}_parserkit_user_agents;
 DROP TABLE IF EXISTS {prefix}_parserkit_templates;
 DROP TABLE IF EXISTS {prefix}_parserkit_donors;]]></mysqldelete>
 	<phpinstall><![CDATA[]]></phpinstall>
-	<phpupgrade><![CDATA[require_once DLEPlugins::Check(ROOT_DIR . '/devcraft/init.php');
-if (class_exists('DevCraft\\Modules\\ParserKit\\Services\\RequestSchemaLegacyCopy')) {
-	DevCraft\Modules\ParserKit\Services\RequestSchemaLegacyCopy::copyIfNeeded();
-}]]></phpupgrade>
+	<phpupgrade><![CDATA[]]></phpupgrade>
 	<phpenable><![CDATA[]]></phpenable>
 	<phpdisable><![CDATA[]]></phpdisable>
 	<phpdelete><![CDATA[]]></phpdelete>
 	<notice><![CDATA[<ul><li><b>Ссылка на плагин</b>: <a href="https://devcraft.club/downloads/parserkit.0/" target="_blank">перейти</a></li><li><b>Документация</b>: <a href="https://readme.devcraft.club/latest/dev/parserkit/210.1.0/" target="_blank">перейти</a></li></ul>]]></notice>
 	<file name="engine/inc/addnews.php">
 		<operation action="before">
-			<searchcode><![CDATA[							 <div class="form-group">
+			<searchcode><![CDATA[
+										 <div class="form-group">
 							  <label class="control-label col-sm-2">{$lang['addnews_date']}</label>]]></searchcode>
 			<replacecode><![CDATA[
 HTML;
@@ -70,7 +54,8 @@ echo <<<HTML
 	</file>
 	<file name="engine/inc/editnews.php">
 		<operation action="before">
-			<searchcode><![CDATA[							<div class="form-group">
+			<searchcode><![CDATA[
+										<div class="form-group">
 							  <label class="control-label col-sm-2">{$lang['edit_edate']}</label>]]></searchcode>
 			<replacecode><![CDATA[
 HTML;

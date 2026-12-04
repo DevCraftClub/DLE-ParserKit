@@ -1,0 +1,25 @@
+---
+description: Схема сателлитов DevCraft — только Cycle ORM, без сырого DDL в install.xml
+alwaysApply: false
+globs:
+  - "**/install.xml"
+  - "**/devcraft/src/modules/**/Models/**/*.php"
+---
+
+# Схема сателлитов: Cycle ORM
+
+## MUST
+
+- Таблицы и колонки сателлита описывать **моделями Cycle** (`Models/` + атрибуты `#[Entity]` / `#[Column]`).
+- Эволюция схемы — через синхронизацию ORM / миграции DevCraft Admin, не через сырой SQL в `install.xml`.
+- В `<mysqlinstall>` / `<mysqlupgrade>` / `<mysqlenable>` для Admin-секций: `allow_groups` по умолчанию `'1'`; на `ON DUPLICATE KEY UPDATE` **не** затирать уже настроенные `allow_groups` (обновлять только title/descr/icon по необходимости).
+
+## MUST NOT
+
+- `ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS` и прочий MariaDB-only / сырой DDL для таблиц модуля в `install.xml`.
+- Дублировать схему и в entities, и в DDL плагина.
+
+## Исключения
+
+- `INSERT`/`DELETE` строк `admin_sections` и прочий учёт плагина DLE — допустимы.
+- `DROP TABLE` в `<mysqldelete>` при удалении плагина — допустим.
