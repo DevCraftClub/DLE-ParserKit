@@ -696,11 +696,18 @@ final class ProbeService {
 		string  $method = 'GET',
 		?string $body = NULL,
 	): string {
-		$currentUrl = $url;
-		$hopHeaders = $headers;
-		$buffer     = '';
+		$currentUrl   = $url;
+		$hopHeaders   = $headers;
+		$buffer       = '';
+		$deadlineNs   = hrtime(true) + max(1, $timeout) * 1_000_000_000;
 
 		for ($hop = 0; $hop <= 3; $hop++) {
+			$remainingSec = (int) max(1, (int) ceil(($deadlineNs - hrtime(true)) / 1_000_000_000));
+
+			if (hrtime(true) >= $deadlineNs) {
+				throw new \RuntimeException(__('Превышено время ожидания ответа'));
+			}
+
 			$blocked = $this->urlBlockReason($currentUrl);
 
 			if ($blocked !== NULL) {
@@ -723,8 +730,8 @@ final class ProbeService {
 			$opts = [
 				CURLOPT_RETURNTRANSFER => FALSE,
 				CURLOPT_FOLLOWLOCATION => FALSE,
-				CURLOPT_TIMEOUT        => $timeout,
-				CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
+				CURLOPT_TIMEOUT        => $remainingSec,
+				CURLOPT_CONNECTTIMEOUT => min(10, $remainingSec),
 				CURLOPT_USERAGENT      => $userAgent,
 				CURLOPT_HTTPHEADER     => $hopHeaders,
 				CURLOPT_SSL_VERIFYPEER => TRUE,

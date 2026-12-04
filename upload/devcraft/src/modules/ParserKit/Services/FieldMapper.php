@@ -29,7 +29,7 @@ final class FieldMapper {
 
 	private ?Environment $twig = NULL;
 
-	/** @var array<string, array<string, mixed>>|null C4: один раз за запрос */
+	/** @var array<string, array<string, mixed>>|null один раз за запрос */
 	private static ?array $postXfieldsMemo = null;
 
 	/**
@@ -269,7 +269,19 @@ final class FieldMapper {
 			$value = preg_replace('#</br\s*>#i', '<br>', $value) ?? $value;
 
 			return [$value, NULL];
-		} catch(Throwable) {
+		} catch(\Twig\Error\SyntaxError $e) {
+			\DevCraft\Core\Logging\LogGenerator::for(self::class)->log(
+				__('Синтаксис Twig: {msg}', ['{msg}' => $e->getMessage()]),
+				'warning',
+			);
+
+			return ['', __('Ошибка выражения')];
+		} catch(Throwable $e) {
+			\DevCraft\Core\Logging\LogGenerator::for(self::class)->log(
+				__('Сбой разбора Twig: {msg}', ['{msg}' => $e->getMessage()]),
+				'warning',
+			);
+
 			return ['', __('Ошибка выражения')];
 		}
 	}

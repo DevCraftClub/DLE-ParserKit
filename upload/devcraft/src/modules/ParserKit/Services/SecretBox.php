@@ -53,16 +53,20 @@ final class SecretBox {
 			return $stored;
 		}
 
-		$raw = sodium_base642bin(
-			substr($stored, strlen(self::PREFIX)),
-			SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
-		);
-		$nonce = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-		$plain = sodium_crypto_secretbox_open(
-			substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
-			$nonce,
-			self::key(),
-		);
+		try {
+			$raw = sodium_base642bin(
+				substr($stored, strlen(self::PREFIX)),
+				SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
+			);
+			$nonce = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+			$plain = sodium_crypto_secretbox_open(
+				substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
+				$nonce,
+				self::key(),
+			);
+		} catch (\SodiumException|\Throwable) {
+			throw new RuntimeException(__('Секрет донора не расшифровывается'));
+		}
 
 		if ($plain === false) {
 			throw new RuntimeException(__('Секрет донора не расшифровывается'));

@@ -8,7 +8,7 @@ use DevCraft\Core\Cache\CacheControl;
 use Throwable;
 
 /**
- * Краткий кэш ответа донора и лимит запросов на хост (P11).
+ * Краткий кэш ответа донора и лимит запросов на хост.
  *
  * @package    DevCraft\Modules\ParserKit
  * @since      210.1.1
@@ -25,6 +25,9 @@ final class DonorFetchCache {
 	private const int HOST_LIMIT = 30;
 
 	private const int HOST_WINDOW_SEC = 60;
+
+	/** @var array<string, int> Запасной счётчик, если пул кэша недоступен. */
+	private static array $memoryHostCounts = [];
 
 	/**
 	 * Читает значение из кэша по ключу или возвращает null.
@@ -101,6 +104,16 @@ final class DonorFetchCache {
 
 			return true;
 		} catch (Throwable) {
+			$key = $name;
+
+			$count = self::$memoryHostCounts[$key] ?? 0;
+
+			if ($count >= self::HOST_LIMIT) {
+				return false;
+			}
+
+			self::$memoryHostCounts[$key] = $count + 1;
+
 			return true;
 		}
 	}

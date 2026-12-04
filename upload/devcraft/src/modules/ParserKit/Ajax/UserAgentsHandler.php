@@ -238,7 +238,7 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		$pool     = new UserAgentPoolService();
 		$config   = $pool->moduleConfig();
 		$expected = trim((string) ($config['ua_cron_token'] ?? ''));
-		// P5: секрет только из тела POST или заголовка — не из query (логи прокси/Referer).
+		// Секрет только из тела POST или заголовка — не из query (логи прокси/Referer).
 		$headerToken = trim((string) ($_SERVER['HTTP_X_PARSERKIT_CRON'] ?? ''));
 		$token       = trim((string) ($request->data['token'] ?? $headerToken));
 

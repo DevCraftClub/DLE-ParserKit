@@ -15,7 +15,7 @@ final class RemoteFileIngest {
 	private const FILE_TYPES = ['image', 'imagegalery', 'file', 'video', 'audio'];
 
 	/** Верхний предел адресов (URL или локальных путей) в одном файловом поле за запрос. */
-	private const MAX_FILE_URLS = 20;
+	private const int MAX_FILE_URLS = 20;
 
 	/** Общий бюджет времени на все загрузки одного поля (сек). */
 	private const int MAX_TOTAL_SECONDS = 60;
