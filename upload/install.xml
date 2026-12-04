@@ -3,7 +3,7 @@
 	<name>DLE-ParserKit</name>
 	<description>Универсальный парсер новостей на донорах с автообнаружением полей и шаблонами заполнения (DevCraft Admin)</description>
 	<icon>devcraft/src/modules/ParserKit/Public/icon.png</icon>
-	<version>210.1.0</version>
+	<version>210.1.1</version>
 	<dleversion>20.0</dleversion>
 	<versioncompare>greater</versioncompare>
 	<upgradeurl></upgradeurl>
@@ -11,14 +11,14 @@
 	<needplugin>DevCraft Admin</needplugin>
 	<mnotice>1</mnotice>
 	<mysqlinstall><![CDATA[INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
-VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
-ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlinstall>
+VALUES ('parserkit', 'DLE-ParserKit v210.1.1', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.1', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlinstall>
 	<mysqlupgrade><![CDATA[INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
-VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
-ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlupgrade>
+VALUES ('parserkit', 'DLE-ParserKit v210.1.1', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.1', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlupgrade>
 	<mysqlenable><![CDATA[INSERT INTO {prefix}_admin_sections (name, title, descr, icon, allow_groups)
-VALUES ('parserkit', 'DLE-ParserKit v210.1.0', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
-ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.0', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlenable>
+VALUES ('parserkit', 'DLE-ParserKit v210.1.1', 'Универсальный парсер новостей', 'devcraft/src/modules/ParserKit/Public/icon.png', '1')
+ON DUPLICATE KEY UPDATE title = 'DLE-ParserKit v210.1.1', descr = 'Универсальный парсер новостей', icon = 'devcraft/src/modules/ParserKit/Public/icon.png';]]></mysqlenable>
 	<mysqldisable><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';]]></mysqldisable>
 	<mysqldelete><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name = 'parserkit';
 DROP TABLE IF EXISTS {prefix}_parserkit_request_schemas;
@@ -30,7 +30,7 @@ DROP TABLE IF EXISTS {prefix}_parserkit_donors;]]></mysqldelete>
 	<phpenable><![CDATA[]]></phpenable>
 	<phpdisable><![CDATA[]]></phpdisable>
 	<phpdelete><![CDATA[]]></phpdelete>
-	<notice><![CDATA[<ul><li><b>Ссылка на плагин</b>: <a href="https://devcraft.club/downloads/parserkit.0/" target="_blank">перейти</a></li><li><b>Документация</b>: <a href="https://readme.devcraft.club/latest/dev/parserkit/210.1.0/" target="_blank">перейти</a></li></ul>]]></notice>
+	<notice><![CDATA[<ul><li><b>Ссылка на плагин</b>: <a href="https://devcraft.club/downloads/parserkit.0/" target="_blank">перейти</a></li><li><b>Документация</b>: <a href="https://readme.devcraft.club/latest/dev/parserkit/210.1.1/" target="_blank">перейти</a></li></ul>]]></notice>
 	<file name="engine/inc/addnews.php">
 		<operation action="before">
 			<searchcode><![CDATA[

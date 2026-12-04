@@ -31,7 +31,7 @@ final class DonorProbeCoordinator {
 			'timeout_sec' => self::clamp((int) ($config['probe_timeout_sec'] ?? 30), 1, 60),
 			'max_bytes'   => self::clamp((int) ($config['probe_max_bytes'] ?? 2_097_152), 1024, 16_777_216),
 			'max_items'   => self::clamp((int) ($config['probe_max_items'] ?? 100), 1, 500),
-			'user_agent'  => trim((string) ($config['http_user_agent'] ?? 'DLE-ParserKit/210.1.0')),
+			'user_agent'  => trim((string) ($config['http_user_agent'] ?? 'DLE-ParserKit/210.1.1')),
 		];
 	}
 

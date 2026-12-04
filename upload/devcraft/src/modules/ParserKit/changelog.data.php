@@ -5,11 +5,26 @@ declare(strict_types=1);
 use DevCraft\Builders\ChangelogBuilder;
 
 /**
- * Журнал изменений ParserKit (первый публичный релиз).
+ * Журнал изменений ParserKit.
  *
  * @return list<\DevCraft\Types\Changelog>
  */
 return [
+	ChangelogBuilder::create('210.1.1')
+		->date('2026-12-04')
+		->added([
+			__('Шифрование секретов донора в БД (`SecretBox`); краткий кэш ответа донора и лимит запросов на хост'),
+			__('Лимиты Twig в карте полей, белый список MIME у удалённых файлов, потолок таймаута/объёма опроса'),
+		])
+		->changed([
+			__('Версия пакета **210.1.1**; нужен DevCraft Admin **210.4.3**'),
+			__('Ротация UA: бюджет времени ~10 с; секрет крона только POST или заголовок `X-ParserKit-Cron`'),
+			__('`SettingsHandler` через `AbstractSettingsHandler` Core'),
+		])
+		->fixed([
+			__('OAuth: потолок размера ответа; доп. блокировки SSRF; безопасный разбор DOM; `JSON_HEX_*` у User-Agents'),
+		])
+		->build(),
 	ChangelogBuilder::create('210.1.0')
 		->date('2026-12-04')
 		->added([

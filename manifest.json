@@ -1,9 +1,9 @@
 {
-	"version": "210.1.0",
+	"version": "210.1.1",
 	"status": "dev",
 	"dle": ["20.0", "21.0"],
 	"php": ["8.3"],
 	"name": "DLE-ParserKit",
 	"description": "Универсальный парсер новостей DLE на донорах с автообнаружением полей и шаблонами заполнения (DevCraft Admin)",
-	"devcraft_admin": "200.4.2"
+	"devcraft_admin": "210.4.3"
 }
