@@ -17,33 +17,33 @@ final class UserAgentsPage extends AbstractPage {
 	public function handle(): array {
 		$this->addBreadcrumb(__('User-Agents'));
 
-		$config = DataManager::getConfig(ParserKitIdentity::code());
-		$config = is_array($config)? $config : [];
-		$pool = new UserAgentPoolService();
-		$mod = ParserKitIdentity::mod();
-		$token = trim((string) ($config['ua_cron_token'] ?? ''));
+		$config  = DataManager::getConfig(ParserKitIdentity::code());
+		$config  = is_array($config) ? $config : [];
+		$pool    = new UserAgentPoolService();
+		$mod     = ParserKitIdentity::mod();
+		$token   = trim((string) ($config['ua_cron_token'] ?? ''));
 		$cronUrl = '';
 
-		if($token !== '') {
+		if ($token !== '') {
 			$cronUrl = '/devcraft/ajax.php?' . http_build_query([
-				'controller' => 'public',
-				'mod'        => $mod,
-				'method'     => 'ua_rotate',
-				'token'      => $token,
-			]);
+					'controller' => 'public',
+					'mod'        => $mod,
+					'method'     => 'ua_rotate',
+					'token'      => $token,
+				]);
 		}
 
 		return [
 			'view' => 'parserkit/user_agents.twig',
 			'data' => [
-				'page_title'           => __('User-Agents'),
-				'items'                => $pool->listRows(500),
-				'pool_count'           => $pool->count(),
-				'ua_rotate_batch'      => max(1, (int) ($config['ua_rotate_batch'] ?? 20)),
-				'ua_rotate_last_at'    => (string) ($config['ua_rotate_last_at'] ?? ''),
+				'page_title'             => __('User-Agents'),
+				'items'                  => $pool->listRows(),
+				'pool_count'             => $pool->count(),
+				'ua_rotate_batch'        => max(1, (int) ($config['ua_rotate_batch'] ?? 20)),
+				'ua_rotate_last_at'      => (string) ($config['ua_rotate_last_at'] ?? ''),
 				'ua_rotate_last_message' => (string) ($config['ua_rotate_last_message'] ?? ''),
-				'cron_url'             => $cronUrl,
-				'settings_url'         => '?mod=' . $mod . '&action=settings',
+				'cron_url'               => $cronUrl,
+				'settings_url'           => '?mod=' . $mod . '&action=settings',
 			],
 		];
 	}

@@ -18,10 +18,10 @@ final class BrokenTagService {
 		/** @var FillTemplateRepository $repo */
 		$repo = Application::instance()->database()->repository(FillTemplate::class);
 
-		foreach($repo->findByDonor($donor->id()) as $template) {
+		foreach ($repo->findByDonor($donor->id()) as $template) {
 			$broken = $this->hasBrokenTags($template, $donor->getSchemaFields());
 
-			if($template->has_broken_tags !== $broken) {
+			if ($template->has_broken_tags !== $broken) {
 				$template->has_broken_tags = $broken;
 				$repo->saveEntity($template);
 			}
@@ -29,7 +29,7 @@ final class BrokenTagService {
 	}
 
 	public function refreshTemplate(FillTemplate $template, Donor $donor): bool {
-		$broken = $this->hasBrokenTags($template, $donor->getSchemaFields());
+		$broken                    = $this->hasBrokenTags($template, $donor->getSchemaFields());
 		$template->has_broken_tags = $broken;
 
 		return $broken;
@@ -48,26 +48,26 @@ final class BrokenTagService {
 	 * @return list<string>
 	 */
 	public function listBrokenTargets(FillTemplate $template, array $schemaFieldsOrPaths): array {
-		$valid = $this->validNames($schemaFieldsOrPaths);
-		$broken = [];
-		$graph = $template->getFieldGraphArray();
-		$mappings = is_array($graph['mappings'] ?? NULL)? $graph['mappings'] : [];
+		$valid    = $this->validNames($schemaFieldsOrPaths);
+		$broken   = [];
+		$graph    = $template->getFieldGraphArray();
+		$mappings = is_array($graph['mappings'] ?? NULL) ? $graph['mappings'] : [];
 
-		foreach($mappings as $mapping) {
-			if(!is_array($mapping)) {
+		foreach ($mappings as $mapping) {
+			if (!is_array($mapping)) {
 				continue;
 			}
 
 			$target = trim((string) ($mapping['target'] ?? ''));
 
-			if($target === '') {
+			if ($target === '') {
 				continue;
 			}
 
 			$expr = (string) ($mapping['expr'] ?? $mapping['value'] ?? '');
 
-			foreach($this->extractNamesFromExpr($expr) as $name) {
-				if(!$this->isNameValid($name, $valid)) {
+			foreach ($this->extractNamesFromExpr($expr) as $name) {
+				if (!$this->isNameValid($name, $valid)) {
 					$broken[] = $target;
 					break;
 				}
@@ -78,25 +78,25 @@ final class BrokenTagService {
 	}
 
 	public function isPrimaryKeyBroken(FillTemplate $template, array $schemaFieldsOrPaths): bool {
-		return false;
+		return FALSE;
 	}
 
 	public function listBrokenNames(FillTemplate $template, array $schemaFieldsOrPaths): array {
-		$valid = $this->validNames($schemaFieldsOrPaths);
+		$valid  = $this->validNames($schemaFieldsOrPaths);
 		$broken = [];
 
-		$graph = $template->getFieldGraphArray();
-		$mappings = is_array($graph['mappings'] ?? NULL)? $graph['mappings'] : [];
+		$graph    = $template->getFieldGraphArray();
+		$mappings = is_array($graph['mappings'] ?? NULL) ? $graph['mappings'] : [];
 
-		foreach($mappings as $mapping) {
-			if(!is_array($mapping)) {
+		foreach ($mappings as $mapping) {
+			if (!is_array($mapping)) {
 				continue;
 			}
 
 			$expr = (string) ($mapping['expr'] ?? $mapping['value'] ?? '');
 
-			foreach($this->extractNamesFromExpr($expr) as $name) {
-				if(!$this->isNameValid($name, $valid)) {
+			foreach ($this->extractNamesFromExpr($expr) as $name) {
+				if (!$this->isNameValid($name, $valid)) {
 					$broken[] = $name;
 				}
 			}
@@ -109,15 +109,15 @@ final class BrokenTagService {
 	 * @param   list<array<string, mixed>>|list<string>  $schemaFieldsOrPaths
 	 */
 	private function schemaUsesQuery(array $schemaFieldsOrPaths): bool {
-		foreach($schemaFieldsOrPaths as $field) {
-			$path = is_array($field)? (string) ($field['path'] ?? '') : (string) $field;
+		foreach ($schemaFieldsOrPaths as $field) {
+			$path = is_array($field) ? (string) ($field['path'] ?? '') : (string) $field;
 
-			if(str_starts_with($path, 'query.')) {
-				return true;
+			if (str_starts_with($path, 'query.')) {
+				return TRUE;
 			}
 		}
 
-		return false;
+		return FALSE;
 	}
 
 	/**
@@ -126,33 +126,33 @@ final class BrokenTagService {
 	 * @return array{paths:list<string>,aliases:list<string>}
 	 */
 	private function validNames(array $schemaFieldsOrPaths): array {
-		if($schemaFieldsOrPaths !== [] && is_string($schemaFieldsOrPaths[0])) {
+		if ($schemaFieldsOrPaths !== [] && is_string($schemaFieldsOrPaths[0])) {
 			return [
 				'paths'   => array_values(array_filter(
 					$schemaFieldsOrPaths,
-					static fn(mixed $path): bool => is_string($path) && $path !== '',
+					static fn (mixed $path): bool => is_string($path) && $path !== '',
 				)),
 				'aliases' => [],
 			];
 		}
 
-		$paths = [];
+		$paths   = [];
 		$aliases = [];
 
-		foreach($schemaFieldsOrPaths as $field) {
-			if(!is_array($field) || empty($field['present'])) {
+		foreach ($schemaFieldsOrPaths as $field) {
+			if (!is_array($field) || empty($field['present'])) {
 				continue;
 			}
 
 			$path = (string) ($field['path'] ?? '');
 
-			if($path !== '') {
+			if ($path !== '') {
 				$paths[] = $path;
 			}
 
 			$alias = trim((string) ($field['alias'] ?? ''));
 
-			if($alias !== '') {
+			if ($alias !== '') {
 				$aliases[] = $alias;
 			}
 		}
@@ -167,54 +167,57 @@ final class BrokenTagService {
 	 * @param   array{paths:list<string>,aliases:list<string>}  $valid
 	 */
 	private function isNameValid(string $name, array $valid): bool {
-		return in_array($name, $valid['paths'], true) || in_array($name, $valid['aliases'], true);
+		return in_array($name, $valid['paths'], TRUE) || in_array($name, $valid['aliases'], TRUE);
 	}
 
 	/**
 	 * @return list<string>
 	 */
 	private function extractNamesFromExpr(string $expr): array {
-		if(trim($expr) === '') {
+		if (trim($expr) === '') {
 			return [];
 		}
 
 		$loopVars = [];
-		$names = [];
+		$names    = [];
 
-		if(preg_match_all('/\{%\s*for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+/u', $expr, $loopMatch)) {
+		if (preg_match_all('/\{%\s*for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+/u', $expr, $loopMatch)) {
 			$loopVars = $loopMatch[1];
 		}
 
-		if(preg_match_all(
+		if (preg_match_all(
 			'/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)\s*(?:\|[^}]*)?\s*\}\}/u',
 			$expr,
 			$printMatch,
-		)) {
+		)
+		) {
 			$names = array_merge($names, $printMatch[1]);
 		}
 
-		if(preg_match_all(
+		if (preg_match_all(
 			'/\{%\s*for\s+[a-zA-Z_][a-zA-Z0-9_]*\s+in\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)\s*%\}/u',
 			$expr,
 			$forMatch,
-		)) {
+		)
+		) {
 			$names = array_merge($names, $forMatch[1]);
 		}
 
-		if(preg_match_all(
+		if (preg_match_all(
 			'/\{%\s*(?:if|elseif)\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)/u',
 			$expr,
 			$ifMatch,
-		)) {
+		)
+		) {
 			$names = array_merge($names, $ifMatch[1]);
 		}
 
 		$filtered = [];
 
-		foreach(array_unique($names) as $name) {
+		foreach (array_unique($names) as $name) {
 			$root = explode('.', $name)[0];
 
-			if(in_array($root, $loopVars, true)) {
+			if (in_array($root, $loopVars, TRUE)) {
 				continue;
 			}
 

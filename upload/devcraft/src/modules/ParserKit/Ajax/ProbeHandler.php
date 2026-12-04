@@ -81,7 +81,7 @@ final class ProbeHandler implements AjaxHandlerInterface {
 		$schema->last_probe_error  = NULL;
 		$schema->replaceSchemaFields($fields);
 
-		if(trim((string) ($schema->primary_key_path ?? '')) === '') {
+		if(trim($schema->primary_key_path ?? '') === '') {
 			$ranked = (new PrimaryKeyHintService())->rank($fields);
 			$schema->primary_key_path = $ranked[0] ?? NULL;
 		}

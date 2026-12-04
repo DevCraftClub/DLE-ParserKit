@@ -26,38 +26,38 @@ final class EditDonorPage extends AbstractPage {
 		/** @var DonorRepository $repo */
 		$repo = Application::instance()->database()->repository(Donor::class);
 		/** @var Donor|null $item */
-		$item = $id > 0? $repo->findOneById($id) : NULL;
+		$item = $id > 0 ? $repo->findOneById($id) : NULL;
 		$mod  = ParserKitIdentity::mod();
 
 		$this->addBreadcrumb(__('Доноры'), '?mod=' . $mod . '&action=donors');
-		$this->addBreadcrumb($item? __('Редактирование') : __('Новый донор'));
+		$this->addBreadcrumb($item ? __('Редактирование') : __('Новый донор'));
 
-		$schemas  = $this->viewSchemas($item);
-		$pool     = (new ConfigExchange())->publicPool($item?->authPool() ?? ['random' => false, 'methods' => []]);
-		$config = DataManager::getConfig(ParserKitIdentity::code());
-		$config = is_array($config)? $config : [];
+		$schemas = $this->viewSchemas($item);
+		$pool    = (new ConfigExchange())->publicPool($item?->authPool() ?? ['random' => FALSE, 'methods' => []]);
+		$config  = DataManager::getConfig(ParserKitIdentity::code());
+		$config  = is_array($config) ? $config : [];
 
 		return [
 			'view' => 'parserkit/edit_donor.twig',
 			'data' => [
-				'page_title' => $item? __('Редактирование донора') : __('Новый донор'),
-				'item'       => [
+				'page_title'      => $item ? __('Редактирование донора') : __('Новый донор'),
+				'item'            => [
 					'id'                => $item?->id() ?? 0,
 					'name'              => $item?->name ?? '',
 					'url'               => $item?->url ?? '',
-					'active'            => $item?->active ?? true,
-					'allow_all_records' => $item?->allow_all_records ?? false,
+					'active'            => $item?->active ?? TRUE,
+					'allow_all_records' => $item?->allow_all_records ?? FALSE,
 					'user_agent_mode'   => $item?->user_agent_mode ?? 'fixed',
 					'user_agent_custom' => $item?->user_agent_custom ?? '',
 					'last_probe_status' => $schemas[0]['probe_status'] ?? 'never',
 					'last_probe_error'  => $schemas[0]['probe_error'] ?? '',
 				],
-				'shell' => [
-					'donor_id'     => $item?->id() ?? 0,
-					'auth'         => $pool,
-					'schemas'      => $schemas,
-					'search_fields'=> NewsFormFieldCatalog::searchOptions(),
-					'param_fields' => NewsFormFieldCatalog::paramOptions(),
+				'shell'           => [
+					'donor_id'      => $item?->id() ?? 0,
+					'auth'          => $pool,
+					'schemas'       => $schemas,
+					'search_fields' => NewsFormFieldCatalog::searchOptions(),
+					'param_fields'  => NewsFormFieldCatalog::paramOptions(),
 				],
 				'ua_can_generate' => (new UserAgentGeneratorFactory())->canGenerate($config),
 				'list_url'        => '?mod=' . $mod . '&action=donors',
@@ -71,20 +71,20 @@ final class EditDonorPage extends AbstractPage {
 	 * @return list<array<string, mixed>>
 	 */
 	private function viewSchemas(?Donor $item): array {
-		if($item !== NULL) {
+		if ($item !== NULL) {
 			try {
 				$stored = [];
 
-				foreach($item->requestSchemas as $schema) {
-					if($schema instanceof RequestSchema) {
+				foreach ($item->requestSchemas as $schema) {
+					if ($schema instanceof RequestSchema) {
 						$stored[] = $this->schemaRow($schema);
 					}
 				}
 
-				if($stored !== []) {
+				if ($stored !== []) {
 					return $stored;
 				}
-			} catch(Throwable) {
+			} catch (Throwable) {
 				// Таблица ещё не создана — показываем старые поля.
 			}
 		}
@@ -125,27 +125,29 @@ final class EditDonorPage extends AbstractPage {
 	 * @return list<array<string, mixed>>
 	 */
 	private function legacySchemas(?Donor $item): array {
-		return [[
-			'id'                   => 0,
-			'kind'                 => RequestSchema::KIND_LIST,
-			'cardinality'          => RequestSchema::MANY,
-			'prefix'               => RequestSchema::PREFIX_QUERY,
-			'title'                => 'Список',
-			'endpoint'             => '',
-			'http_method'          => 'GET',
-			'params'               => [],
-			'headers'              => [],
-			'body'                 => [],
-			'search_source'        => 'title',
-			'search_schema_prefix' => '',
-			'search_default'       => '',
-			'primary_key_path'     => '',
-			'list_node'            => '',
-			'fields'               => [],
-			'probe_status'         => 'never',
-			'probe_error'          => '',
-			'locked'               => true,
-		]];
+		return [
+			[
+				'id'                   => 0,
+				'kind'                 => RequestSchema::KIND_LIST,
+				'cardinality'          => RequestSchema::MANY,
+				'prefix'               => RequestSchema::PREFIX_QUERY,
+				'title'                => 'Список',
+				'endpoint'             => '',
+				'http_method'          => 'GET',
+				'params'               => [],
+				'headers'              => [],
+				'body'                 => [],
+				'search_source'        => 'title',
+				'search_schema_prefix' => '',
+				'search_default'       => '',
+				'primary_key_path'     => '',
+				'list_node'            => '',
+				'fields'               => [],
+				'probe_status'         => 'never',
+				'probe_error'          => '',
+				'locked'               => TRUE,
+			],
+		];
 	}
 
 }

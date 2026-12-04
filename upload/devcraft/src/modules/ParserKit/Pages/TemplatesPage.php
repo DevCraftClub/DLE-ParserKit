@@ -21,30 +21,30 @@ final class TemplatesPage extends AbstractPage {
 		$this->addBreadcrumb(__('Шаблоны'));
 
 		$donorFilter = (int) ($_GET['donor_id'] ?? 0);
-		$db = Application::instance()->database();
+		$db          = Application::instance()->database();
 		/** @var FillTemplateRepository $repo */
 		$repo = Application::instance()->database()->repository(FillTemplate::class);
 		/** @var DonorRepository $donorRepo */
 		$donorRepo = $db->repository(Donor::class);
-		$mod = ParserKitIdentity::mod();
+		$mod       = ParserKitIdentity::mod();
 
 		$select = $repo->select()->orderBy('id', 'DESC');
 
-		if($donorFilter > 0) {
+		if ($donorFilter > 0) {
 			$select = $select->where('donor_id', $donorFilter);
 		}
 
 		/** @var list<FillTemplate> $items */
-		$items = $select->fetchAll();
+		$items    = $select->fetchAll();
 		$donorMap = [];
 
-		foreach($donorRepo->findAllOrdered() as $donor) {
+		foreach ($donorRepo->findAllOrdered() as $donor) {
 			$donorMap[$donor->id()] = $donor->name;
 		}
 
 		$rows = [];
 
-		foreach($items as $item) {
+		foreach ($items as $item) {
 			$rows[] = [
 				'id'              => $item->id(),
 				'name'            => $item->name,
@@ -59,11 +59,11 @@ final class TemplatesPage extends AbstractPage {
 		return [
 			'view' => 'parserkit/templates.twig',
 			'data' => [
-				'page_title'  => __('Шаблоны'),
-				'items'       => $rows,
-				'donors'      => $donorMap,
-				'donor_filter'=> $donorFilter,
-				'new_url'     => '?mod=' . $mod . '&action=edit_template' . ($donorFilter > 0? '&donor_id=' . $donorFilter : ''),
+				'page_title'   => __('Шаблоны'),
+				'items'        => $rows,
+				'donors'       => $donorMap,
+				'donor_filter' => $donorFilter,
+				'new_url'      => '?mod=' . $mod . '&action=edit_template' . ($donorFilter > 0 ? '&donor_id=' . $donorFilter : ''),
 			],
 		];
 	}

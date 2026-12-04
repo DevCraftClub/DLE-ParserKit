@@ -7,6 +7,7 @@ namespace DevCraft\Modules\ParserKit\Services;
 use DevCraft\Core\Application;
 use DevCraft\Modules\ParserKit\Models\RequestSchema;
 
+// TODO: do i need it? If yes, the fuq legacy? its the first release. Use QueryBuilder
 /**
  * Переносит старого донора в схемы запроса, пока колонка record_url ещё есть.
  * Повторный запуск не создаёт вторую схему query.

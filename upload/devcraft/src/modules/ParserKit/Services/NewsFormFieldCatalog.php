@@ -15,20 +15,20 @@ final class NewsFormFieldCatalog {
 	 * @return list<array{value:string,label:string}>
 	 */
 	public static function searchOptions(): array {
-		return self::withXfields(true);
+		return self::withXfields(TRUE);
 	}
 
 	/**
 	 * @return list<array{value:string,label:string}>
 	 */
 	public static function paramOptions(): array {
-		return self::withXfields(false);
+		return self::withXfields(FALSE);
 	}
 
 	public static function normalizeSearchSource(?string $source): string {
 		$source = trim((string) $source);
 
-		return self::isSearchSource($source)? $source : 'title';
+		return self::isSearchSource($source) ? $source : 'title';
 	}
 
 	public static function isSearchSource(string $source): bool {
@@ -40,13 +40,13 @@ final class NewsFormFieldCatalog {
 	}
 
 	public static function label(string $source): string {
-		foreach(self::paramOptions() as $row) {
-			if($row['value'] === $source) {
+		foreach (self::paramOptions() as $row) {
+			if ($row['value'] === $source) {
 				return $row['label'];
 			}
 		}
 
-		return $source === 'title'? 'Заголовок' : $source;
+		return $source === 'title' ? 'Заголовок' : $source;
 	}
 
 	/**
@@ -57,15 +57,15 @@ final class NewsFormFieldCatalog {
 	public static function normalizeParam(array $row): ?array {
 		$name = trim((string) ($row['name'] ?? ''));
 
-		if($name === '') {
+		if ($name === '') {
 			return NULL;
 		}
 
-		$value = (string) ($row['value'] ?? '');
-		$source = trim((string) ($row['source'] ?? ''));
+		$value   = (string) ($row['value'] ?? '');
+		$source  = trim((string) ($row['source'] ?? ''));
 		$dynamic = ($row['mode'] ?? '') === 'dynamic';
 
-		if($dynamic && self::isParamSource($source)) {
+		if ($dynamic && self::isParamSource($source)) {
 			return [
 				'name'   => $name,
 				'value'  => '',
@@ -91,21 +91,21 @@ final class NewsFormFieldCatalog {
 	public static function paramsForRequest(array $params, array $fields, bool $fromNews): array {
 		$out = [];
 
-		foreach($params as $row) {
-			if(!is_array($row)) {
+		foreach ($params as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$name = trim((string) ($row['name'] ?? ''));
 
-			if($name === '') {
+			if ($name === '') {
 				continue;
 			}
 
 			$value = (string) ($row['value'] ?? '');
 
-			if(($row['mode'] ?? '') === 'dynamic') {
-				$value = $fromNews? self::valueFromFields((string) ($row['source'] ?? ''), $fields) : '';
+			if (($row['mode'] ?? '') === 'dynamic') {
+				$value = $fromNews ? self::valueFromFields((string) ($row['source'] ?? ''), $fields) : '';
 			}
 
 			$out[] = [
@@ -121,17 +121,17 @@ final class NewsFormFieldCatalog {
 	 * @param   array<string, mixed>  $fields
 	 */
 	public static function valueFromFields(string $source, array $fields): string {
-		if(!self::isParamSource($source)) {
+		if (!self::isParamSource($source)) {
 			return '';
 		}
 
 		$raw = trim((string) ($fields[$source] ?? ''));
 
-		if($source !== 'short_story' && $source !== 'full_story') {
+		if ($source !== 'short_story' && $source !== 'full_story') {
 			return $raw;
 		}
 
-		$text = trim(html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+		$text = trim(html_entity_decode(strip_tags($raw), ENT_QUOTES|ENT_HTML5, 'UTF-8'));
 		$text = preg_replace('/\s+/u', ' ', $text);
 
 		return trim((string) $text);
@@ -160,26 +160,26 @@ final class NewsFormFieldCatalog {
 
 		try {
 			$xfields = DleDataService::postXfields();
-		} catch(\Throwable) {
+		} catch (\Throwable) {
 			$xfields = [];
 		}
 
-		foreach($xfields as $name => $meta) {
+		foreach ($xfields as $name => $meta) {
 			$name = (string) $name;
 
-			if($name === '') {
+			if ($name === '') {
 				continue;
 			}
 
-			$type = is_array($meta)? (string) ($meta['type'] ?? '') : '';
+			$type = is_array($meta) ? (string) ($meta['type'] ?? '') : '';
 
-			if($textOnly && $type !== 'text') {
+			if ($textOnly && $type !== 'text') {
 				continue;
 			}
 
-			$label = is_array($meta)? trim((string) ($meta['description'] ?? $meta['title'] ?? '')) : '';
+			$label = is_array($meta) ? trim((string) ($meta['description'] ?? $meta['title'] ?? '')) : '';
 
-			if($label === '') {
+			if ($label === '') {
 				$label = $name;
 			}
 
@@ -196,13 +196,13 @@ final class NewsFormFieldCatalog {
 	 * @param   list<array{value:string,label:string}>  $options
 	 */
 	private static function hasValue(array $options, string $source): bool {
-		foreach($options as $row) {
-			if($row['value'] === $source) {
-				return true;
+		foreach ($options as $row) {
+			if ($row['value'] === $source) {
+				return TRUE;
 			}
 		}
 
-		return false;
+		return FALSE;
 	}
 
 }

@@ -32,51 +32,50 @@ final class TemplateHandler implements AjaxHandlerInterface {
 		/** @var DonorRepository $donorRepo */
 		$donorRepo = Application::instance()->database()->repository(Donor::class);
 
-		if($request->method === 'template_export' || $request->method === 'template_import') {
+		if ($request->method === 'template_export' || $request->method === 'template_import') {
 			return $this->exchange($request, $repo, $donorRepo);
 		}
 
-		if($request->method === 'template_preview_expr') {
+		if ($request->method === 'template_preview_expr') {
 			return $this->previewExpr($request, $donorRepo);
 		}
 
-		if($request->method === 'template_copy') {
+		if ($request->method === 'template_copy') {
 			$id  = (int) ($request->data['id'] ?? 0);
 			$src = $repo->findOneById($id);
 
-			if($src === NULL) {
+			if ($src === NULL) {
 				return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 			}
 
 			$newName = trim((string) ($request->data['name'] ?? ''));
 
-			if($newName === '') {
+			if ($newName === '') {
 				$newName = CopyHelper::uniqueName(
 					$src->name,
-					static fn(string $n): bool => $repo->isNameTaken($src->donor_id, $n),
+					static fn (string $n): bool => $repo->isNameTaken($src->donor_id, $n),
 				);
 			}
 
-			$clone = new FillTemplate();
-			$clone->donor_id = $src->donor_id;
-			$clone->name = $newName;
-			$clone->condition = $src->condition;
+			$clone                     = new FillTemplate();
+			$clone->donor_id           = $src->donor_id;
+			$clone->name               = $newName;
+			$clone->condition          = $src->condition;
 			$clone->condition_relation = $src->condition_relation;
-			$clone->template_type = $src->template_type;
-			$clone->field_graph = $src->field_graph;
-			$clone->list_label_expr = $src->list_label_expr;
-			$clone->list_label_expr = $src->list_label_expr;
-			$clone->active = $src->active;
+			$clone->template_type      = $src->template_type;
+			$clone->field_graph        = $src->field_graph;
+			$clone->list_label_expr    = $src->list_label_expr;
+			$clone->active             = $src->active;
 			$repo->saveEntity($clone);
 
 			return JsonResponse::ok(['id' => $clone->id()], __('Скопировано'));
 		}
 
-		if($request->method === 'template_delete') {
+		if ($request->method === 'template_delete') {
 			$id   = (int) ($request->data['id'] ?? 0);
 			$item = $repo->findOneById($id);
 
-			if($item === NULL) {
+			if ($item === NULL) {
 				return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 			}
 
@@ -85,11 +84,11 @@ final class TemplateHandler implements AjaxHandlerInterface {
 			return JsonResponse::ok(['id' => $id], __('Удалено'));
 		}
 
-		if($request->method === 'template_toggle') {
+		if ($request->method === 'template_toggle') {
 			$id   = (int) ($request->data['id'] ?? 0);
 			$item = $repo->findOneById($id);
 
-			if($item === NULL) {
+			if ($item === NULL) {
 				return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 			}
 
@@ -99,7 +98,7 @@ final class TemplateHandler implements AjaxHandlerInterface {
 			return JsonResponse::ok([
 				'id'     => $item->id(),
 				'active' => $item->active,
-			], $item->active? __('Включено') : __('Отключено'));
+			], $item->active ? __('Включено') : __('Отключено'));
 		}
 
 		$id       = (int) ($request->data['id'] ?? 0);
@@ -107,59 +106,60 @@ final class TemplateHandler implements AjaxHandlerInterface {
 		$name     = trim((string) ($request->data['name'] ?? ''));
 		$graphRaw = $request->data['field_graph'] ?? '{}';
 
-		if($name === '' || $donorId <= 0) {
+		if ($name === '' || $donorId <= 0) {
 			return JsonResponse::fail(__('Ошибка'), __('Укажите донора и имя шаблона'), 'validation', 422);
 		}
 
 		$donor = $donorRepo->findOneById($donorId);
 
-		if($donor === NULL) {
+		if ($donor === NULL) {
 			return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
 		}
 
-		$item = $id > 0? $repo->findOneById($id) : new FillTemplate();
+		$item = $id > 0 ? $repo->findOneById($id) : new FillTemplate();
 
-		if($id > 0 && $item === NULL) {
+		if ($id > 0 && $item === NULL) {
 			return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 		}
 
-		if($repo->isNameTaken($donorId, $name, $id > 0? $id : NULL)) {
+		if ($repo->isNameTaken($donorId, $name, $id > 0 ? $id : NULL)) {
 			return JsonResponse::fail(__('Ошибка'), __('Имя шаблона уже занято у этого донора'), 'validation', 422);
 		}
 
 		$normalizedGraph = $this->normalizeFieldGraph(
 			is_array($graphRaw)
 				? $graphRaw
-				: (json_decode((string) $graphRaw, true) ?: []),
+				: (json_decode((string) $graphRaw, TRUE) ? : []),
 		);
-		$graphJson = (string) json_encode($normalizedGraph, JSON_UNESCAPED_UNICODE);
+		$graphJson       = (string) json_encode($normalizedGraph, JSON_UNESCAPED_UNICODE);
 
 		$templateType = $request->data['template_type'] ?? 'addnews,editnews';
 
-		if(is_array($templateType)) {
-			$parts = array_values(array_filter(array_map(
-				static fn(mixed $v): string => trim((string) $v),
+		if (is_array($templateType)) {
+			$parts        = array_values(array_filter(array_map(
+				static fn (mixed $v): string => trim((string) $v),
 				$templateType,
-			), static fn(string $v): bool => $v !== ''));
-			$templateType = $parts !== []? implode(',', $parts) : 'addnews,editnews';
+			),
+				static fn (string $v): bool => $v !== ''));
+			$templateType = $parts !== [] ? implode(',', $parts) : 'addnews,editnews';
 		} else {
-			$templateType = trim((string) $templateType) ?: 'addnews,editnews';
+			$templateType = trim((string) $templateType) ? : 'addnews,editnews';
 		}
 
-		$item->donor_id = $donorId;
-		$item->name = $name;
-		$item->template_type = $templateType;
-		$item->condition = (string) ($request->data['condition'] ?? '[]');
+		$item->donor_id           = $donorId;
+		$item->name               = $name;
+		$item->template_type      = $templateType;
+		$item->condition          = (string) ($request->data['condition'] ?? '[]');
 		$item->condition_relation = (string) ($request->data['condition_relation'] ?? 'and');
-		$item->field_graph = $graphJson;
+		$item->field_graph        = $graphJson;
 
 		$item->list_label_expr = (string) ($request->data['list_label_expr'] ?? '');
-		$item->active = !array_key_exists('active', $request->data) || !empty($request->data['active']);
+		$item->active          = !array_key_exists('active', $request->data) || !empty($request->data['active']);
 
 		$brokenService = new BrokenTagService();
-		$schemaFields = $donor->getSchemaFields();
-		$broken = $brokenService->refreshTemplate($item, $donor);
-		$brokenNames = $brokenService->listBrokenNames($item, $schemaFields);
+		$schemaFields  = $donor->getSchemaFields();
+		$broken        = $brokenService->refreshTemplate($item, $donor);
+		$brokenNames   = $brokenService->listBrokenNames($item, $schemaFields);
 		$brokenTargets = $brokenService->listBrokenTargets($item, $schemaFields);
 		$repo->saveEntity($item);
 
@@ -174,22 +174,22 @@ final class TemplateHandler implements AjaxHandlerInterface {
 	}
 
 	private function exchange(
-		AjaxRequest $request,
+		AjaxRequest            $request,
 		FillTemplateRepository $repo,
-		DonorRepository $donorRepo,
+		DonorRepository        $donorRepo,
 	): ResponseInterface {
 		$exchange = new ConfigExchange();
 
 		try {
-			if($request->method === 'template_export') {
+			if ($request->method === 'template_export') {
 				$item = $repo->findOneById((int) ($request->data['id'] ?? 0));
 
-				if($item === NULL) {
+				if ($item === NULL) {
 					return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 				}
 
-				$donor = $donorRepo->findOneById($item->donor_id);
-				$donorName = $donor !== NULL? $donor->name : '';
+				$donor     = $donorRepo->findOneById($item->donor_id);
+				$donorName = $donor !== NULL ? $donor->name : '';
 
 				return JsonResponse::ok([
 					'filename' => $exchange->downloadName($item->name, 'template'),
@@ -199,36 +199,36 @@ final class TemplateHandler implements AjaxHandlerInterface {
 
 			$file = $exchange->read($request->data['config'] ?? []);
 			$exchange->requireKind($file, ConfigExchange::KIND_TEMPLATE);
-			$mode = (string) ($request->data['mode'] ?? 'create');
-			$id = (int) ($request->data['id'] ?? 0);
+			$mode        = (string) ($request->data['mode'] ?? 'create');
+			$id          = (int) ($request->data['id'] ?? 0);
 			$pickedDonor = (int) ($request->data['donor_id'] ?? 0);
-			$donor = $pickedDonor > 0
+			$donor       = $pickedDonor > 0
 				? $donorRepo->findOneById($pickedDonor)
 				: $donorRepo->findByName($exchange->donorNameOf($file));
 
-			if($donor === NULL) {
+			if ($donor === NULL) {
 				$donors = [];
 
-				foreach($donorRepo->findAllOrdered() as $row) {
+				foreach ($donorRepo->findAllOrdered() as $row) {
 					$donors[] = ['id' => $row->id(), 'name' => $row->name];
 				}
 
 				return JsonResponse::ok([
-					'need_donor' => true,
+					'need_donor' => TRUE,
 					'donors'     => $donors,
 				], __('Выберите донора'));
 			}
 
-			if($mode === 'replace') {
+			if ($mode === 'replace') {
 				$item = $repo->findOneById($id);
 
-				if($item === NULL) {
+				if ($item === NULL) {
 					return JsonResponse::fail(__('Ошибка'), __('Шаблон не найден'), 'not_found', 404);
 				}
 
 				$exchange->fillTemplate($item, $file, $donor->id());
 
-				if($repo->isNameTaken($donor->id(), $item->name, $item->id())) {
+				if ($repo->isNameTaken($donor->id(), $item->name, $item->id())) {
 					return JsonResponse::fail(__('Ошибка'), __('Имя шаблона уже занято у этого донора'), 'validation', 422);
 				}
 			} else {
@@ -236,13 +236,13 @@ final class TemplateHandler implements AjaxHandlerInterface {
 				$exchange->fillTemplate($item, $file, $donor->id());
 				$item->name = $exchange->freeName(
 					$item->name,
-					static fn(string $name): bool => $repo->isNameTaken($donor->id(), $name),
+					static fn (string $name): bool => $repo->isNameTaken($donor->id(), $name),
 				);
 			}
 
 			(new BrokenTagService())->refreshTemplate($item, $donor);
 			$repo->saveEntity($item);
-		} catch(\Throwable $e) {
+		} catch (\Throwable $e) {
 			return JsonResponse::fail(__('Ошибка'), $this->publicAdminError($e), 'validation', 422);
 		}
 
@@ -250,10 +250,10 @@ final class TemplateHandler implements AjaxHandlerInterface {
 	}
 
 	private function publicAdminError(\Throwable $e): string {
-		if($e instanceof InvalidArgumentException) {
+		if ($e instanceof InvalidArgumentException) {
 			$msg = trim($e->getMessage());
 
-			return $msg !== ''? $msg : __('Ошибка проверки данных');
+			return $msg !== '' ? $msg : __('Ошибка проверки данных');
 		}
 
 		return __('Операция не выполнена');
@@ -261,30 +261,30 @@ final class TemplateHandler implements AjaxHandlerInterface {
 
 	private function previewExpr(AjaxRequest $request, DonorRepository $donorRepo): ResponseInterface {
 		$donorId = (int) ($request->data['donor_id'] ?? 0);
-		$expr = (string) ($request->data['expr'] ?? '');
-		$donor = $donorRepo->findOneById($donorId);
+		$expr    = (string) ($request->data['expr'] ?? '');
+		$donor   = $donorRepo->findOneById($donorId);
 
-		if($donor === NULL) {
+		if ($donor === NULL) {
 			return JsonResponse::fail(__('Ошибка'), __('Донор не найден'), 'not_found', 404);
 		}
 
-		$sample = $this->previewSampleTree($donor);
+		$sample  = $this->previewSampleTree($donor);
 		$builder = new RecordContextBuilder();
-		$demo = false;
+		$demo    = FALSE;
 
-		if($sample === NULL || $sample === []) {
+		if ($sample === NULL || $sample === []) {
 			$context = $builder->buildDemo($donor->getSchemaFields());
-			$demo = true;
+			$demo    = TRUE;
 		} else {
 			$context = $builder->buildFromNested($sample, $donor->getSchemaFields());
 		}
 
 		[$preview, $warning] = (new FieldMapper())->renderExpr($expr, $context);
 
-		if($preview === '' && $warning === NULL) {
+		if ($preview === '' && $warning === NULL) {
 			$query = $context['query'] ?? NULL;
 
-			if(is_array($query) && array_is_list($query) && $query !== []) {
+			if (is_array($query) && array_is_list($query) && $query !== []) {
 				$warning = __('Условие не подошло ни к одной из ') . count($query) . __(' записей примера.');
 			}
 		}
@@ -305,24 +305,24 @@ final class TemplateHandler implements AjaxHandlerInterface {
 	private function previewSampleTree(Donor $donor): ?array {
 		$merged = [];
 
-		foreach($donor->requestSchemas as $schema) {
-			if(!$schema instanceof RequestSchema) {
+		foreach ($donor->requestSchemas as $schema) {
+			if (!$schema instanceof RequestSchema) {
 				continue;
 			}
 
 			$tree = $schema->sampleTree();
 
-			if($tree === NULL || $tree === []) {
+			if ($tree === NULL || $tree === []) {
 				continue;
 			}
 
 			$prefix = trim($schema->prefix);
 
-			if($prefix === '') {
+			if ($prefix === '') {
 				continue;
 			}
 
-			if(array_key_exists($prefix, $tree) && is_array($tree[$prefix])) {
+			if (array_key_exists($prefix, $tree) && is_array($tree[$prefix])) {
 				$merged[$prefix] = $tree[$prefix];
 			} else {
 				$merged[$prefix] = $tree;
@@ -342,15 +342,15 @@ final class TemplateHandler implements AjaxHandlerInterface {
 	private function normalizeFieldGraph(array $graph): array {
 		$mappings = [];
 
-		foreach($graph['mappings'] ?? [] as $row) {
-			if(!is_array($row)) {
+		foreach ($graph['mappings'] ?? [] as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$target = trim((string) ($row['target'] ?? ''));
-			$expr = (string) ($row['expr'] ?? '');
+			$expr   = (string) ($row['expr'] ?? '');
 
-			if($target === '') {
+			if ($target === '') {
 				continue;
 			}
 

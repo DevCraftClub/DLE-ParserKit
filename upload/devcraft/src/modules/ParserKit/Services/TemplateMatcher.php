@@ -16,25 +16,25 @@ use DevCraft\Modules\ParserKit\Models\FillTemplate;
 final class TemplateMatcher {
 
 	/**
-	 * @param   list<FillTemplate>      $templates
-	 * @param   array<string, mixed>    $newsContext
-	 * @param   array<string, string>   $recordFields
+	 * @param   list<FillTemplate>     $templates
+	 * @param   array<string, mixed>   $newsContext
+	 * @param   array<string, string>  $recordFields
 	 *
 	 * @return list<FillTemplate>
 	 */
 	public function match(array $templates, array $newsContext, string $eventType, array $recordFields = []): array {
 		$matched = [];
 
-		foreach($templates as $tpl) {
-			if(!$tpl->active) {
+		foreach ($templates as $tpl) {
+			if (!$tpl->active) {
 				continue;
 			}
 
-			if(!in_array($eventType, $tpl->typeList(), true)) {
+			if (!in_array($eventType, $tpl->typeList(), TRUE)) {
 				continue;
 			}
 
-			if($this->matchesConditions($tpl, $newsContext, $recordFields)) {
+			if ($this->matchesConditions($tpl, $newsContext, $recordFields)) {
 				$matched[] = $tpl;
 			}
 		}
@@ -49,30 +49,30 @@ final class TemplateMatcher {
 	public function matchesConditions(FillTemplate $tpl, array $newsContext, array $recordFields = []): bool {
 		$conditions = $tpl->getConditionArray();
 
-		if($conditions === []) {
-			return true;
+		if ($conditions === []) {
+			return TRUE;
 		}
 
-		$relation = strtolower($tpl->condition_relation) === 'or'? 'or' : 'and';
-		$results = [];
+		$relation = strtolower($tpl->condition_relation) === 'or' ? 'or' : 'and';
+		$results  = [];
 
-		foreach($conditions as $cond) {
-			if(!is_array($cond)) {
+		foreach ($conditions as $cond) {
+			if (!is_array($cond)) {
 				continue;
 			}
 
 			$results[] = $this->evalOne($cond, $newsContext, $recordFields);
 		}
 
-		if($results === []) {
-			return true;
+		if ($results === []) {
+			return TRUE;
 		}
 
-		if($relation === 'or') {
-			return in_array(true, $results, true);
+		if ($relation === 'or') {
+			return in_array(TRUE, $results, TRUE);
 		}
 
-		return !in_array(false, $results, true);
+		return !in_array(FALSE, $results, TRUE);
 	}
 
 	/**
@@ -86,15 +86,15 @@ final class TemplateMatcher {
 		$value  = (string) ($cond['value'] ?? '');
 		$op     = (string) ($cond['op'] ?? '=');
 
-		if($source === 'category') {
+		if ($source === 'category') {
 			$cats = array_map('intval', explode(',', (string) ($newsContext['category'] ?? '')));
 
-			return in_array((int) $name, $cats, true) || in_array((int) $value, $cats, true);
+			return in_array((int) $name, $cats, TRUE) || in_array((int) $value, $cats, TRUE);
 		}
 
-		if($source === 'donor_record') {
-			if($name === '') {
-				return true;
+		if ($source === 'donor_record') {
+			if ($name === '') {
+				return TRUE;
 			}
 
 			$have = (string) ($recordFields[$name] ?? '');
@@ -106,8 +106,8 @@ final class TemplateMatcher {
 			};
 		}
 
-		if($name === '') {
-			return true;
+		if ($name === '') {
+			return TRUE;
 		}
 
 		$have = $this->formFieldValue($newsContext, $source, $name);
@@ -121,10 +121,10 @@ final class TemplateMatcher {
 	 * @param   array<string, mixed>  $newsContext
 	 */
 	private function formFieldValue(array $newsContext, string $source, string $name): string {
-		$fields = is_array($newsContext['fields'] ?? NULL)? $newsContext['fields'] : [];
+		$fields = is_array($newsContext['fields'] ?? NULL) ? $newsContext['fields'] : [];
 
-		if($source === 'xfields') {
-			$key = str_starts_with($name, 'xfields.')? $name : 'xfields.' . $name;
+		if ($source === 'xfields') {
+			$key = str_starts_with($name, 'xfields.') ? $name : 'xfields.' . $name;
 
 			return trim((string) ($fields[$key] ?? ''));
 		}
@@ -137,7 +137,7 @@ final class TemplateMatcher {
 	 * Иначе сравнение по оператору = / != / like.
 	 */
 	private function compareFormValue(string $have, string $value, string $op): bool {
-		if($value === '') {
+		if ($value === '') {
 			return $have !== '';
 		}
 

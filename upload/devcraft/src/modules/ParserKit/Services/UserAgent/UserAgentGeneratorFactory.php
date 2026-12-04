@@ -15,7 +15,7 @@ final class UserAgentGeneratorFactory {
 	public function make(array $config): UserAgentGeneratorInterface {
 		$provider = $this->resolveGenerateProvider($config);
 
-		if($provider === NULL) {
+		if ($provider === NULL) {
 			throw new \RuntimeException(__('Локальный режим не генерирует строки через API'));
 		}
 
@@ -33,8 +33,8 @@ final class UserAgentGeneratorFactory {
 	public function hasKey(array $config): bool {
 		$provider = (string) ($config['ua_provider'] ?? 'api_ninjas');
 
-		if($provider === 'local') {
-			return false;
+		if ($provider === 'local') {
+			return FALSE;
 		}
 
 		return $this->providerHasKey($config, $provider);
@@ -59,15 +59,15 @@ final class UserAgentGeneratorFactory {
 	public function resolveGenerateProvider(array $config): ?string {
 		$provider = (string) ($config['ua_provider'] ?? 'api_ninjas');
 
-		if($provider !== 'local' && $this->providerHasKey($config, $provider)) {
-			return $provider === 'apilayer'? 'apilayer' : 'api_ninjas';
+		if ($provider !== 'local' && $this->providerHasKey($config, $provider)) {
+			return $provider === 'apilayer' ? 'apilayer' : 'api_ninjas';
 		}
 
-		if($this->providerHasKey($config, 'api_ninjas')) {
+		if ($this->providerHasKey($config, 'api_ninjas')) {
 			return 'api_ninjas';
 		}
 
-		if($this->providerHasKey($config, 'apilayer')) {
+		if ($this->providerHasKey($config, 'apilayer')) {
 			return 'apilayer';
 		}
 
@@ -91,7 +91,7 @@ final class UserAgentGeneratorFactory {
 	 * @param   array<string, mixed>  $config
 	 */
 	private function providerHasKey(array $config, string $provider): bool {
-		if($provider === 'apilayer') {
+		if ($provider === 'apilayer') {
 			return trim((string) ($config['ua_api_key_apilayer'] ?? '')) !== '';
 		}
 

@@ -227,8 +227,6 @@ final class RecordContextBuilder {
 		$tree = [];
 
 		foreach($flatFields as $path => $value) {
-			$path = (string) $path;
-
 			if($path === '') {
 				continue;
 			}
@@ -492,7 +490,6 @@ final class RecordContextBuilder {
 				continue;
 			}
 
-			$key = (string) $key;
 			$childPath = $path === ''? $key : $path . '.' . $key;
 			$out[$key] = $this->castNested($value, $childPath, $typeMap);
 		}

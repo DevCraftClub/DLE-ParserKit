@@ -22,18 +22,18 @@ final class DashboardPage extends AbstractPage {
 		$meta      = $plugin?->meta() ?? [];
 		$context   = $this->adminContext();
 		$changelog = $plugin?->changelog() ?? [];
-		$latest    = isset($changelog[0]) ? $changelog[0]->toArray() : null;
+		$latest    = isset($changelog[0]) ? $changelog[0]->toArray() : NULL;
 		$mod       = $plugin?->mod() ?? ParserKitIdentity::mod();
 		$appCode   = (string) ($meta['module_code'] ?? ParserKitIdentity::code());
 		$metrics   = new DashboardPackageMetricService();
 		$menu      = [];
 
-		if($latest !== null) {
+		if ($latest !== NULL) {
 			$latest['teaser_items'] = $changelog[0]->teaserItems(3);
 		}
 
-		foreach($context->menu() as $link) {
-			if($link->type !== 'link' || $link->action === null || $link->action === 'dashboard') {
+		foreach ($context->menu() as $link) {
+			if ($link->type !== 'link' || $link->action === NULL || $link->action === 'dashboard') {
 				continue;
 			}
 
@@ -48,7 +48,7 @@ final class DashboardPage extends AbstractPage {
 		$db        = Application::instance()->database();
 		$donors    = $db->repository(Donor::class)->select()->count();
 		$templates = $db->repository(FillTemplate::class)->select()->count();
-		$broken    = $db->repository(FillTemplate::class)->select()->where('has_broken_tags', true)->count();
+		$broken    = $db->repository(FillTemplate::class)->select()->where('has_broken_tags', TRUE)->count();
 
 		$composerPackages = $metrics->packagesForDashboard($appCode);
 		$composer         = $composerPackages !== []
@@ -65,7 +65,7 @@ final class DashboardPage extends AbstractPage {
 				'missing_required' => $metrics->missingRequiredCount($appCode),
 				'packages'         => $composerPackages,
 			]
-			: null;
+			: NULL;
 
 		return [
 			'view' => 'pages/dashboard.twig',
@@ -87,8 +87,8 @@ final class DashboardPage extends AbstractPage {
 					'menu'             => $menu,
 					'changelog_latest' => $latest,
 					'changelog_url'    => '?mod=' . $mod . '&action=changelog',
-					'show_assets'      => false,
-					'show_update'      => false,
+					'show_assets'      => FALSE,
+					'show_update'      => FALSE,
 					'composer'         => $composer,
 					'stats_title'      => __('Сводка'),
 					'stats'            => [

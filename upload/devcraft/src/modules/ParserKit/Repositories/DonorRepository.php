@@ -31,7 +31,7 @@ final class DonorRepository extends AbstractRepository {
 	public function isNameTaken(string $name, ?int $exceptId = NULL): bool {
 		$select = $this->select()->where('name', $name);
 
-		if($exceptId !== NULL && $exceptId > 0) {
+		if ($exceptId !== NULL && $exceptId > 0) {
 			$select = $select->where('id', '!=', $exceptId);
 		}
 
@@ -44,14 +44,14 @@ final class DonorRepository extends AbstractRepository {
 	public function findActiveWithSchema(): array {
 		/** @var list<Donor> $all */
 		$all = $this->select()
-			->where('active', true)
+			->where('active', TRUE)
 			->load('requestSchemas')
 			->orderBy('name')
 			->fetchAll();
 		$out = [];
 
-		foreach($all as $donor) {
-			if($donor->hasSchema()) {
+		foreach ($all as $donor) {
+			if ($donor->hasSchema()) {
 				$out[] = $donor;
 			}
 		}
@@ -68,11 +68,11 @@ final class DonorRepository extends AbstractRepository {
 	}
 
 	public function deleteEntity(object $entity): bool {
-		if($entity instanceof Donor) {
+		if ($entity instanceof Donor) {
 			/** @var RequestSchemaRepository $schemas */
 			$schemas = Application::instance()->database()->repository(RequestSchema::class);
 
-			foreach($schemas->findByDonor($entity->id()) as $schema) {
+			foreach ($schemas->findByDonor($entity->id()) as $schema) {
 				parent::deleteEntity($schema);
 			}
 		}

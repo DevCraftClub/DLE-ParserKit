@@ -19,28 +19,28 @@ use InvalidArgumentException;
  * Таблица найденных путей остаётся схемой и лежит в schema_json.
  */
 #[Entity(role: 'parserkit_request_schema', repository: RequestSchemaRepository::class, table: 'parserkit_request_schemas')]
-#[Index(columns: ['donor_id', 'prefix'], unique: true, name: 'idx_parserkit_req_schema_prefix')]
+#[Index(columns: ['donor_id', 'prefix'], unique: TRUE, name: 'idx_parserkit_req_schema_prefix')]
 #[Index(columns: ['donor_id', 'sort_order'], name: 'idx_parserkit_req_schema_sort')]
 class RequestSchema extends AbstractEntity {
 
-	public const string KIND_LIST = 'list';
+	public const string KIND_LIST     = 'list';
 
-	public const string KIND_SINGLE = 'single';
+	public const string KIND_SINGLE   = 'single';
 
-	public const string KIND_CUSTOM = 'custom';
+	public const string KIND_CUSTOM   = 'custom';
 
-	public const string MANY = 'many';
+	public const string MANY          = 'many';
 
-	public const string ONE = 'one';
+	public const string ONE           = 'one';
 
-	public const string PREFIX_QUERY = 'query';
+	public const string PREFIX_QUERY  = 'query';
 
 	public const string PREFIX_SINGLE = 'single';
 
 	/** @var list<string> */
 	public const array BODY_TYPES = ['string', 'number', 'bool', 'news', 'json'];
 
-	#[Column(type: 'integer', unsigned: true)]
+	#[Column(type: 'integer', unsigned: TRUE)]
 	public int $donor_id = 0;
 
 	#[Column(type: 'string(16)', default: 'custom')]
@@ -80,39 +80,39 @@ class RequestSchema extends AbstractEntity {
 	#[Column(type: 'string(64)', default: '')]
 	public string $search_schema_prefix = '';
 
-	#[Column(type: 'string(255)', nullable: true)]
+	#[Column(type: 'string(255)', nullable: TRUE)]
 	public ?string $search_default = NULL;
 
-	#[Column(type: 'string(255)', nullable: true)]
+	#[Column(type: 'string(255)', nullable: TRUE)]
 	public ?string $primary_key_path = NULL;
 
-	#[Column(type: 'string(255)', nullable: true)]
+	#[Column(type: 'string(255)', nullable: TRUE)]
 	public ?string $list_node = NULL;
 
 	#[Column(type: 'longText')]
 	public string $schema_json = '[]';
 
-	#[Column(type: 'longText', nullable: true)]
+	#[Column(type: 'longText', nullable: TRUE)]
 	public ?string $sample_record_json = NULL;
 
 	#[Column(type: 'string(16)', default: 'never')]
 	public string $last_probe_status = 'never';
 
-	#[Column(type: 'text', nullable: true)]
+	#[Column(type: 'text', nullable: TRUE)]
 	public ?string $last_probe_error = NULL;
 
-	#[Column(type: 'datetime', nullable: true)]
+	#[Column(type: 'datetime', nullable: TRUE)]
 	public ?DateTimeImmutable $last_probed_at = NULL;
 
-	#[Column(type: 'integer', unsigned: true, default: 0)]
+	#[Column(type: 'integer', unsigned: TRUE, default: 0)]
 	public int $sort_order = 0;
 
 	#[BelongsTo(
-		target: Donor::class,
-		innerKey: 'donor_id',
-		cascade: false,
-		fkCreate: false,
-		indexCreate: false,
+		target     : Donor::class,
+		innerKey   : 'donor_id',
+		cascade    : FALSE,
+		fkCreate   : FALSE,
+		indexCreate: FALSE,
 	)]
 	public ?Donor $donor = NULL;
 
@@ -120,12 +120,13 @@ class RequestSchema extends AbstractEntity {
 		$this->createdAt = new DateTimeImmutable();
 	}
 
-	public static function checkPrefix(string $prefix, bool $reservedAllowed = false): void {
-		if($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
+	public static function checkPrefix(string $prefix, bool $reservedAllowed = FALSE): void {
+		if ($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
+			// TODO: where are translation fn?
 			throw new InvalidArgumentException('Префикс схемы запроса: латиница, цифры и знак подчёркивания, начинается с буквы или подчёркивания.');
 		}
 
-		if(!$reservedAllowed && ($prefix === self::PREFIX_QUERY || $prefix === self::PREFIX_SINGLE)) {
+		if (!$reservedAllowed && ($prefix === self::PREFIX_QUERY || $prefix === self::PREFIX_SINGLE)) {
 			throw new InvalidArgumentException('Префиксы query и single закреплены за списком и одиночной записью.');
 		}
 	}
@@ -142,22 +143,22 @@ class RequestSchema extends AbstractEntity {
 	 * @return list<array{path:string,label:string,sample:?string,present:bool,role:string,is_terminal:bool,alias:?string,data_type:string}>
 	 */
 	public function schemaFields(): array {
-		$decoded = json_decode($this->schema_json, true);
+		$decoded = json_decode($this->schema_json, TRUE);
 
-		if(!is_array($decoded)) {
+		if (!is_array($decoded)) {
 			return [];
 		}
 
 		$out = [];
 
-		foreach($decoded as $row) {
-			if(!is_array($row)) {
+		foreach ($decoded as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$path = (string) ($row['path'] ?? '');
 
-			if($path === '') {
+			if ($path === '') {
 				continue;
 			}
 
@@ -173,14 +174,14 @@ class RequestSchema extends AbstractEntity {
 	public function replaceSchemaFields(array $fields): void {
 		$normalized = [];
 
-		foreach($fields as $row) {
-			if(!is_array($row)) {
+		foreach ($fields as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$path = (string) ($row['path'] ?? '');
 
-			if($path === '') {
+			if ($path === '') {
 				continue;
 			}
 
@@ -227,23 +228,23 @@ class RequestSchema extends AbstractEntity {
 	 * @return list<array{name:string,type:string,value:string,source:string}>
 	 */
 	public function bodyRows(): array {
-		$decoded = json_decode($this->body_json, true);
+		$decoded = json_decode($this->body_json, TRUE);
 
-		if(!is_array($decoded)) {
+		if (!is_array($decoded)) {
 			return [];
 		}
 
 		$out = [];
 
-		foreach($decoded as $row) {
-			if(!is_array($row)) {
+		foreach ($decoded as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$name = trim((string) ($row['name'] ?? ''));
 			$type = (string) ($row['type'] ?? 'string');
 
-			if($name === '' || !in_array($type, self::BODY_TYPES, true)) {
+			if ($name === '' || !in_array($type, self::BODY_TYPES, TRUE)) {
 				continue;
 			}
 
@@ -264,15 +265,15 @@ class RequestSchema extends AbstractEntity {
 	public function replaceBodyRows(array $rows): void {
 		$normalized = [];
 
-		foreach($rows as $row) {
-			if(!is_array($row)) {
+		foreach ($rows as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$name = trim((string) ($row['name'] ?? ''));
 			$type = (string) ($row['type'] ?? 'string');
 
-			if($name === '' || !in_array($type, self::BODY_TYPES, true)) {
+			if ($name === '' || !in_array($type, self::BODY_TYPES, TRUE)) {
 				continue;
 			}
 
@@ -291,20 +292,20 @@ class RequestSchema extends AbstractEntity {
 	 * @return array<string, mixed>|null
 	 */
 	public function sampleTree(): ?array {
-		if($this->sample_record_json === NULL || $this->sample_record_json === '') {
+		if ($this->sample_record_json === NULL || $this->sample_record_json === '') {
 			return NULL;
 		}
 
-		$decoded = json_decode($this->sample_record_json, true);
+		$decoded = json_decode($this->sample_record_json, TRUE);
 
-		return is_array($decoded)? $decoded : NULL;
+		return is_array($decoded) ? $decoded : NULL;
 	}
 
 	/**
 	 * @param   array<string, mixed>|null  $tree
 	 */
 	public function replaceSampleTree(?array $tree): void {
-		if($tree === NULL) {
+		if ($tree === NULL) {
 			$this->sample_record_json = NULL;
 
 			return;
@@ -327,29 +328,29 @@ class RequestSchema extends AbstractEntity {
 	 * @return list<array{name:string,value:string,mode:string,source:string}>
 	 */
 	private function decodeParamList(string $json): array {
-		$decoded = json_decode($json, true);
+		$decoded = json_decode($json, TRUE);
 
-		if(!is_array($decoded)) {
+		if (!is_array($decoded)) {
 			return [];
 		}
 
 		$out = [];
 
-		foreach($decoded as $row) {
-			if(!is_array($row)) {
+		foreach ($decoded as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$name = trim((string) ($row['name'] ?? ''));
 
-			if($name === '') {
+			if ($name === '') {
 				continue;
 			}
 
 			$out[] = [
 				'name'   => $name,
 				'value'  => (string) ($row['value'] ?? ''),
-				'mode'   => (($row['mode'] ?? '') === 'dynamic')? 'dynamic' : 'predefined',
+				'mode'   => (($row['mode'] ?? '') === 'dynamic') ? 'dynamic' : 'predefined',
 				'source' => (string) ($row['source'] ?? ''),
 			];
 		}
@@ -363,23 +364,23 @@ class RequestSchema extends AbstractEntity {
 	private function encodeParamList(array $rows): string {
 		$normalized = [];
 
-		foreach($rows as $row) {
-			if(!is_array($row)) {
+		foreach ($rows as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$name = trim((string) ($row['name'] ?? ''));
 
-			if($name === '') {
+			if ($name === '') {
 				continue;
 			}
 
 			$dynamic      = ($row['mode'] ?? '') === 'dynamic';
 			$normalized[] = [
 				'name'   => $name,
-				'value'  => $dynamic? '' : (string) ($row['value'] ?? ''),
-				'mode'   => $dynamic? 'dynamic' : 'predefined',
-				'source' => $dynamic? trim((string) ($row['source'] ?? '')) : '',
+				'value'  => $dynamic ? '' : (string) ($row['value'] ?? ''),
+				'mode'   => $dynamic ? 'dynamic' : 'predefined',
+				'source' => $dynamic ? trim((string) ($row['source'] ?? '')) : '',
 			];
 		}
 

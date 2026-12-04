@@ -9,7 +9,7 @@ namespace DevCraft\Modules\ParserKit\Services\Dto;
  */
 final class DiscoveredField {
 
-	public const string ROLE_LEAF = 'leaf';
+	public const string ROLE_LEAF  = 'leaf';
 
 	public const string ROLE_GROUP = 'group';
 
@@ -26,16 +26,16 @@ final class DiscoveredField {
 	];
 
 	public function __construct(
-		public readonly string $path,
-		public readonly string $label,
+		public readonly string  $path,
+		public readonly string  $label,
 		public readonly ?string $sample = NULL,
-		public readonly bool $present = true,
-		public readonly string $role = self::ROLE_LEAF,
-		public readonly bool $is_terminal = false,
+		public readonly bool    $present = TRUE,
+		public readonly string  $role = self::ROLE_LEAF,
+		public readonly bool    $is_terminal = FALSE,
 		public readonly ?string $alias = NULL,
-		public readonly string $data_type = 'string',
-		public readonly string $description = '',
-		public readonly string $source_path = '',
+		public readonly string  $data_type = 'string',
+		public readonly string  $description = '',
+		public readonly string  $source_path = '',
 	) {}
 
 	/**
@@ -47,9 +47,9 @@ final class DiscoveredField {
 			'label'       => $this->label,
 			'sample'      => $this->sample,
 			'present'     => $this->present,
-			'role'        => $this->role === self::ROLE_GROUP? self::ROLE_GROUP : self::ROLE_LEAF,
+			'role'        => $this->role === self::ROLE_GROUP ? self::ROLE_GROUP : self::ROLE_LEAF,
 			'is_terminal' => $this->is_terminal,
-			'alias'       => $this->alias !== NULL && $this->alias !== ''? $this->alias : NULL,
+			'alias'       => $this->alias !== NULL && $this->alias !== '' ? $this->alias : NULL,
 			'data_type'   => self::normalizeDataType($this->data_type, $this->role),
 			'description' => $this->description,
 			'source_path' => $this->source_path,
@@ -60,18 +60,18 @@ final class DiscoveredField {
 	 * @param   array<string, mixed>  $row
 	 */
 	public static function fromArray(array $row): self {
-		$role = (string) ($row['role'] ?? self::ROLE_LEAF);
-		$role = $role === self::ROLE_GROUP? self::ROLE_GROUP : self::ROLE_LEAF;
-		$alias = isset($row['alias'])? trim((string) $row['alias']) : '';
+		$role  = (string) ($row['role'] ?? self::ROLE_LEAF);
+		$role  = $role === self::ROLE_GROUP ? self::ROLE_GROUP : self::ROLE_LEAF;
+		$alias = isset($row['alias']) ? trim((string) $row['alias']) : '';
 
 		return new self(
 			path       : (string) ($row['path'] ?? ''),
 			label      : (string) ($row['label'] ?? $row['path'] ?? ''),
-			sample     : isset($row['sample'])? (string) $row['sample'] : NULL,
-			present    : array_key_exists('present', $row)? !empty($row['present']) : true,
+			sample     : isset($row['sample']) ? (string) $row['sample'] : NULL,
+			present    : array_key_exists('present', $row) ? !empty($row['present']) : TRUE,
 			role       : $role,
 			is_terminal: !empty($row['is_terminal']),
-			alias      : $alias !== ''? $alias : NULL,
+			alias      : $alias !== '' ? $alias : NULL,
 			data_type  : self::normalizeDataType((string) ($row['data_type'] ?? 'string'), $role),
 			description: trim((string) ($row['description'] ?? '')),
 			source_path: trim((string) ($row['source_path'] ?? '')),
@@ -92,20 +92,20 @@ final class DiscoveredField {
 	public static function dedupeList(array $rows): array {
 		$byPath = [];
 
-		foreach($rows as $row) {
-			if(!is_array($row)) {
+		foreach ($rows as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$path = trim((string) ($row['path'] ?? ''));
 
-			if($path === '') {
+			if ($path === '') {
 				continue;
 			}
 
 			$row['path'] = $path;
 
-			if(!isset($byPath[$path])) {
+			if (!isset($byPath[$path])) {
 				$byPath[$path] = $row;
 				continue;
 			}
@@ -114,14 +114,14 @@ final class DiscoveredField {
 		}
 
 		$out = array_values($byPath);
-		usort($out, static fn(array $a, array $b): int => strcmp((string) $a['path'], (string) $b['path']));
+		usort($out, static fn (array $a, array $b): int => strcmp((string) $a['path'], (string) $b['path']));
 
 		$used = [];
 
-		foreach($out as $index => $row) {
+		foreach ($out as $index => $row) {
 			$alias = trim((string) ($row['alias'] ?? ''));
 
-			if($alias === '') {
+			if ($alias === '') {
 				$out[$index]['alias'] = NULL;
 				continue;
 			}
@@ -129,12 +129,12 @@ final class DiscoveredField {
 			$base = $alias;
 			$n    = 2;
 
-			while(isset($used[$alias])) {
+			while (isset($used[$alias])) {
 				$alias = $base . '_' . $n;
 				$n++;
 			}
 
-			$used[$alias] = true;
+			$used[$alias]         = TRUE;
 			$out[$index]['alias'] = $alias;
 		}
 
@@ -153,37 +153,37 @@ final class DiscoveredField {
 		$winner     = $keep;
 		$loser      = $other;
 
-		if(!$keepGroup && $otherGroup) {
+		if (!$keepGroup && $otherGroup) {
 			$winner = $other;
 			$loser  = $keep;
-		} elseif($keepGroup === $otherGroup) {
+		} elseif ($keepGroup === $otherGroup) {
 			$keepPresent  = !array_key_exists('present', $keep) || !empty($keep['present']);
 			$otherPresent = !array_key_exists('present', $other) || !empty($other['present']);
 
-			if(!$keepPresent && $otherPresent) {
+			if (!$keepPresent && $otherPresent) {
 				$winner = $other;
 				$loser  = $keep;
 			}
 		}
 
-		if(trim((string) ($winner['description'] ?? '')) === '' && trim((string) ($loser['description'] ?? '')) !== '') {
+		if (trim((string) ($winner['description'] ?? '')) === '' && trim((string) ($loser['description'] ?? '')) !== '') {
 			$winner['description'] = $loser['description'];
 		}
 
-		if(trim((string) ($winner['alias'] ?? '')) === '' && trim((string) ($loser['alias'] ?? '')) !== '') {
+		if (trim((string) ($winner['alias'] ?? '')) === '' && trim((string) ($loser['alias'] ?? '')) !== '') {
 			$winner['alias'] = $loser['alias'];
 		}
 
-		if(trim((string) ($winner['source_path'] ?? '')) === '' && trim((string) ($loser['source_path'] ?? '')) !== '') {
+		if (trim((string) ($winner['source_path'] ?? '')) === '' && trim((string) ($loser['source_path'] ?? '')) !== '') {
 			$winner['source_path'] = $loser['source_path'];
 		}
 
 		$winnerSample = $winner['sample'] ?? NULL;
 
-		if($winnerSample === NULL || $winnerSample === '') {
+		if ($winnerSample === NULL || $winnerSample === '') {
 			$loserSample = $loser['sample'] ?? NULL;
 
-			if($loserSample !== NULL && $loserSample !== '') {
+			if ($loserSample !== NULL && $loserSample !== '') {
 				$winner['sample'] = $loserSample;
 			}
 		}
@@ -198,11 +198,11 @@ final class DiscoveredField {
 		$raw = preg_replace('/[^A-Za-z0-9_]+/', '_', $path) ?? '';
 		$raw = trim($raw, '_');
 
-		if($raw === '') {
+		if ($raw === '') {
 			return 'field';
 		}
 
-		if(preg_match('/^[0-9]/', $raw)) {
+		if (preg_match('/^[0-9]/', $raw)) {
 			$raw = 'f_' . $raw;
 		}
 
@@ -212,41 +212,41 @@ final class DiscoveredField {
 	public static function normalizeDataType(string $type, string $role = self::ROLE_LEAF): string {
 		$type = strtolower(trim($type));
 
-		if($role === self::ROLE_GROUP) {
-			return in_array($type, ['list', 'object'], true)? $type : 'object';
+		if ($role === self::ROLE_GROUP) {
+			return in_array($type, ['list', 'object'], TRUE) ? $type : 'object';
 		}
 
-		return in_array($type, self::DATA_TYPES, true)? $type : 'string';
+		return in_array($type, self::DATA_TYPES, TRUE) ? $type : 'string';
 	}
 
-	public static function heuristicDataType(?string $sample, string $role, bool $isListGroup = false): string {
-		if($role === self::ROLE_GROUP) {
-			return $isListGroup? 'list' : 'object';
+	public static function heuristicDataType(?string $sample, string $role, bool $isListGroup = FALSE): string {
+		if ($role === self::ROLE_GROUP) {
+			return $isListGroup ? 'list' : 'object';
 		}
 
-		if($sample === NULL || $sample === '') {
+		if ($sample === NULL || $sample === '') {
 			return 'string';
 		}
 
 		$s = trim($sample);
 
-		if(in_array(strtolower($s), ['true', 'false', '1', '0', 'yes', 'no'], true)) {
+		if (in_array(strtolower($s), ['true', 'false', '1', '0', 'yes', 'no'], TRUE)) {
 			return 'bool';
 		}
 
-		if(preg_match('/^-?\d+$/', $s)) {
+		if (preg_match('/^-?\d+$/', $s)) {
 			return 'int';
 		}
 
-		if(preg_match('/^-?\d+\.\d+$/', $s)) {
+		if (preg_match('/^-?\d+\.\d+$/', $s)) {
 			return 'float';
 		}
 
-		if(preg_match('/^\d{4}-\d{2}-\d{2}$/', $s)) {
+		if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $s)) {
 			return 'date';
 		}
 
-		if(preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', $s)) {
+		if (preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', $s)) {
 			return 'datetime';
 		}
 

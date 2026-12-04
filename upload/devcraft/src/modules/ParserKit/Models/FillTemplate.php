@@ -15,11 +15,11 @@ use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
  * Шаблон заполнения новости (`{prefix}_parserkit_templates`).
  */
 #[Entity(role: 'parserkit_template', repository: FillTemplateRepository::class, table: 'parserkit_templates')]
-#[Index(columns: ['donor_id', 'name'], unique: true, name: 'idx_parserkit_tpl_donor_name')]
+#[Index(columns: ['donor_id', 'name'], unique: TRUE, name: 'idx_parserkit_tpl_donor_name')]
 #[Index(columns: ['donor_id'], name: 'idx_parserkit_tpl_donor')]
 class FillTemplate extends AbstractEntity {
 
-	#[Column(type: 'integer', unsigned: true)]
+	#[Column(type: 'integer', unsigned: TRUE)]
 	public int $donor_id = 0;
 
 	#[Column(type: 'string(150)')]
@@ -43,11 +43,11 @@ class FillTemplate extends AbstractEntity {
 	#[Column(type: 'text')]
 	public string $list_label_expr = '';
 
-	#[Column(type: 'boolean', default: false)]
-	public bool $has_broken_tags = false;
+	#[Column(type: 'boolean', default: FALSE)]
+	public bool $has_broken_tags = FALSE;
 
-	#[Column(type: 'boolean', default: true)]
-	public bool $active = true;
+	#[Column(type: 'boolean', default: TRUE)]
+	public bool $active = TRUE;
 
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
@@ -57,9 +57,9 @@ class FillTemplate extends AbstractEntity {
 	 * @return list<array<string, mixed>>
 	 */
 	public function getConditionArray(): array {
-		$decoded = json_decode($this->condition, true);
+		$decoded = json_decode($this->condition, TRUE);
 
-		return is_array($decoded)? $decoded : [];
+		return is_array($decoded) ? $decoded : [];
 	}
 
 	/**
@@ -73,9 +73,9 @@ class FillTemplate extends AbstractEntity {
 	 * @return array<string, mixed>
 	 */
 	public function getFieldGraphArray(): array {
-		$decoded = json_decode($this->field_graph, true);
+		$decoded = json_decode($this->field_graph, TRUE);
 
-		return is_array($decoded)? $decoded : [];
+		return is_array($decoded) ? $decoded : [];
 	}
 
 	/**
@@ -92,7 +92,7 @@ class FillTemplate extends AbstractEntity {
 	public function typeList(): array {
 		$parts = array_map('trim', explode(',', $this->template_type));
 
-		return array_values(array_filter($parts, static fn(string $v): bool => $v !== ''));
+		return array_values(array_filter($parts, static fn (string $v): bool => $v !== ''));
 	}
 
 	public function getColumnVal(string $name): mixed {

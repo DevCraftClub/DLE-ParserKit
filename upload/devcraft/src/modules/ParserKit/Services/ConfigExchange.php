@@ -14,7 +14,7 @@ use InvalidArgumentException;
  */
 final class ConfigExchange {
 
-	public const string KIND_DONOR = 'parserkit-donor';
+	public const string KIND_DONOR    = 'parserkit-donor';
 
 	public const string KIND_TEMPLATE = 'parserkit-template';
 
@@ -37,17 +37,17 @@ final class ConfigExchange {
 			: $this->legacySchemas($donor);
 
 		return [
-			'kind'               => self::KIND_DONOR,
-			'version'            => 2,
-			'name'               => $donor->name,
-			'url'                => $donor->url,
-			'parse_type'         => $donor->parse_type,
-			'active'             => $donor->active,
-			'allow_all_records'  => $donor->allow_all_records,
-			'user_agent_mode'    => $donor->user_agent_mode,
-			'user_agent_custom'  => $donor->user_agent_custom ?? '',
-			'auth'               => $this->publicPool($donor->authPool()),
-			'schemas'            => array_map(fn(RequestSchema $s): array => $this->schemaToFile($s), $schemas),
+			'kind'              => self::KIND_DONOR,
+			'version'           => 2,
+			'name'              => $donor->name,
+			'url'               => $donor->url,
+			'parse_type'        => $donor->parse_type,
+			'active'            => $donor->active,
+			'allow_all_records' => $donor->allow_all_records,
+			'user_agent_mode'   => $donor->user_agent_mode,
+			'user_agent_custom' => $donor->user_agent_custom ?? '',
+			'auth'              => $this->publicPool($donor->authPool()),
+			'schemas'           => array_map(fn (RequestSchema $s): array => $this->schemaToFile($s), $schemas),
 		];
 	}
 
@@ -62,7 +62,7 @@ final class ConfigExchange {
 		]);
 
 		return array_map(
-			fn(array $row): RequestSchema => $this->schemaFromArray($row),
+			fn (array $row): RequestSchema => $this->schemaFromArray($row),
 			$payloads,
 		);
 	}
@@ -100,13 +100,13 @@ final class ConfigExchange {
 	 * @return array<string, mixed>|null
 	 */
 	private function scrubSampleRecord(?array $tree): ?array {
-		if($tree === NULL) {
+		if ($tree === NULL) {
 			return NULL;
 		}
 
 		$scrubbed = $this->scrubStructuredValue($tree);
 
-		return is_array($scrubbed)? $scrubbed : [];
+		return is_array($scrubbed) ? $scrubbed : [];
 	}
 
 	/**
@@ -117,8 +117,8 @@ final class ConfigExchange {
 	 * @return list<array<string, mixed>>
 	 */
 	private function publicSchemaFields(array $fields): array {
-		foreach($fields as $i => $row) {
-			if(!is_array($row)) {
+		foreach ($fields as $i => $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
@@ -126,11 +126,11 @@ final class ConfigExchange {
 			$label = strtolower(trim((string) ($row['label'] ?? '')));
 			$leaf  = $path;
 
-			if($path !== '' && str_contains($path, '.')) {
+			if ($path !== '' && str_contains($path, '.')) {
 				$leaf = substr($path, (int) strrpos($path, '.') + 1);
 			}
 
-			if(
+			if (
 				($path !== '' && $this->isSecretLabel($path))
 				|| ($leaf !== '' && $this->isSecretLabel($leaf))
 				|| ($label !== '' && $this->isSecretLabel($label))
@@ -150,30 +150,30 @@ final class ConfigExchange {
 	 * @return list<array<string, mixed>>
 	 */
 	private function publicSchemaRows(array $rows): array {
-		foreach($rows as $i => $row) {
-			if(!is_array($row)) {
+		foreach ($rows as $i => $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
-			foreach(self::SECRET_KEYS as $key) {
-				if(array_key_exists($key, $row)) {
-					$rows[$i][$key] = is_array($row[$key])? [] : '';
+			foreach (self::SECRET_KEYS as $key) {
+				if (array_key_exists($key, $row)) {
+					$rows[$i][$key] = is_array($row[$key]) ? [] : '';
 				}
 			}
 
 			$label = strtolower(trim((string) (
 				$row['name']
 				?? $row['header_name']
-				?? $row['param_name']
-				?? $row['field_name']
-				?? ''
+				   ?? $row['param_name']
+				      ?? $row['field_name']
+				         ?? ''
 			)));
 
-			if($label !== '' && $this->isSecretLabel($label)) {
-				if(array_key_exists('value', $rows[$i])) {
-					$rows[$i]['value'] = is_array($rows[$i]['value'] ?? NULL)? [] : '';
+			if ($label !== '' && $this->isSecretLabel($label)) {
+				if (array_key_exists('value', $rows[$i])) {
+					$rows[$i]['value'] = is_array($rows[$i]['value'] ?? NULL) ? [] : '';
 				}
-			} elseif(array_key_exists('value', $rows[$i])) {
+			} elseif (array_key_exists('value', $rows[$i])) {
 				// JSON/структуры в значении — вычистить вложенные секретные ключи.
 				$rows[$i]['value'] = $this->scrubStructuredValue($rows[$i]['value']);
 			}
@@ -190,12 +190,12 @@ final class ConfigExchange {
 	 * Рекурсивная очистка секретных ключей в массивах и JSON-строках.
 	 */
 	private function scrubStructuredValue(mixed $value): mixed {
-		if(is_array($value)) {
+		if (is_array($value)) {
 			$out = [];
 
-			foreach($value as $key => $child) {
-				if($this->isSecretLabel(strtolower((string) $key)) || in_array((string) $key, self::SECRET_KEYS, true)) {
-					$out[$key] = is_array($child)? [] : '';
+			foreach ($value as $key => $child) {
+				if ($this->isSecretLabel(strtolower((string) $key)) || in_array((string) $key, self::SECRET_KEYS, TRUE)) {
+					$out[$key] = is_array($child) ? [] : '';
 					continue;
 				}
 
@@ -205,61 +205,61 @@ final class ConfigExchange {
 			return $out;
 		}
 
-		if(!is_string($value)) {
+		if (!is_string($value)) {
 			return $value;
 		}
 
 		$trim = trim($value);
 
-		if($trim === '' || ($trim[0] !== '{' && $trim[0] !== '[')) {
+		if ($trim === '' || ($trim[0] !== '{' && $trim[0] !== '[')) {
 			return $value;
 		}
 
-		$decoded = json_decode($trim, true);
+		$decoded = json_decode($trim, TRUE);
 
-		if(!is_array($decoded)) {
+		if (!is_array($decoded)) {
 			return $value;
 		}
 
 		$json = json_encode(
 			$this->scrubStructuredValue($decoded),
-			JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+			JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES,
 		);
 
-		return is_string($json)? $json : '';
+		return is_string($json) ? $json : '';
 	}
 
 	/**
 	 * @param   array<string, mixed>  $row
 	 */
 	private function schemaFromArray(array $row): RequestSchema {
-		$s = new RequestSchema();
-		$s->kind         = (string) ($row['kind'] ?? RequestSchema::KIND_CUSTOM);
-		$s->cardinality  = (string) ($row['cardinality'] ?? RequestSchema::MANY);
-		$s->prefix       = (string) ($row['prefix'] ?? '');
-		$s->title        = (string) ($row['title'] ?? '');
-		$s->endpoint     = (string) ($row['endpoint'] ?? '');
-		$s->http_method  = (string) ($row['http_method'] ?? 'GET');
+		$s                       = new RequestSchema();
+		$s->kind                 = (string) ($row['kind'] ?? RequestSchema::KIND_CUSTOM);
+		$s->cardinality          = (string) ($row['cardinality'] ?? RequestSchema::MANY);
+		$s->prefix               = (string) ($row['prefix'] ?? '');
+		$s->title                = (string) ($row['title'] ?? '');
+		$s->endpoint             = (string) ($row['endpoint'] ?? '');
+		$s->http_method          = (string) ($row['http_method'] ?? 'GET');
 		$s->search_source        = (string) ($row['search_source'] ?? '');
 		$s->search_schema_prefix = (string) ($row['search_schema_prefix'] ?? '');
-		$s->search_default = trim((string) ($row['search_default'] ?? '')) !== ''? $row['search_default'] : NULL;
-		$s->primary_key_path = trim((string) ($row['primary_key_path'] ?? '')) !== ''? $row['primary_key_path'] : NULL;
-		$s->list_node    = trim((string) ($row['list_node'] ?? '')) !== ''? $row['list_node'] : NULL;
-		$s->sort_order   = (int) ($row['sort_order'] ?? 0);
-		$s->last_probe_status = (string) ($row['last_probe_status'] ?? 'never');
-		$s->last_probe_error  = trim((string) ($row['last_probe_error'] ?? '')) !== ''? $row['last_probe_error'] : NULL;
-		$s->last_probed_at    = trim((string) ($row['last_probed_at'] ?? '')) !== ''? $row['last_probed_at'] : NULL;
+		$s->search_default       = trim((string) ($row['search_default'] ?? '')) !== '' ? $row['search_default'] : NULL;
+		$s->primary_key_path     = trim((string) ($row['primary_key_path'] ?? '')) !== '' ? $row['primary_key_path'] : NULL;
+		$s->list_node            = trim((string) ($row['list_node'] ?? '')) !== '' ? $row['list_node'] : NULL;
+		$s->sort_order           = (int) ($row['sort_order'] ?? 0);
+		$s->last_probe_status    = (string) ($row['last_probe_status'] ?? 'never');
+		$s->last_probe_error     = trim((string) ($row['last_probe_error'] ?? '')) !== '' ? $row['last_probe_error'] : NULL;
+		$s->last_probed_at       = trim((string) ($row['last_probed_at'] ?? '')) !== '' ? $row['last_probed_at'] : NULL;
 
 		$params  = $row['request_params_json'] ?? $row['request_params'] ?? '[]';
 		$headers = $row['request_headers_json'] ?? $row['request_headers'] ?? '[]';
-		$s->replaceRequestParams(is_array($params)? $params : (json_decode((string) $params, true) ?: []));
-		$s->replaceRequestHeaders(is_array($headers)? $headers : (json_decode((string) $headers, true) ?: []));
+		$s->replaceRequestParams(is_array($params) ? $params : (json_decode((string) $params, TRUE) ? : []));
+		$s->replaceRequestHeaders(is_array($headers) ? $headers : (json_decode((string) $headers, TRUE) ? : []));
 		$body = $row['body_json'] ?? $row['body_rows'] ?? '';
-		$s->replaceBodyRows(is_array($body)? $body : (json_decode((string) $body, true) ?: []));
+		$s->replaceBodyRows(is_array($body) ? $body : (json_decode((string) $body, TRUE) ? : []));
 		$fields = $row['schema_json'] ?? $row['schema'] ?? [];
-		$s->replaceSchemaFields(is_array($fields)? $fields : (json_decode((string) $fields, true) ?: []));
+		$s->replaceSchemaFields(is_array($fields) ? $fields : (json_decode((string) $fields, TRUE) ? : []));
 		$sample = $row['sample_record_json'] ?? $row['sample_record'] ?? NULL;
-		$s->replaceSampleTree(is_array($sample)? $sample : (json_decode((string) $sample, true) ?: NULL));
+		$s->replaceSampleTree(is_array($sample) ? $sample : (json_decode((string) $sample, TRUE) ? : NULL));
 
 		return $s;
 	}
@@ -288,18 +288,18 @@ final class ConfigExchange {
 	 * @return array<string, mixed>
 	 */
 	public function read(array|string $raw): array {
-		if(is_string($raw)) {
-			$decoded = json_decode($raw, true);
-			$raw = is_array($decoded)? $decoded : [];
+		if (is_string($raw)) {
+			$decoded = json_decode($raw, TRUE);
+			$raw     = is_array($decoded) ? $decoded : [];
 		}
 
-		if($raw === []) {
+		if ($raw === []) {
 			throw new InvalidArgumentException(__('Файл пустой или повреждён'));
 		}
 
 		$kind = (string) ($raw['kind'] ?? '');
 
-		if($kind !== self::KIND_DONOR && $kind !== self::KIND_TEMPLATE) {
+		if ($kind !== self::KIND_DONOR && $kind !== self::KIND_TEMPLATE) {
 			throw new InvalidArgumentException(__('В файле нет настроек донора или шаблона'));
 		}
 
@@ -310,7 +310,7 @@ final class ConfigExchange {
 	 * @param   array<string, mixed>  $file
 	 */
 	public function requireKind(array $file, string $kind): void {
-		if((string) ($file['kind'] ?? '') !== $kind) {
+		if ((string) ($file['kind'] ?? '') !== $kind) {
 			throw new InvalidArgumentException(
 				$kind === self::KIND_DONOR
 					? __('Нужен файл донора')
@@ -327,11 +327,11 @@ final class ConfigExchange {
 	public function freeName(string $base, callable $isTaken): string {
 		$base = trim($base);
 
-		if($base === '') {
+		if ($base === '') {
 			$base = __('Без имени');
 		}
 
-		if(!$isTaken($base)) {
+		if (!$isTaken($base)) {
 			return $base;
 		}
 
@@ -340,7 +340,7 @@ final class ConfigExchange {
 		do {
 			$name = $base . ' (' . $n . ')';
 			$n++;
-		} while($isTaken($name));
+		} while ($isTaken($name));
 
 		return $name;
 	}
@@ -349,7 +349,7 @@ final class ConfigExchange {
 		$raw = preg_replace('/[^\p{L}\p{N}_-]+/u', '-', trim($title)) ?? '';
 		$raw = trim((string) $raw, '-');
 
-		if($raw === '') {
+		if ($raw === '') {
 			$raw = 'config';
 		}
 
@@ -365,27 +365,27 @@ final class ConfigExchange {
 	public function fillDonor(Donor $donor, array $file, bool $keepStoredSecrets): void {
 		$this->requireKind($file, self::KIND_DONOR);
 		$name = trim((string) ($file['name'] ?? ''));
-		$url = trim((string) ($file['url'] ?? ''));
+		$url  = trim((string) ($file['url'] ?? ''));
 
-		if($name === '' || $url === '') {
+		if ($name === '' || $url === '') {
 			throw new InvalidArgumentException(__('В файле нет названия или адреса списка'));
 		}
 
-		$donor->name = $name;
-		$donor->url = $url;
-		$donor->parse_type = trim((string) ($file['parse_type'] ?? 'feed')) ?: 'feed';
-		$donor->active = !array_key_exists('active', $file) || !empty($file['active']);
+		$donor->name              = $name;
+		$donor->url               = $url;
+		$donor->parse_type        = trim((string) ($file['parse_type'] ?? 'feed')) ? : 'feed';
+		$donor->active            = !array_key_exists('active', $file) || !empty($file['active']);
 		$donor->allow_all_records = array_key_exists('allow_all_records', $file) && !empty($file['allow_all_records']);
 
-		$uaMode = trim((string) ($file['user_agent_mode'] ?? 'fixed'));
-		$donor->user_agent_mode = in_array($uaMode, ['fixed', 'pool', 'fresh'], true)? $uaMode : 'fixed';
-		$uaCustom = trim((string) ($file['user_agent_custom'] ?? ''));
-		$donor->user_agent_custom = $uaCustom !== ''? $uaCustom : NULL;
+		$uaMode                   = trim((string) ($file['user_agent_mode'] ?? 'fixed'));
+		$donor->user_agent_mode   = in_array($uaMode, ['fixed', 'pool', 'fresh'], TRUE) ? $uaMode : 'fixed';
+		$uaCustom                 = trim((string) ($file['user_agent_custom'] ?? ''));
+		$donor->user_agent_custom = $uaCustom !== '' ? $uaCustom : NULL;
 
 		$pool = $this->poolFromFile($file, $keepStoredSecrets, $donor->authPool());
 		$donor->replaceAuthPool($pool);
 
-		$schemas = $this->schemasFromFile($file, $donor);
+		$schemas               = $this->schemasFromFile($file, $donor);
 		$donor->requestSchemas = $schemas;
 	}
 
@@ -395,15 +395,15 @@ final class ConfigExchange {
 	 * @return array<string, mixed>
 	 */
 	private function poolFromFile(array $file, bool $keepStoredSecrets, array $storedPool): array {
-		$auth = is_array($file['auth'] ?? NULL)? $file['auth'] : [];
+		$auth = is_array($file['auth'] ?? NULL) ? $file['auth'] : [];
 
-		if(array_key_exists('methods', $auth) && is_array($auth['methods'])) {
+		if (array_key_exists('methods', $auth) && is_array($auth['methods'])) {
 			$pool = $this->publicPool((new DonorRequestAuth())->normalizePool($auth));
 		} else {
 			$pool = $this->publicPool(RequestSchemaLegacyCopy::poolFromAuth($auth));
 		}
 
-		if($keepStoredSecrets) {
+		if ($keepStoredSecrets) {
 			$pool = $this->keepPoolSecrets($pool, $storedPool);
 		}
 
@@ -417,34 +417,34 @@ final class ConfigExchange {
 	 * @return array<string, mixed>
 	 */
 	public function keepPoolSecrets(array $pool, array $stored): array {
-		$methods = $pool['methods'] ?? [];
+		$methods       = $pool['methods'] ?? [];
 		$storedMethods = [];
 
-		foreach($stored['methods'] ?? [] as $storedMethod) {
-			if(is_array($storedMethod)) {
+		foreach ($stored['methods'] ?? [] as $storedMethod) {
+			if (is_array($storedMethod)) {
 				$storedMethods[] = $storedMethod;
 			}
 		}
 
-		$byId = [];
+		$byId          = [];
 		$byFingerprint = [];
 
-		foreach($storedMethods as $storedMethod) {
+		foreach ($storedMethods as $storedMethod) {
 			$id = trim((string) ($storedMethod['id'] ?? ''));
 
-			if($id !== '') {
+			if ($id !== '') {
 				$byId[$id] = $storedMethod;
 			}
 
 			$fp = $this->authFingerprint($storedMethod);
 
-			if($fp === '') {
+			if ($fp === '') {
 				continue;
 			}
 
 			// Коллизия отпечатков — уникальное сопоставление по fp недоступно.
-			if(array_key_exists($fp, $byFingerprint)) {
-				$byFingerprint[$fp] = false;
+			if (array_key_exists($fp, $byFingerprint)) {
+				$byFingerprint[$fp] = FALSE;
 
 				continue;
 			}
@@ -452,34 +452,34 @@ final class ConfigExchange {
 			$byFingerprint[$fp] = $storedMethod;
 		}
 
-		foreach($methods as $i => $method) {
-			if(!is_array($method)) {
+		foreach ($methods as $i => $method) {
+			if (!is_array($method)) {
 				continue;
 			}
 
 			$match = NULL;
-			$id = trim((string) ($method['id'] ?? ''));
+			$id    = trim((string) ($method['id'] ?? ''));
 
-			if($id !== '' && isset($byId[$id])) {
+			if ($id !== '' && isset($byId[$id])) {
 				$match = $byId[$id];
 			} else {
 				$fp = $this->authFingerprint($method);
 
 				// При коллизии отпечатка — только id; индексный запасной путь не используем.
-				if($fp !== '' && isset($byFingerprint[$fp]) && is_array($byFingerprint[$fp])) {
+				if ($fp !== '' && isset($byFingerprint[$fp]) && is_array($byFingerprint[$fp])) {
 					$match = $byFingerprint[$fp];
 				}
 			}
 
-			if(!is_array($match)) {
+			if (!is_array($match)) {
 				continue;
 			}
 
-			foreach(self::SECRET_KEYS as $key) {
-				$incoming = trim((string) ($method[$key] ?? ''));
+			foreach (self::SECRET_KEYS as $key) {
+				$incoming    = trim((string) ($method[$key] ?? ''));
 				$storedValue = (string) ($match[$key] ?? '');
 
-				if($incoming === '' && $storedValue !== '') {
+				if ($incoming === '' && $storedValue !== '') {
 					$methods[$i][$key] = $storedValue;
 				}
 			}
@@ -498,7 +498,7 @@ final class ConfigExchange {
 	public function authFingerprint(array $method): string {
 		$type = (string) ($method['type'] ?? '');
 
-		if($type === '' || $type === 'none') {
+		if ($type === '' || $type === 'none') {
 			return '';
 		}
 
@@ -521,11 +521,11 @@ final class ConfigExchange {
 	 * @return list<RequestSchema>
 	 */
 	private function schemasFromFile(array $file, Donor $donor): array {
-		if(array_key_exists('schemas', $file) && is_array($file['schemas'])) {
+		if (array_key_exists('schemas', $file) && is_array($file['schemas'])) {
 			$rows = [];
 
-			foreach($file['schemas'] as $row) {
-				if(!is_array($row)) {
+			foreach ($file['schemas'] as $row) {
+				if (!is_array($row)) {
 					continue;
 				}
 
@@ -536,29 +536,29 @@ final class ConfigExchange {
 		}
 
 		$legacy = [
-			'url'                     => $donor->url,
-			'record_url'              => (string) ($file['record_url'] ?? ''),
-			'query_key_path'          => (string) ($file['query_key_path'] ?? ''),
-			'single_key_path'         => (string) ($file['single_key_path'] ?? ''),
-			'http_method'             => (string) ($file['http_method'] ?? 'GET'),
-			'record_http_method'      => (string) ($file['record_http_method'] ?? 'GET'),
-			'request_params_json'     => $file['request_params'] ?? '[]',
-			'request_headers_json'    => $file['request_headers'] ?? '[]',
-			'request_body'            => (string) ($file['request_body'] ?? ''),
+			'url'                         => $donor->url,
+			'record_url'                  => (string) ($file['record_url'] ?? ''),
+			'query_key_path'              => (string) ($file['query_key_path'] ?? ''),
+			'single_key_path'             => (string) ($file['single_key_path'] ?? ''),
+			'http_method'                 => (string) ($file['http_method'] ?? 'GET'),
+			'record_http_method'          => (string) ($file['record_http_method'] ?? 'GET'),
+			'request_params_json'         => $file['request_params'] ?? '[]',
+			'request_headers_json'        => $file['request_headers'] ?? '[]',
+			'request_body'                => (string) ($file['request_body'] ?? ''),
 			'record_request_headers_json' => $file['record_request_headers'] ?? '[]',
-			'record_request_body'     => (string) ($file['record_request_body'] ?? ''),
-			'list_node'               => $file['list_node'] ?? NULL,
-			'search_default'          => (string) ($file['search_default'] ?? ''),
-			'search_source'           => (string) ($file['search_source'] ?? 'title'),
-			'schema_json'             => $file['schema'] ?? [],
-			'sample_record_json'      => NULL,
-			'last_probe_status'       => 'never',
-			'last_probe_error'        => NULL,
-			'last_probed_at'          => NULL,
+			'record_request_body'         => (string) ($file['record_request_body'] ?? ''),
+			'list_node'                   => $file['list_node'] ?? NULL,
+			'search_default'              => (string) ($file['search_default'] ?? ''),
+			'search_source'               => (string) ($file['search_source'] ?? 'title'),
+			'schema_json'                 => $file['schema'] ?? [],
+			'sample_record_json'          => NULL,
+			'last_probe_status'           => 'never',
+			'last_probe_error'            => NULL,
+			'last_probed_at'              => NULL,
 		];
-		$rows = RequestSchemaLegacyCopy::schemasFromLegacy($legacy, trim((string) ($file['query_key_path'] ?? '')));
+		$rows   = RequestSchemaLegacyCopy::schemasFromLegacy($legacy, trim((string) ($file['query_key_path'] ?? '')));
 
-		return array_map(fn(array $r): RequestSchema => $this->schemaFromArray($r), $rows);
+		return array_map(fn (array $r): RequestSchema => $this->schemaFromArray($r), $rows);
 	}
 
 	/**
@@ -568,22 +568,22 @@ final class ConfigExchange {
 		$this->requireKind($file, self::KIND_TEMPLATE);
 		$name = trim((string) ($file['name'] ?? ''));
 
-		if($name === '' || $donorId <= 0) {
+		if ($name === '' || $donorId <= 0) {
 			throw new InvalidArgumentException(__('В файле нет названия шаблона или донора'));
 		}
 
-		$template->donor_id = $donorId;
-		$template->name = $name;
+		$template->donor_id           = $donorId;
+		$template->name               = $name;
 		$template->condition_relation = (string) ($file['condition_relation'] ?? 'and');
-		$template->template_type = trim((string) ($file['template_type'] ?? '')) ?: 'addnews,editnews';
-		$template->list_label_expr = (string) ($file['list_label_expr'] ?? '');
-		$template->active = !array_key_exists('active', $file) || !empty($file['active']);
+		$template->template_type      = trim((string) ($file['template_type'] ?? '')) ? : 'addnews,editnews';
+		$template->list_label_expr    = (string) ($file['list_label_expr'] ?? '');
+		$template->active             = !array_key_exists('active', $file) || !empty($file['active']);
 
 		$condition = $file['condition'] ?? [];
-		$template->setConditionArray(is_array($condition)? $condition : []);
+		$template->setConditionArray(is_array($condition) ? $condition : []);
 
-		$graph = $file['field_graph'] ?? [];
-		$template->field_graph = (string) json_encode(is_array($graph)? $graph : [], JSON_UNESCAPED_UNICODE);
+		$graph                 = $file['field_graph'] ?? [];
+		$template->field_graph = (string) json_encode(is_array($graph) ? $graph : [], JSON_UNESCAPED_UNICODE);
 	}
 
 	public function donorNameOf(array $file): string {
@@ -596,11 +596,11 @@ final class ConfigExchange {
 	 * @return array<string, mixed>
 	 */
 	public function publicPool(array $pool): array {
-		$pool = (new DonorRequestAuth())->normalizePool($pool);
+		$pool    = (new DonorRequestAuth())->normalizePool($pool);
 		$methods = $pool['methods'] ?? [];
 
-		foreach($methods as $i => $method) {
-			foreach(self::SECRET_KEYS as $key) {
+		foreach ($methods as $i => $method) {
+			foreach (self::SECRET_KEYS as $key) {
 				$methods[$i][$key] = '';
 			}
 
@@ -621,7 +621,7 @@ final class ConfigExchange {
 	public function publicAuth(array $auth): array {
 		$auth = (new DonorRequestAuth())->normalize($auth);
 
-		foreach(self::SECRET_KEYS as $key) {
+		foreach (self::SECRET_KEYS as $key) {
 			$auth[$key] = '';
 		}
 
@@ -629,13 +629,13 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $incoming
+	 * @param   array<string, mixed>   $incoming
 	 * @param   array<string, string>  $stored
 	 *
 	 * @return array<string, mixed>
 	 */
 	public function keepSecrets(array $incoming, array $stored): array {
-		foreach(self::SECRET_KEYS as $key) {
+		foreach (self::SECRET_KEYS as $key) {
 			$incoming[$key] = (string) ($stored[$key] ?? '');
 		}
 

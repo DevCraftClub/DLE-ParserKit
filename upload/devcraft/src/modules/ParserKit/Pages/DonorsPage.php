@@ -7,6 +7,7 @@ namespace DevCraft\Modules\ParserKit\Pages;
 use DevCraft\Core\Application;
 use DevCraft\Core\Abstracts\AbstractPage;
 use DevCraft\Modules\ParserKit\Models\Donor;
+use DevCraft\Modules\ParserKit\Models\RequestSchema;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 
@@ -23,16 +24,16 @@ final class DonorsPage extends AbstractPage {
 		$mod  = ParserKitIdentity::mod();
 		$rows = [];
 
-		foreach($repo->findAllOrdered() as $item) {
+		foreach ($repo->findAllOrdered() as $item) {
 			$rows[] = [
 				'id'                => $item->id(),
 				'name'              => $item->name,
 				'url'               => $item->url,
-				'last_probe_status' => $item->schemaByPrefix(\DevCraft\Modules\ParserKit\Models\RequestSchema::PREFIX_QUERY)?->last_probe_status ?? 'never',
+				'last_probe_status' => $item->schemaByPrefix(RequestSchema::PREFIX_QUERY)?->last_probe_status ?? 'never',
 				'active'            => $item->active,
 				'fields_count'      => count(array_filter(
 					$item->getSchemaFields(),
-					static fn(array $f): bool => !empty($f['present']),
+					static fn (array $f): bool => !empty($f['present']),
 				)),
 				'edit_url'          => '?mod=' . $mod . '&action=edit_donor&id=' . $item->id(),
 			];

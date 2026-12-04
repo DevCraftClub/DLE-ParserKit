@@ -18,7 +18,7 @@ use DevCraft\Modules\ParserKit\Services\Dto\DiscoveredField;
  * Донор разбора (`{prefix}_parserkit_donors`).
  */
 #[Entity(role: 'parserkit_donor', repository: DonorRepository::class, table: 'parserkit_donors')]
-#[Index(columns: ['name'], unique: true, name: 'idx_parserkit_donor_name')]
+#[Index(columns: ['name'], unique: TRUE, name: 'idx_parserkit_donor_name')]
 class Donor extends AbstractEntity {
 
 	#[Column(type: 'string(150)')]
@@ -33,18 +33,18 @@ class Donor extends AbstractEntity {
 	#[Column(type: 'string(16)', default: 'fixed')]
 	public string $user_agent_mode = 'fixed';
 
-	#[Column(type: 'string(512)', nullable: true)]
+	#[Column(type: 'string(512)', nullable: TRUE)]
 	public ?string $user_agent_custom = NULL;
 
 	/** JSON набора способов входа. */
 	#[Column(type: 'text')]
 	public string $auth_json = '{}';
 
-	#[Column(type: 'boolean', default: false)]
-	public bool $allow_all_records = false;
+	#[Column(type: 'boolean', default: FALSE)]
+	public bool $allow_all_records = FALSE;
 
-	#[Column(type: 'boolean', default: true)]
-	public bool $active = true;
+	#[Column(type: 'boolean', default: TRUE)]
+	public bool $active = TRUE;
 
 	/**
 	 * Схемы запроса этого донора.
@@ -52,11 +52,11 @@ class Donor extends AbstractEntity {
 	 * @var list<RequestSchema>
 	 */
 	#[HasMany(
-		target: RequestSchema::class,
-		outerKey: 'donor_id',
-		orderBy: ['sort_order' => 'ASC'],
-		fkCreate: false,
-		indexCreate: false,
+		target     : RequestSchema::class,
+		outerKey   : 'donor_id',
+		orderBy    : ['sort_order' => 'ASC'],
+		fkCreate   : FALSE,
+		indexCreate: FALSE,
 	)]
 	public array $requestSchemas = [];
 
@@ -72,12 +72,12 @@ class Donor extends AbstractEntity {
 	public function getSchemaFields(): array {
 		$out = [];
 
-		foreach($this->requestSchemas as $schema) {
-			if(!$schema instanceof RequestSchema) {
+		foreach ($this->requestSchemas as $schema) {
+			if (!$schema instanceof RequestSchema) {
 				continue;
 			}
 
-			foreach($schema->schemaFields() as $field) {
+			foreach ($schema->schemaFields() as $field) {
 				$out[] = $field;
 			}
 		}
@@ -91,16 +91,16 @@ class Donor extends AbstractEntity {
 	 * @return array{random:bool,methods:list<array<string, mixed>>}
 	 */
 	public function authPool(): array {
-		$decoded = json_decode($this->auth_json, true);
+		$decoded = json_decode($this->auth_json, TRUE);
 
-		return (new DonorRequestAuth())->normalizePool(is_array($decoded)? $decoded : []);
+		return (new DonorRequestAuth())->normalizePool(is_array($decoded) ? $decoded : []);
 	}
 
 	/**
 	 * @param   array<string, mixed>  $pool
 	 */
 	public function replaceAuthPool(array $pool): void {
-		$normalized = (new DonorRequestAuth())->normalizePool($pool);
+		$normalized      = (new DonorRequestAuth())->normalizePool($pool);
 		$this->auth_json = (string) json_encode($normalized, JSON_UNESCAPED_UNICODE);
 	}
 
@@ -108,8 +108,8 @@ class Donor extends AbstractEntity {
 	 * @return array<string, mixed>
 	 */
 	public function getAuth(): array {
-		foreach($this->authPool()['methods'] as $method) {
-			if(!empty($method['enabled'])) {
+		foreach ($this->authPool()['methods'] as $method) {
+			if (!empty($method['enabled'])) {
 				return $method;
 			}
 		}
@@ -125,8 +125,8 @@ class Donor extends AbstractEntity {
 	}
 
 	public function schemaByPrefix(string $prefix): ?RequestSchema {
-		foreach($this->requestSchemas as $schema) {
-			if($schema instanceof RequestSchema && $schema->prefix === $prefix) {
+		foreach ($this->requestSchemas as $schema) {
+			if ($schema instanceof RequestSchema && $schema->prefix === $prefix) {
 				return $schema;
 			}
 		}
@@ -135,13 +135,13 @@ class Donor extends AbstractEntity {
 	}
 
 	public function hasSchema(): bool {
-		foreach($this->requestSchemas as $schema) {
-			if($schema instanceof RequestSchema && $schema->fieldSchemaReady()) {
-				return true;
+		foreach ($this->requestSchemas as $schema) {
+			if ($schema instanceof RequestSchema && $schema->fieldSchemaReady()) {
+				return TRUE;
 			}
 		}
 
-		return false;
+		return FALSE;
 	}
 
 	public function hasCardSchema(): bool {

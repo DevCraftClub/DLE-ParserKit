@@ -20,9 +20,9 @@ use SimpleXMLElement;
 final class FeedDonorDriver implements DonorDriverInterface {
 
 	public function __construct(
-		private readonly ProbeService $probeService = new ProbeService(),
+		private readonly ProbeService           $probeService = new ProbeService(),
 		private readonly SchemaDiscoveryService $schemaDiscovery = new SchemaDiscoveryService(),
-		private readonly PrimaryKeyHintService $primaryKeyHints = new PrimaryKeyHintService(),
+		private readonly PrimaryKeyHintService  $primaryKeyHints = new PrimaryKeyHintService(),
 	) {}
 
 	public function code(): string {
@@ -46,69 +46,69 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 */
 	public function discoverSchema(
 		ProbeResult $probe,
-		?string $listNode = NULL,
-		array $terminalPaths = [],
-		?array $previousFields = NULL,
-		string $schemaMerge = 'keep',
-		string $pathPrefix = '',
+		?string     $listNode = NULL,
+		array       $terminalPaths = [],
+		?array      $previousFields = NULL,
+		string      $schemaMerge = 'keep',
+		string      $pathPrefix = '',
 	): SchemaSnapshot {
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			throw new RuntimeException($probe->error ?? __('Ошибка опроса'));
 		}
 
-		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
+		$parsed     = $this->parseBody($probe->body, $probe->format, $probe->decoded);
 		$candidates = $this->detectListNodeCandidates($parsed);
-		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
-		$items = $this->extractItems($parsed, $node, 100);
-		$maps = [];
-		$sources = [];
-		$first = true;
-		$sourceRoot = $node !== ''? $node . '.0' : '';
+		$node       = $listNode !== NULL ? $listNode : $this->defaultListNode($parsed);
+		$items      = $this->extractItems($parsed, $node, 100);
+		$maps       = [];
+		$sources    = [];
+		$first      = TRUE;
+		$sourceRoot = $node !== '' ? $node . '.0' : '';
 
-		foreach($items as $item) {
-			if(!is_array($item)) {
+		foreach ($items as $item) {
+			if (!is_array($item)) {
 				continue;
 			}
 
 			$rich = $this->flattenRich($item);
-			$map = [];
+			$map  = [];
 
-			foreach($rich as $path => $row) {
+			foreach ($rich as $path => $row) {
 				$map[$path] = $row['sample'];
 
-				if($first) {
-					$sources[$path] = $sourceRoot !== ''? $sourceRoot . '.' . $row['source'] : $row['source'];
+				if ($first) {
+					$sources[$path] = $sourceRoot !== '' ? $sourceRoot . '.' . $row['source'] : $row['source'];
 				}
 			}
 
 			$maps[] = $map;
-			$first = false;
+			$first  = FALSE;
 		}
 
-		if($pathPrefix !== '') {
+		if ($pathPrefix !== '') {
 			[$maps, $sources] = $this->prefixLeafMaps($maps, $sources, $pathPrefix);
 		}
 
 		$fields = $this->schemaDiscovery->buildFields($maps, $previousFields, $terminalPaths, $schemaMerge, $sources);
 
 		return new SchemaSnapshot(
-			list_node              : $node,
-			fields                 : $fields,
-			list_node_candidates   : $candidates,
-			primary_key_candidates : $this->primaryKeyHints->rank($fields),
+			list_node             : $node,
+			fields                : $fields,
+			list_node_candidates  : $candidates,
+			primary_key_candidates: $this->primaryKeyHints->rank($fields),
 		);
 	}
 
 	public function listRecords(
 		ProbeResult $probe,
-		array $schemaFields,
-		string $primaryKeyPath,
-		?string $listNode = NULL,
-		int $maxItems = 100,
+		array       $schemaFields,
+		string      $primaryKeyPath,
+		?string     $listNode = NULL,
+		int         $maxItems = 100,
 	): array {
 		return iterator_to_array(
 			$this->eachRecord($probe, $schemaFields, $primaryKeyPath, $listNode, $maxItems),
-			false,
+			FALSE,
 		);
 	}
 
@@ -121,37 +121,37 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 */
 	public function eachRecord(
 		ProbeResult $probe,
-		array $schemaFields,
-		string $primaryKeyPath,
-		?string $listNode = NULL,
-		int $maxItems = 100,
+		array       $schemaFields,
+		string      $primaryKeyPath,
+		?string     $listNode = NULL,
+		int         $maxItems = 100,
 	): \Generator {
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			throw new RuntimeException($probe->error ?? __('Ошибка опроса'));
 		}
 
-		if($primaryKeyPath === '') {
+		if ($primaryKeyPath === '') {
 			throw new RuntimeException(__('Не задан путь первичного ключа'));
 		}
 
 		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
-		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
-		$seen = [];
+		$node   = $listNode !== NULL ? $listNode : $this->defaultListNode($parsed);
+		$seen   = [];
 
-		foreach($this->eachListItem($parsed, $node, $maxItems) as $item) {
+		foreach ($this->eachListItem($parsed, $node, $maxItems) as $item) {
 			$fields = $this->flatten($item);
-			$lookup = str_starts_with($primaryKeyPath, 'query.')? substr($primaryKeyPath, 6) : $primaryKeyPath;
-			$key = trim((string) ($fields[$lookup] ?? ''));
+			$lookup = str_starts_with($primaryKeyPath, 'query.') ? substr($primaryKeyPath, 6) : $primaryKeyPath;
+			$key    = trim((string) ($fields[$lookup] ?? ''));
 
-			if($key === '' || isset($seen[$key])) {
+			if ($key === '' || isset($seen[$key])) {
 				continue;
 			}
 
-			if(str_starts_with($primaryKeyPath, 'query.')) {
+			if (str_starts_with($primaryKeyPath, 'query.')) {
 				$fields = $this->prefixFlat($fields, 'query');
 			}
 
-			$seen[$key] = true;
+			$seen[$key] = TRUE;
 
 			yield new Record($key, $fields);
 		}
@@ -163,21 +163,21 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return array<string, mixed>|null
 	 */
 	public function cardRoot(ProbeResult $probe): ?array {
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			return NULL;
 		}
 
 		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
-		$root = $parsed['__root'] ?? NULL;
+		$root   = $parsed['__root'] ?? NULL;
 
-		if(!is_array($root)) {
+		if (!is_array($root)) {
 			return NULL;
 		}
 
-		if(array_is_list($root)) {
+		if (array_is_list($root)) {
 			$first = $root[0] ?? NULL;
 
-			return is_array($first)? $first : NULL;
+			return is_array($first) ? $first : NULL;
 		}
 
 		return $root;
@@ -187,36 +187,36 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * Поля карточки с приставкой single. и исходными путями.
 	 *
 	 * @param   list<array<string, mixed>>|null  $previousFields
-	 * @param   list<string>  $terminalPaths
+	 * @param   list<string>                     $terminalPaths
 	 */
 	public function discoverCardSchema(
 		ProbeResult $probe,
-		array $terminalPaths = [],
-		?array $previousFields = NULL,
-		string $schemaMerge = 'keep',
+		array       $terminalPaths = [],
+		?array      $previousFields = NULL,
+		string      $schemaMerge = 'keep',
 	): ?SchemaSnapshot {
 		$tree = $this->cardRoot($probe);
 
-		if($tree === NULL) {
+		if ($tree === NULL) {
 			return NULL;
 		}
 
-		$rich = $this->flattenRich($tree);
-		$map = [];
+		$rich    = $this->flattenRich($tree);
+		$map     = [];
 		$sources = [];
 
-		foreach($rich as $path => $row) {
-			$map['single.' . $path] = $row['sample'];
+		foreach ($rich as $path => $row) {
+			$map['single.' . $path]     = $row['sample'];
 			$sources['single.' . $path] = $row['source'];
 		}
 
 		$fields = $this->schemaDiscovery->buildFields([$map], $previousFields, $terminalPaths, $schemaMerge, $sources);
 
 		return new SchemaSnapshot(
-			list_node              : '',
-			fields                 : $fields,
-			list_node_candidates   : [],
-			primary_key_candidates : [],
+			list_node             : '',
+			fields                : $fields,
+			list_node_candidates  : [],
+			primary_key_candidates: [],
 		);
 	}
 
@@ -228,7 +228,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	public function prefixFlat(array $flat, string $head): array {
 		$out = [];
 
-		foreach($flat as $path => $value) {
+		foreach ($flat as $path => $value) {
 			$out[$head . '.' . $path] = $value;
 		}
 
@@ -241,26 +241,26 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return array<string, mixed>|null
 	 */
 	public function treeFromRoot(ProbeResult $probe, ?string $listNode = NULL): ?array {
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			return NULL;
 		}
 
 		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
-		$root = $parsed['__root'] ?? NULL;
+		$root   = $parsed['__root'] ?? NULL;
 
-		if(!is_array($root)) {
+		if (!is_array($root)) {
 			return NULL;
 		}
 
-		$node = trim((string) $listNode);
-		$prefix = $node === ''? '' : $this->folderRecordName($node);
+		$node   = trim((string) $listNode);
+		$prefix = $node === '' ? '' : $this->folderRecordName($node);
 
-		if($prefix !== '' && isset($root[$prefix]) && is_array($root[$prefix]) && !array_is_list($root[$prefix])) {
+		if ($prefix !== '' && isset($root[$prefix]) && is_array($root[$prefix]) && !array_is_list($root[$prefix])) {
 			$tree = [$prefix => $root[$prefix]];
-		} elseif($node === '' || str_contains($node, '.')) {
+		} elseif ($node === '' || str_contains($node, '.')) {
 			$tree = $root;
 		} else {
-			$tree = [$prefix !== ''? $prefix : $node => $root];
+			$tree = [$prefix !== '' ? $prefix : $node => $root];
 		}
 
 		return $tree;
@@ -290,17 +290,17 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<array<string, mixed>>
 	 */
 	public function extractItemTrees(ProbeResult $probe, ?string $listNode = NULL, int $maxItems = 100): array {
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			return [];
 		}
 
 		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
-		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
-		$items = $this->extractItems($parsed, $node, $maxItems);
-		$out = [];
+		$node   = $listNode !== NULL ? $listNode : $this->defaultListNode($parsed);
+		$items  = $this->extractItems($parsed, $node, $maxItems);
+		$out    = [];
 
-		foreach($items as $item) {
-			if(is_array($item)) {
+		foreach ($items as $item) {
+			if (is_array($item)) {
 				$out[] = $item;
 			}
 		}
@@ -310,54 +310,55 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 	public function fetchRecord(
 		ProbeResult $probe,
-		array $schemaFields,
-		string $primaryKeyPath,
-		string $primaryKeyValue,
-		?string $listNode = NULL,
-		int $maxItems = 100,
+		array       $schemaFields,
+		string      $primaryKeyPath,
+		string      $primaryKeyValue,
+		?string     $listNode = NULL,
+		int         $maxItems = 100,
 	): Record {
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			throw new RuntimeException($probe->error ?? __('Ошибка опроса'));
 		}
 
-		if($primaryKeyPath === '') {
+		if ($primaryKeyPath === '') {
 			throw new RuntimeException(__('Не задан путь первичного ключа'));
 		}
 
 		// Пустая строка = карточка (один объект ответа), null = узел списка по умолчанию.
-		if($listNode === '') {
+		if ($listNode === '') {
 			return $this->fetchCardRecord($probe, $primaryKeyPath, $primaryKeyValue);
 		}
 
 		$parsed = $this->parseBody($probe->body, $probe->format, $probe->decoded);
-		$node = $listNode !== NULL? $listNode : $this->defaultListNode($parsed);
+		$node   = $listNode !== NULL ? $listNode : $this->defaultListNode($parsed);
 		$prefix = $this->pathHead($primaryKeyPath);
-		$seen = [];
+		$seen   = [];
 
-		foreach($this->eachListItem($parsed, $node, $maxItems) as $item) {
+		foreach ($this->eachListItem($parsed, $node, $maxItems) as $item) {
 			$fields = $this->flatten($item);
 			$lookup = $prefix !== '' && str_starts_with($primaryKeyPath, $prefix . '.')
 				? substr($primaryKeyPath, strlen($prefix) + 1)
 				: $primaryKeyPath;
-			$key = trim((string) ($fields[$lookup] ?? ''));
+			$key    = trim($fields[$lookup] ?? '');
 
-			if($key === '' || isset($seen[$key])) {
+			if ($key === '' || isset($seen[$key])) {
 				continue;
 			}
 
-			$seen[$key] = true;
+			$seen[$key] = TRUE;
 
-			if($key !== $primaryKeyValue) {
+			if ($key !== $primaryKeyValue) {
 				continue;
 			}
 
-			if($prefix !== '') {
+			if ($prefix !== '') {
 				$fields = $this->prefixFlat($fields, $prefix);
 			}
 
 			return new Record($key, $fields);
 		}
 
+		// TODO: the fuq? fn __() can accept parameter, e.g. __("Запись с ключом «{primaryKeyValue}» не найдена", ['primaryKeyValue' => $primaryKeyValue])! Fix on other code places as well!
 		throw new RuntimeException(__('Запись с ключом «') . $primaryKeyValue . __('» не найдена'));
 	}
 
@@ -367,14 +368,14 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function fetchCardRecord(ProbeResult $probe, string $primaryKeyPath, string $primaryKeyValue): Record {
 		$root = $this->cardRoot($probe);
 
-		if($root === NULL) {
+		if ($root === NULL) {
 			throw new RuntimeException(__('Запись с ключом «') . $primaryKeyValue . __('» не найдена'));
 		}
 
 		$fields = $this->flatten($root);
 		$prefix = $this->pathHead($primaryKeyPath);
 
-		if($prefix !== '') {
+		if ($prefix !== '') {
 			$fields = $this->prefixFlat($fields, $prefix);
 		}
 
@@ -384,7 +385,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function pathHead(string $path): string {
 		$dot = strpos($path, '.');
 
-		return $dot === false? '' : substr($path, 0, $dot);
+		return $dot === FALSE ? '' : substr($path, 0, $dot);
 	}
 
 	/**
@@ -405,11 +406,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return array<string, mixed>
 	 */
 	private function parseJson(string $body, ?array $decoded = NULL): array {
-		if($decoded === NULL) {
-			$decoded = json_decode($body, true);
+		if ($decoded === NULL) {
+			$decoded = json_decode($body, TRUE);
 		}
 
-		if(!is_array($decoded)) {
+		if (!is_array($decoded)) {
 			throw new RuntimeException(__('Некорректный JSON'));
 		}
 
@@ -426,11 +427,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return array<string, mixed>
 	 */
 	private function parseXml(string $body): array {
-		$prev = libxml_use_internal_errors(true);
-		$flags = LIBXML_NOCDATA | LIBXML_NONET;
-		$xml = simplexml_load_string($body, SimpleXMLElement::class, $flags);
+		$prev  = libxml_use_internal_errors(TRUE);
+		$flags = LIBXML_NOCDATA|LIBXML_NONET;
+		$xml   = simplexml_load_string($body, SimpleXMLElement::class, $flags);
 
-		if($xml === false) {
+		if ($xml === FALSE) {
 			libxml_clear_errors();
 			libxml_use_internal_errors($prev);
 			throw new RuntimeException(__('Некорректный XML'));
@@ -443,26 +444,26 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	private function xmlToArray(SimpleXMLElement $xml, int $depth = 0, int &$nodes = 0): mixed {
-		if($depth > self::MAX_XML_DEPTH || $nodes >= self::MAX_XML_NODES) {
+		if ($depth > self::MAX_XML_DEPTH || $nodes >= self::MAX_XML_NODES) {
 			return [];
 		}
 
 		$nodes++;
 		$children = $xml->children();
-		$attrs = [];
+		$attrs    = [];
 
-		foreach($xml->attributes() as $name => $value) {
+		foreach ($xml->attributes() as $name => $value) {
 			$attrs['@' . $name] = (string) $value;
 		}
 
-		if(count($children) === 0) {
+		if (count($children) === 0) {
 			$text = trim((string) $xml);
 
-			if($attrs === []) {
+			if ($attrs === []) {
 				return $text;
 			}
 
-			if($text !== '') {
+			if ($text !== '') {
 				$attrs['#text'] = $text;
 			}
 
@@ -471,16 +472,16 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 		$result = $attrs;
 
-		foreach($children as $name => $child) {
-			if($nodes >= self::MAX_XML_NODES) {
+		foreach ($children as $name => $child) {
+			if ($nodes >= self::MAX_XML_NODES) {
 				break;
 			}
 
 			$value = $this->xmlToArray($child, $depth + 1, $nodes);
-			$key = (string) $name;
+			$key   = $name;
 
-			if(isset($result[$key])) {
-				if(!is_array($result[$key]) || !array_is_list($result[$key])) {
+			if (isset($result[$key])) {
+				if (!is_array($result[$key]) || !array_is_list($result[$key])) {
 					$result[$key] = [$result[$key]];
 				}
 				$result[$key][] = $value;
@@ -498,20 +499,20 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<string>
 	 */
 	private function detectListNodeCandidates(array $parsed): array {
-		if(($parsed['__format'] ?? '') === 'json') {
+		if (($parsed['__format'] ?? '') === 'json') {
 			return $this->jsonListCandidates($parsed['__root'] ?? []);
 		}
 
-		$root = is_array($parsed['__root'] ?? NULL)? $parsed['__root'] : [];
+		$root       = is_array($parsed['__root'] ?? NULL) ? $parsed['__root'] : [];
 		$candidates = [''];
 
-		foreach(['item', 'entry', 'artist', 'release', 'recording', 'work', 'event', 'place'] as $name) {
-			if($this->hasListNode($root, $name)) {
+		foreach (['item', 'entry', 'artist', 'release', 'recording', 'work', 'event', 'place'] as $name) {
+			if ($this->hasListNode($root, $name)) {
 				$candidates[] = $name;
 			}
 		}
 
-		foreach($this->scanArrayKeys($root) as $key) {
+		foreach ($this->scanArrayKeys($root) as $key) {
 			$candidates[] = $key;
 		}
 
@@ -522,23 +523,23 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<string>
 	 */
 	private function jsonListCandidates(mixed $root): array {
-		if(!is_array($root)) {
+		if (!is_array($root)) {
 			return [''];
 		}
 
-		if(array_is_list($root)) {
+		if (array_is_list($root)) {
 			return [''];
 		}
 
 		$candidates = [''];
 
-		foreach(['items', 'entries', 'data', 'results', 'channel', 'item', 'entry'] as $key) {
-			if(isset($root[$key]) && is_array($root[$key])) {
+		foreach (['items', 'entries', 'data', 'results', 'channel', 'item', 'entry'] as $key) {
+			if (isset($root[$key]) && is_array($root[$key])) {
 				$candidates[] = $key;
 			}
 		}
 
-		foreach($this->scanArrayKeys($root) as $key) {
+		foreach ($this->scanArrayKeys($root) as $key) {
 			$candidates[] = $key;
 		}
 
@@ -551,24 +552,24 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<string>
 	 */
 	private function scanArrayKeys(array $root, int $depth = 0): array {
-		if($depth > 3) {
+		if ($depth > 3) {
 			return [];
 		}
 
 		$found = [];
 
-		foreach($root as $key => $value) {
-			if(!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text') {
+		foreach ($root as $key => $value) {
+			if (!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text') {
 				continue;
 			}
 
-			if(is_array($value) && array_is_list($value) && $value !== [] && is_array($value[0] ?? NULL)) {
+			if (is_array($value) && array_is_list($value) && $value !== [] && is_array($value[0] ?? NULL)) {
 				$found[] = $key;
 				continue;
 			}
 
-			if(is_array($value) && !array_is_list($value)) {
-				foreach($this->scanArrayKeys($value, $depth + 1) as $child) {
+			if (is_array($value) && !array_is_list($value)) {
+				foreach ($this->scanArrayKeys($value, $depth + 1) as $child) {
 					$found[] = $key . '.' . $child;
 				}
 			}
@@ -583,8 +584,8 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function defaultListNode(array $parsed): string {
 		$candidates = $this->detectListNodeCandidates($parsed);
 
-		foreach($candidates as $c) {
-			if($c !== '') {
+		foreach ($candidates as $c) {
+			if ($c !== '') {
 				return $c;
 			}
 		}
@@ -598,7 +599,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<array<string, mixed>>
 	 */
 	private function extractItems(array $parsed, string $listNode, int $maxItems): array {
-		return iterator_to_array($this->eachListItem($parsed, $listNode, $maxItems), false);
+		return iterator_to_array($this->eachListItem($parsed, $listNode, $maxItems), FALSE);
 	}
 
 	/**
@@ -610,14 +611,14 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 */
 	private function eachListItem(array $parsed, string $listNode, int $maxItems): \Generator {
 		$maxItems = max(1, min(1000, $maxItems));
-		$n = 0;
+		$n        = 0;
 
-		if(($parsed['__format'] ?? '') === 'json') {
-			foreach($this->eachJsonItem($parsed['__root'] ?? [], $listNode) as $item) {
+		if (($parsed['__format'] ?? '') === 'json') {
+			foreach ($this->eachJsonItem($parsed['__root'] ?? [], $listNode) as $item) {
 				yield $item;
 				$n++;
 
-				if($n >= $maxItems) {
+				if ($n >= $maxItems) {
 					return;
 				}
 			}
@@ -625,23 +626,23 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return;
 		}
 
-		$root = is_array($parsed['__root'] ?? NULL)? $parsed['__root'] : [];
+		$root = is_array($parsed['__root'] ?? NULL) ? $parsed['__root'] : [];
 
-		if($listNode === '') {
+		if ($listNode === '') {
 			yield $root;
 
 			return;
 		}
 
-		foreach($this->resolveListNode($root, $listNode) as $item) {
-			if(!is_array($item)) {
+		foreach ($this->resolveListNode($root, $listNode) as $item) {
+			if (!is_array($item)) {
 				continue;
 			}
 
 			yield $item;
 			$n++;
 
-			if($n >= $maxItems) {
+			if ($n >= $maxItems) {
 				return;
 			}
 		}
@@ -652,13 +653,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 */
 	private function extractJsonItems(mixed $root, string $listNode, int $maxItems): array {
 		$out = [];
-		$n = 0;
+		$n   = 0;
 
-		foreach($this->eachJsonItem($root, $listNode) as $item) {
+		foreach ($this->eachJsonItem($root, $listNode) as $item) {
 			$out[] = $item;
 			$n++;
 
-			if($n >= $maxItems) {
+			if ($n >= $maxItems) {
 				break;
 			}
 		}
@@ -670,14 +671,14 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return \Generator<int, array<string, mixed>>
 	 */
 	private function eachJsonItem(mixed $root, string $listNode): \Generator {
-		if(!is_array($root)) {
+		if (!is_array($root)) {
 			return;
 		}
 
-		if($listNode === '') {
-			if(array_is_list($root)) {
-				foreach($root as $row) {
-					if(is_array($row)) {
+		if ($listNode === '') {
+			if (array_is_list($root)) {
+				foreach ($root as $row) {
+					if (is_array($row)) {
 						yield $row;
 					}
 				}
@@ -692,9 +693,9 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 		$target = $this->resolvePath($root, $listNode);
 
-		if(is_array($target)) {
-			foreach($this->recordsFromNode($target, $listNode) as $row) {
-				if(is_array($row)) {
+		if (is_array($target)) {
+			foreach ($this->recordsFromNode($target, $listNode) as $row) {
+				if (is_array($row)) {
 					yield $row;
 				}
 			}
@@ -702,9 +703,9 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return;
 		}
 
-		if(array_is_list($root)) {
-			foreach($root as $row) {
-				if(is_array($row)) {
+		if (array_is_list($root)) {
+			foreach ($root as $row) {
+				if (is_array($row)) {
 					yield $row;
 				}
 			}
@@ -715,18 +716,18 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @param   array<string, mixed>  $root
 	 */
 	private function resolvePath(array $root, string $path): mixed {
-		if($path === '') {
+		if ($path === '') {
 			return $root;
 		}
 
-		if(isset($root[$path])) {
+		if (isset($root[$path])) {
 			return $root[$path];
 		}
 
 		$cur = $root;
 
-		foreach(explode('.', $path) as $seg) {
-			if(!is_array($cur) || !array_key_exists($seg, $cur)) {
+		foreach (explode('.', $path) as $seg) {
+			if (!is_array($cur) || !array_key_exists($seg, $cur)) {
 				return NULL;
 			}
 
@@ -740,23 +741,23 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @param   array<string, mixed>  $root
 	 */
 	private function hasListNode(array $root, string $node): bool {
-		if(isset($root[$node])) {
-			return true;
+		if (isset($root[$node])) {
+			return TRUE;
 		}
 
-		if(isset($root['channel']) && is_array($root['channel']) && isset($root['channel'][$node])) {
-			return true;
+		if (isset($root['channel']) && is_array($root['channel']) && isset($root['channel'][$node])) {
+			return TRUE;
 		}
 
-		if(isset($root['feed']) && is_array($root['feed']) && isset($root['feed'][$node])) {
-			return true;
+		if (isset($root['feed']) && is_array($root['feed']) && isset($root['feed'][$node])) {
+			return TRUE;
 		}
 
-		if(isset($root['metadata']) && is_array($root['metadata']) && isset($root['metadata'][$node])) {
-			return true;
+		if (isset($root['metadata']) && is_array($root['metadata']) && isset($root['metadata'][$node])) {
+			return TRUE;
 		}
 
-		return false;
+		return FALSE;
 	}
 
 	/**
@@ -765,30 +766,30 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<array<string, mixed>>
 	 */
 	private function resolveListNode(array $root, string $node): array {
-		if(str_contains($node, '.')) {
+		if (str_contains($node, '.')) {
 			$resolved = $this->resolvePath($root, $node);
 
-			if(is_array($resolved)) {
+			if (is_array($resolved)) {
 				return $this->recordsFromNode($resolved, $node);
 			}
 		}
 
 		$bases = [$root];
 
-		foreach(['channel', 'feed', 'rss', 'metadata'] as $wrap) {
-			if(isset($root[$wrap]) && is_array($root[$wrap])) {
+		foreach (['channel', 'feed', 'rss', 'metadata'] as $wrap) {
+			if (isset($root[$wrap]) && is_array($root[$wrap])) {
 				$bases[] = $root[$wrap];
 			}
 		}
 
-		foreach($bases as $base) {
-			if(!isset($base[$node])) {
+		foreach ($bases as $base) {
+			if (!isset($base[$node])) {
 				continue;
 			}
 
 			$list = $base[$node];
 
-			if(is_array($list)) {
+			if (is_array($list)) {
 				return $this->recordsFromNode($list, $node);
 			}
 		}
@@ -804,21 +805,21 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @return list<array<string, mixed>>
 	 */
 	private function recordsFromNode(array $node, string $nodeName): array {
-		if(array_is_list($node)) {
+		if (array_is_list($node)) {
 			return array_values(array_filter($node, 'is_array'));
 		}
 
-		if(!$this->isListFolder($node)) {
+		if (!$this->isListFolder($node)) {
 			return [$node];
 		}
 
 		$sets = $this->cardSets($node);
 
-		if($sets === []) {
+		if ($sets === []) {
 			return [];
 		}
 
-		if(count($sets) === 1) {
+		if (count($sets) === 1) {
 			$name = (string) array_key_first($sets);
 
 			return $this->prefixedCards($name, $sets[$name]);
@@ -839,8 +840,8 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function prefixedCards(string $name, array $cards): array {
 		$out = [];
 
-		foreach($cards as $card) {
-			if(!is_array($card)) {
+		foreach ($cards as $card) {
+			if (!is_array($card)) {
 				continue;
 			}
 
@@ -854,17 +855,17 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 * @param   array<mixed>  $node
 	 */
 	private function isListFolder(array $node): bool {
-		foreach($node as $key => $value) {
-			if(!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text') {
+		foreach ($node as $key => $value) {
+			if (!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text') {
 				continue;
 			}
 
-			if(!is_array($value)) {
-				return false;
+			if (!is_array($value)) {
+				return FALSE;
 			}
 		}
 
-		return true;
+		return TRUE;
 	}
 
 	/**
@@ -875,19 +876,19 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function cardSets(array $node): array {
 		$sets = [];
 
-		foreach($node as $key => $value) {
-			if(!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text' || !is_array($value)) {
+		foreach ($node as $key => $value) {
+			if (!is_string($key) || $key === '' || str_starts_with($key, '@') || $key === '#text' || !is_array($value)) {
 				continue;
 			}
 
-			if(array_is_list($value)) {
-				if($this->isScalarList($value)) {
+			if (array_is_list($value)) {
+				if ($this->isScalarList($value)) {
 					continue;
 				}
 
 				$cards = array_values(array_filter($value, 'is_array'));
 
-				if($cards !== []) {
+				if ($cards !== []) {
 					$sets[$key] = $cards;
 				}
 
@@ -903,12 +904,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function folderRecordName(string $node): string {
 		$base = $node;
 
-		if(str_contains($node, '.')) {
+		if (str_contains($node, '.')) {
 			$parts = explode('.', $node);
-			$base = (string) end($parts);
+			$base  = (string) end($parts);
 		}
 
-		if(str_ends_with($base, '-list')) {
+		if (str_ends_with($base, '-list')) {
 			return substr($base, 0, -5);
 		}
 
@@ -925,7 +926,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function flatten(array $data, string $prefix = ''): array {
 		$out = [];
 
-		foreach($this->flattenRich($data, $prefix, $prefix) as $path => $row) {
+		foreach ($this->flattenRich($data, $prefix, $prefix) as $path => $row) {
 			$out[$path] = $row['sample'];
 		}
 
@@ -942,92 +943,93 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function flattenRich(array $data, string $prefix = '', string $sourcePrefix = '', int $depth = 0, int &$nodes = 0): array {
 		$out = [];
 
-		if($depth > self::MAX_XML_DEPTH || $nodes >= self::MAX_XML_NODES) {
+		if ($depth > self::MAX_XML_DEPTH || $nodes >= self::MAX_XML_NODES) {
 			return $out;
 		}
 
-		foreach($data as $key => $value) {
-			if($nodes >= self::MAX_XML_NODES) {
+		foreach ($data as $key => $value) {
+			if ($nodes >= self::MAX_XML_NODES) {
 				break;
 			}
 
-			if(is_int($key) || (is_string($key) && ctype_digit($key))) {
+			if (is_int($key) || (is_string($key) && ctype_digit($key))) {
 				continue;
 			}
 
 			$key = (string) $key;
 
-			if($key === '') {
+			if ($key === '') {
 				continue;
 			}
 
 			$nodes++;
-			$path = $prefix === ''? $key : $prefix . '.' . $key;
-			$source = $sourcePrefix === ''? $key : $sourcePrefix . '.' . $key;
+			$path   = $prefix === '' ? $key : $prefix . '.' . $key;
+			$source = $sourcePrefix === '' ? $key : $sourcePrefix . '.' . $key;
 
-			if(!is_array($value)) {
+			if (!is_array($value)) {
 				$out[$path] = [
-					'sample' => is_scalar($value)? trim((string) $value) : '',
+					'sample' => is_scalar($value) ? trim((string) $value) : '',
 					'source' => $source,
 				];
 				continue;
 			}
 
-			if($value === []) {
+			if ($value === []) {
 				$out[$path] = ['sample' => '', 'source' => $source];
 				continue;
 			}
 
-			if(array_is_list($value)) {
-				if($this->isScalarList($value)) {
+			if (array_is_list($value)) {
+				if ($this->isScalarList($value)) {
 					$out[$path] = [
-						'sample' => implode(', ', array_map(
-							static fn(mixed $v): string => is_scalar($v)? trim((string) $v) : '',
-							$value,
-						)),
+						'sample' => implode(', ',
+							array_map(
+								static fn (mixed $v): string => is_scalar($v) ? trim((string) $v) : '',
+								$value,
+							)),
 						'source' => $source,
 					];
 					continue;
 				}
 
 				$out[$path] = ['sample' => '', 'source' => $source];
-				$first = true;
+				$first      = TRUE;
 
-				foreach($value as $item) {
-					if(!is_array($item)) {
+				foreach ($value as $item) {
+					if (!is_array($item)) {
 						continue;
 					}
 
-					if($first) {
-						foreach($this->flattenRich($item, $path, $source . '.0', $depth + 1, $nodes) as $leaf => $row) {
-							if(!isset($out[$leaf])) {
+					if ($first) {
+						foreach ($this->flattenRich($item, $path, $source . '.0', $depth + 1, $nodes) as $leaf => $row) {
+							if (!isset($out[$leaf])) {
 								$out[$leaf] = $row;
 							}
 						}
 
-						$first = false;
+						$first = FALSE;
 						continue;
 					}
 
-					foreach($this->flatten($item, $path) as $leaf => $text) {
+					foreach ($this->flatten($item, $path) as $leaf => $text) {
 						$text = trim($text);
 
-						if($text === '' || !isset($out[$leaf])) {
+						if ($text === '' || !isset($out[$leaf])) {
 							continue;
 						}
 
-						if($out[$leaf]['sample'] === '') {
+						if ($out[$leaf]['sample'] === '') {
 							$out[$leaf]['sample'] = $text;
 							continue;
 						}
 
-						if(is_numeric($out[$leaf]['sample']) && is_numeric($text)) {
+						if (is_numeric($out[$leaf]['sample']) && is_numeric($text)) {
 							continue;
 						}
 
 						$parts = array_map(trim(...), explode(', ', $out[$leaf]['sample']));
 
-						if(!in_array($text, $parts, true)) {
+						if (!in_array($text, $parts, TRUE)) {
 							$out[$leaf]['sample'] .= ', ' . $text;
 						}
 					}
@@ -1037,7 +1039,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			}
 
 			$out[$path] = ['sample' => '', 'source' => $source];
-			$out += $this->flattenRich($value, $path, $source, $depth + 1, $nodes);
+			$out        += $this->flattenRich($value, $path, $source, $depth + 1, $nodes);
 		}
 
 		return $out;
@@ -1052,10 +1054,10 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private function prefixLeafMaps(array $maps, array $sources, string $head): array {
 		$prefixedMaps = [];
 
-		foreach($maps as $map) {
+		foreach ($maps as $map) {
 			$next = [];
 
-			foreach($map as $path => $sample) {
+			foreach ($map as $path => $sample) {
 				$next[$head . '.' . $path] = $sample;
 			}
 
@@ -1064,7 +1066,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 		$prefixedSources = [];
 
-		foreach($sources as $path => $source) {
+		foreach ($sources as $path => $source) {
 			$prefixedSources[$head . '.' . $path] = $source;
 		}
 
@@ -1082,20 +1084,20 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	 */
 	private function orderCandidates(array $candidates): array {
 		$candidates = array_values(array_unique($candidates));
-		$nonEmpty = array_values(array_filter($candidates, static fn(string $c): bool => $c !== ''));
-		$hasRoot = in_array('', $candidates, true);
+		$nonEmpty   = array_values(array_filter($candidates, static fn (string $c): bool => $c !== ''));
+		$hasRoot    = in_array('', $candidates, TRUE);
 
-		return $hasRoot? array_merge($nonEmpty, ['']) : $nonEmpty;
+		return $hasRoot ? array_merge($nonEmpty, ['']) : $nonEmpty;
 	}
 
 	private function isScalarList(array $list): bool {
-		foreach($list as $item) {
-			if(is_array($item)) {
-				return false;
+		foreach ($list as $item) {
+			if (is_array($item)) {
+				return FALSE;
 			}
 		}
 
-		return true;
+		return TRUE;
 	}
 
 }

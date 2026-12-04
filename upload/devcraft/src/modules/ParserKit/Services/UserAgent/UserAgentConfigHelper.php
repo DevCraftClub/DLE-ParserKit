@@ -13,18 +13,18 @@ final class UserAgentConfigHelper {
 	 * Одно случайное непустое значение из multi/строки.
 	 */
 	public static function pickOne(mixed $value): string {
-		if(is_array($value)) {
+		if (is_array($value)) {
 			$filtered = [];
 
-			foreach($value as $item) {
+			foreach ($value as $item) {
 				$item = trim((string) $item);
 
-				if($item !== '') {
+				if ($item !== '') {
 					$filtered[] = $item;
 				}
 			}
 
-			if($filtered === []) {
+			if ($filtered === []) {
 				return '';
 			}
 
@@ -40,17 +40,17 @@ final class UserAgentConfigHelper {
 	public static function applyDefaultSuffix(string $ua, array $config): string {
 		$ua = trim($ua);
 
-		if($ua === '' || empty($config['ua_autogen_include_default'])) {
+		if ($ua === '' || empty($config['ua_autogen_include_default'])) {
 			return $ua;
 		}
 
 		$default = trim((string) ($config['http_user_agent'] ?? ''));
 
-		if($default === '') {
+		if ($default === '') {
 			return $ua;
 		}
 
-		if(str_ends_with($ua, $default)) {
+		if (str_ends_with($ua, $default)) {
 			return $ua;
 		}
 
@@ -65,19 +65,19 @@ final class UserAgentConfigHelper {
 	 */
 	public static function ninjasQuery(array $config, array $overrides = []): array {
 		$query = [];
-		$map = [
+		$map   = [
 			'os'      => 'ua_ninjas_os',
 			'browser' => 'ua_ninjas_browser',
 			'brand'   => 'ua_ninjas_brand',
 			'model'   => 'ua_ninjas_model',
 		];
 
-		foreach($map as $param => $cfgKey) {
+		foreach ($map as $param => $cfgKey) {
 			$value = array_key_exists($param, $overrides)
 				? self::pickOne($overrides[$param])
 				: self::pickOne($config[$cfgKey] ?? '');
 
-			if($value !== '') {
+			if ($value !== '') {
 				$query[$param] = $value;
 			}
 		}
@@ -94,12 +94,12 @@ final class UserAgentConfigHelper {
 	public static function apilayerQuery(array $config, array $overrides = []): array {
 		$query = [];
 
-		$devices = self::listOrLegacy(
+		$devices  = self::listOrLegacy(
 			$config['ua_apilayer_devices'] ?? NULL,
 			$config,
 			['desktop' => 'ua_apilayer_desktop', 'mobile' => 'ua_apilayer_mobile', 'tablet' => 'ua_apilayer_tablet'],
 		);
-		$osList = self::listOrLegacy(
+		$osList   = self::listOrLegacy(
 			$config['ua_apilayer_os'] ?? NULL,
 			$config,
 			['windows' => 'ua_apilayer_windows', 'linux' => 'ua_apilayer_linux', 'mac' => 'ua_apilayer_mac', 'android' => 'ua_apilayer_android'],
@@ -110,44 +110,44 @@ final class UserAgentConfigHelper {
 			['chrome' => 'ua_apilayer_chrome', 'firefox' => 'ua_apilayer_firefox', 'ie' => 'ua_apilayer_ie'],
 		);
 
-		if(array_key_exists('device', $overrides)) {
+		if (array_key_exists('device', $overrides)) {
 			$one = self::pickOne($overrides['device']);
 
-			if($one !== '') {
+			if ($one !== '') {
 				$query[$one] = 'true';
 			}
 		} else {
 			$one = self::pickOne($devices);
 
-			if($one !== '') {
+			if ($one !== '') {
 				$query[$one] = 'true';
 			}
 		}
 
-		if(array_key_exists('os', $overrides)) {
+		if (array_key_exists('os', $overrides)) {
 			$one = self::pickOne($overrides['os']);
 
-			if($one !== '') {
+			if ($one !== '') {
 				$query[$one] = 'true';
 			}
 		} else {
 			$one = self::pickOne($osList);
 
-			if($one !== '') {
+			if ($one !== '') {
 				$query[$one] = 'true';
 			}
 		}
 
-		if(array_key_exists('browser', $overrides)) {
+		if (array_key_exists('browser', $overrides)) {
 			$one = self::pickOne($overrides['browser']);
 
-			if($one !== '') {
+			if ($one !== '') {
 				$query[$one] = 'true';
 			}
 		} else {
 			$one = self::pickOne($browsers);
 
-			if($one !== '') {
+			if ($one !== '') {
 				$query[$one] = 'true';
 			}
 		}
@@ -156,20 +156,20 @@ final class UserAgentConfigHelper {
 	}
 
 	/**
-	 * @param   mixed                 $multi
-	 * @param   array<string, mixed>  $config
-	 * @param   array<string, string> $legacyMap  value => config bool key
+	 * @param   mixed                  $multi
+	 * @param   array<string, mixed>   $config
+	 * @param   array<string, string>  $legacyMap  value => config bool key
 	 *
 	 * @return list<string>
 	 */
 	private static function listOrLegacy(mixed $multi, array $config, array $legacyMap): array {
-		if(is_array($multi) && $multi !== []) {
+		if (is_array($multi) && $multi !== []) {
 			$out = [];
 
-			foreach($multi as $item) {
+			foreach ($multi as $item) {
 				$item = trim((string) $item);
 
-				if($item !== '') {
+				if ($item !== '') {
 					$out[] = $item;
 				}
 			}
@@ -179,8 +179,8 @@ final class UserAgentConfigHelper {
 
 		$out = [];
 
-		foreach($legacyMap as $value => $cfgKey) {
-			if(!empty($config[$cfgKey])) {
+		foreach ($legacyMap as $value => $cfgKey) {
+			if (!empty($config[$cfgKey])) {
 				$out[] = $value;
 			}
 		}

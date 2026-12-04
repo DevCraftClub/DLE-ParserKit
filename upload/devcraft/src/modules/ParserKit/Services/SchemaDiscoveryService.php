@@ -13,57 +13,57 @@ final class SchemaDiscoveryService {
 
 	/**
 	 * @param   list<list<array{sample:string,source:string}>>|list<array<string, string>>  $recordFieldMaps
-	 * @param   list<array<string, mixed>>|null  $previous
-	 * @param   list<string>  $terminalPaths
-	 * @param   array<string, string>  $sources  Короткий путь => исходный путь первой записи
+	 * @param   list<array<string, mixed>>|null                                             $previous
+	 * @param   list<string>                                                                $terminalPaths
+	 * @param   array<string, string>                                                       $sources  Короткий путь => исходный путь первой записи
 	 *
 	 * @return list<DiscoveredField>
 	 */
 	public function buildFields(
-		array $recordFieldMaps,
+		array  $recordFieldMaps,
 		?array $previous = NULL,
-		array $terminalPaths = [],
+		array  $terminalPaths = [],
 		string $schemaMerge = 'keep',
-		array $sources = [],
+		array  $sources = [],
 	): array {
 		$useKeepMeta = $schemaMerge !== 'heuristic';
-		$terminals = [];
+		$terminals   = [];
 
-		foreach($terminalPaths as $tp) {
-			$t = trim((string) $tp);
+		foreach ($terminalPaths as $tp) {
+			$t = trim($tp);
 
-			if($t !== '') {
-				$terminals[$t] = true;
+			if ($t !== '') {
+				$terminals[$t] = TRUE;
 			}
 		}
 
-		if($previous !== NULL) {
-			foreach($previous as $row) {
-				if(!is_array($row)) {
+		if ($previous !== NULL) {
+			foreach ($previous as $row) {
+				if (!is_array($row)) {
 					continue;
 				}
 
 				$path = (string) ($row['path'] ?? '');
 
-				if($path !== '' && !empty($row['is_terminal']) && (($row['role'] ?? '') === DiscoveredField::ROLE_GROUP || !isset($row['role']))) {
-					$terminals[$path] = true;
+				if ($path !== '' && !empty($row['is_terminal']) && (($row['role'] ?? '') === DiscoveredField::ROLE_GROUP || !isset($row['role']))) {
+					$terminals[$path] = TRUE;
 				}
 			}
 		}
 
 		$paths = [];
 
-		foreach($recordFieldMaps as $map) {
-			foreach($map as $path => $value) {
+		foreach ($recordFieldMaps as $map) {
+			foreach ($map as $path => $value) {
 				$path = (string) $path;
 
-				if($path === '' || $this->pathHasNumericSegment($path) || $this->isUnderTerminal($path, $terminals)) {
+				if ($path === '' || $this->pathHasNumericSegment($path) || $this->isUnderTerminal($path, $terminals)) {
 					continue;
 				}
 
-				if(!isset($paths[$path])) {
+				if (!isset($paths[$path])) {
 					$paths[$path] = $value;
-				} elseif($paths[$path] === '' && $value !== '') {
+				} elseif ($paths[$path] === '' && $value !== '') {
 					$paths[$path] = $value;
 				}
 			}
@@ -73,15 +73,15 @@ final class SchemaDiscoveryService {
 
 		$previousMap = [];
 
-		if($previous !== NULL) {
-			foreach($previous as $row) {
-				if(!is_array($row)) {
+		if ($previous !== NULL) {
+			foreach ($previous as $row) {
+				if (!is_array($row)) {
 					continue;
 				}
 
 				$p = (string) ($row['path'] ?? '');
 
-				if($p !== '') {
+				if ($p !== '') {
 					$previousMap[$p] = $row;
 				}
 			}
@@ -89,31 +89,31 @@ final class SchemaDiscoveryService {
 
 		$groupPaths = [];
 
-		foreach(array_keys($paths) as $path) {
-			foreach($this->ancestorPaths($path) as $ancestor) {
-				if(!$this->isUnderTerminal($ancestor, $terminals)) {
-					$groupPaths[$ancestor] = true;
+		foreach (array_keys($paths) as $path) {
+			foreach ($this->ancestorPaths($path) as $ancestor) {
+				if (!$this->isUnderTerminal($ancestor, $terminals)) {
+					$groupPaths[$ancestor] = TRUE;
 				}
 			}
 		}
 
-		foreach(array_keys($terminals) as $tp) {
-			$groupPaths[$tp] = true;
+		foreach (array_keys($terminals) as $tp) {
+			$groupPaths[$tp] = TRUE;
 		}
 
-		$fields = [];
+		$fields         = [];
 		$listGroupPaths = $this->listGroupPaths(array_keys($paths));
 
-		foreach($groupPaths as $path => $_) {
-			$prev = $previousMap[$path] ?? NULL;
-			$keepMeta = $useKeepMeta && is_array($prev);
-			$isListGroup = isset($listGroupPaths[$path]);
+		foreach ($groupPaths as $path => $_) {
+			$prev          = $previousMap[$path] ?? NULL;
+			$keepMeta      = $useKeepMeta && is_array($prev);
+			$isListGroup   = isset($listGroupPaths[$path]);
 			$heuristicType = DiscoveredField::heuristicDataType(NULL, DiscoveredField::ROLE_GROUP, $isListGroup);
-			$fields[] = new DiscoveredField(
+			$fields[]      = new DiscoveredField(
 				path       : $path,
-				label      : $keepMeta? (string) ($prev['label'] ?? $this->labelForPath($path)) : $this->labelForPath($path),
+				label      : $keepMeta ? (string) ($prev['label'] ?? $this->labelForPath($path)) : $this->labelForPath($path),
 				sample     : NULL,
-				present    : true,
+				present    : TRUE,
 				role       : DiscoveredField::ROLE_GROUP,
 				is_terminal: isset($terminals[$path]),
 				alias      : $this->resolveAlias($path, $prev, $useKeepMeta),
@@ -121,19 +121,19 @@ final class SchemaDiscoveryService {
 					? DiscoveredField::normalizeDataType((string) ($prev['data_type'] ?? 'object'), DiscoveredField::ROLE_GROUP)
 					: $heuristicType,
 				description: $this->keptDescription($prev, $keepMeta),
-				source_path: $this->sourceFor($path, $sources, is_array($prev)? $prev : NULL),
+				source_path: $this->sourceFor($path, $sources, is_array($prev) ? $prev : NULL),
 			);
 		}
 
-		foreach($paths as $path => $sample) {
-			if(isset($groupPaths[$path])) {
+		foreach ($paths as $path => $sample) {
+			if (isset($groupPaths[$path])) {
 				continue;
 			}
 
-			$prev = $previousMap[$path] ?? NULL;
-			$keepMeta = $useKeepMeta && is_array($prev);
-			$heuristic = DiscoveredField::heuristicDataType($sample !== ''? $sample : NULL, DiscoveredField::ROLE_LEAF);
-			$alias = $this->resolveAlias($path, $prev, $useKeepMeta);
+			$prev      = $previousMap[$path] ?? NULL;
+			$keepMeta  = $useKeepMeta && is_array($prev);
+			$heuristic = DiscoveredField::heuristicDataType($sample !== '' ? $sample : NULL, DiscoveredField::ROLE_LEAF);
+			$alias     = $this->resolveAlias($path, $prev, $useKeepMeta);
 
 			$dataType = $keepMeta && isset($prev['data_type'])
 				? DiscoveredField::normalizeDataType((string) $prev['data_type'], DiscoveredField::ROLE_LEAF)
@@ -142,10 +142,10 @@ final class SchemaDiscoveryService {
 			$fields[] = new DiscoveredField(
 				path       : $path,
 				label      : $this->labelForPath($path),
-				sample     : $sample !== ''? $sample : NULL,
-				present    : true,
+				sample     : $sample !== '' ? $sample : NULL,
+				present    : TRUE,
 				role       : DiscoveredField::ROLE_LEAF,
-				is_terminal: false,
+				is_terminal: FALSE,
 				alias      : $alias,
 				data_type  : $dataType,
 				description: $this->keptDescription($prev, $keepMeta),
@@ -153,40 +153,40 @@ final class SchemaDiscoveryService {
 			);
 		}
 
-		foreach($previousMap as $path => $row) {
-			if(isset($paths[$path]) || isset($groupPaths[$path])) {
+		foreach ($previousMap as $path => $row) {
+			if (isset($paths[$path]) || isset($groupPaths[$path])) {
 				continue;
 			}
 
-			if($this->pathHasNumericSegment($path) || $this->isUnderTerminal($path, $terminals)) {
+			if ($this->pathHasNumericSegment($path) || $this->isUnderTerminal($path, $terminals)) {
 				continue;
 			}
 
-			$role = (string) ($row['role'] ?? DiscoveredField::ROLE_LEAF);
-			$roleNorm = $role === DiscoveredField::ROLE_GROUP? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF;
+			$role     = (string) ($row['role'] ?? DiscoveredField::ROLE_LEAF);
+			$roleNorm = $role === DiscoveredField::ROLE_GROUP ? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF;
 
 			$fields[] = new DiscoveredField(
 				path       : $path,
 				label      : (string) ($row['label'] ?? $this->labelForPath($path)),
-				sample     : isset($row['sample'])? (string) $row['sample'] : NULL,
-				present    : false,
+				sample     : isset($row['sample']) ? (string) $row['sample'] : NULL,
+				present    : FALSE,
 				role       : $roleNorm,
 				is_terminal: $roleNorm === DiscoveredField::ROLE_GROUP && isset($terminals[$path]),
-				alias      : isset($row['alias']) && trim((string) $row['alias']) !== ''? (string) $row['alias'] : NULL,
+				alias      : isset($row['alias']) && trim((string) $row['alias']) !== '' ? (string) $row['alias'] : NULL,
 				data_type  : DiscoveredField::normalizeDataType((string) ($row['data_type'] ?? 'string'), $roleNorm),
-				description: $this->keptDescription($row, true),
+				description: $this->keptDescription($row, TRUE),
 				source_path: trim((string) ($row['source_path'] ?? '')),
 			);
 		}
 
 		$rows = [];
 
-		foreach($fields as $field) {
+		foreach ($fields as $field) {
 			$rows[] = $field->toArray();
 		}
 
 		return array_map(
-			static fn(array $row): DiscoveredField => DiscoveredField::fromArray($row),
+			static fn (array $row): DiscoveredField => DiscoveredField::fromArray($row),
 			DiscoveredField::dedupeList($rows),
 		);
 	}
@@ -202,63 +202,63 @@ final class SchemaDiscoveryService {
 	public function applyTerminals(array $fields, array $terminalPaths): array {
 		$terminals = [];
 
-		foreach($terminalPaths as $tp) {
-			$t = trim((string) $tp);
+		foreach ($terminalPaths as $tp) {
+			$t = trim($tp);
 
-			if($t !== '') {
-				$terminals[$t] = true;
+			if ($t !== '') {
+				$terminals[$t] = TRUE;
 			}
 		}
 
 		$out = [];
 
-		foreach($fields as $row) {
-			if(!is_array($row)) {
+		foreach ($fields as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$path = (string) ($row['path'] ?? '');
 
-			if($path === '' || $this->isUnderTerminal($path, $terminals)) {
+			if ($path === '' || $this->isUnderTerminal($path, $terminals)) {
 				continue;
 			}
 
-			$role = (string) ($row['role'] ?? DiscoveredField::ROLE_LEAF);
+			$role    = (string) ($row['role'] ?? DiscoveredField::ROLE_LEAF);
 			$isGroup = $role === DiscoveredField::ROLE_GROUP;
-			$out[] = [
+			$out[]   = [
 				'path'        => $path,
 				'label'       => (string) ($row['label'] ?? $path),
-				'sample'      => array_key_exists('sample', $row) && $row['sample'] !== NULL? (string) $row['sample'] : NULL,
-				'present'     => array_key_exists('present', $row)? !empty($row['present']) : true,
-				'role'        => $isGroup? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF,
+				'sample'      => array_key_exists('sample', $row) && $row['sample'] !== NULL ? (string) $row['sample'] : NULL,
+				'present'     => array_key_exists('present', $row) ? !empty($row['present']) : TRUE,
+				'role'        => $isGroup ? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF,
 				'is_terminal' => $isGroup && isset($terminals[$path]),
 				'description' => trim((string) ($row['description'] ?? '')),
-				'alias'       => isset($row['alias']) && trim((string) $row['alias']) !== ''? (string) $row['alias'] : NULL,
+				'alias'       => isset($row['alias']) && trim((string) $row['alias']) !== '' ? (string) $row['alias'] : NULL,
 				'data_type'   => DiscoveredField::normalizeDataType(
-					(string) ($row['data_type'] ?? ($isGroup? 'object' : 'string')),
-					$isGroup? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF,
+					(string) ($row['data_type'] ?? ($isGroup ? 'object' : 'string')),
+					$isGroup ? DiscoveredField::ROLE_GROUP : DiscoveredField::ROLE_LEAF,
 				),
 			];
 		}
 
-		foreach($terminals as $tp => $_) {
-			$found = false;
+		foreach ($terminals as $tp => $_) {
+			$found = FALSE;
 
-			foreach($out as $row) {
-				if($row['path'] === $tp) {
-					$found = true;
+			foreach ($out as $row) {
+				if ($row['path'] === $tp) {
+					$found = TRUE;
 					break;
 				}
 			}
 
-			if(!$found) {
+			if (!$found) {
 				$out[] = [
 					'path'        => $tp,
 					'label'       => $this->labelForPath($tp),
 					'sample'      => NULL,
-					'present'     => true,
+					'present'     => TRUE,
 					'role'        => DiscoveredField::ROLE_GROUP,
-					'is_terminal' => true,
+					'is_terminal' => TRUE,
 					'alias'       => DiscoveredField::aliasFromPath($tp),
 					'data_type'   => 'object',
 					'description' => '',
@@ -281,44 +281,44 @@ final class SchemaDiscoveryService {
 	public function addMissingLeaves(array $fields, array $flat): array {
 		$known = [];
 
-		foreach($fields as $row) {
-			if(!is_array($row)) {
+		foreach ($fields as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$path = (string) ($row['path'] ?? '');
 
-			if($path !== '') {
-				$known[$path] = true;
+			if ($path !== '') {
+				$known[$path] = TRUE;
 			}
 		}
 
 		$extra = [];
 
-		foreach($flat as $path => $sample) {
+		foreach ($flat as $path => $sample) {
 			$path = (string) $path;
 
-			if($path === '' || isset($known[$path]) || $this->pathHasNumericSegment($path)) {
+			if ($path === '' || isset($known[$path]) || $this->pathHasNumericSegment($path)) {
 				continue;
 			}
 
 			$extra[$path] = (string) $sample;
 		}
 
-		if($extra === []) {
+		if ($extra === []) {
 			return $fields;
 		}
 
-		foreach($this->buildFields([$extra]) as $field) {
-			$row = $field->toArray();
+		foreach ($this->buildFields([$extra]) as $field) {
+			$row  = $field->toArray();
 			$path = $row['path'];
 
-			if(isset($known[$path])) {
+			if (isset($known[$path])) {
 				continue;
 			}
 
-			$fields[] = $row;
-			$known[$path] = true;
+			$fields[]     = $row;
+			$known[$path] = TRUE;
 		}
 
 		return DiscoveredField::dedupeList($fields);
@@ -330,15 +330,15 @@ final class SchemaDiscoveryService {
 	public function terminalPathsFromFields(array $fields): array {
 		$out = [];
 
-		foreach($fields as $row) {
-			if(!is_array($row)) {
+		foreach ($fields as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
-			if(!empty($row['is_terminal']) && (string) ($row['role'] ?? '') === DiscoveredField::ROLE_GROUP) {
+			if (!empty($row['is_terminal']) && (string) ($row['role'] ?? '') === DiscoveredField::ROLE_GROUP) {
 				$path = trim((string) ($row['path'] ?? ''));
 
-				if($path !== '') {
+				if ($path !== '') {
 					$out[] = $path;
 				}
 			}
@@ -348,11 +348,11 @@ final class SchemaDiscoveryService {
 	}
 
 	/**
-	 * @param   array<string, string>       $sources
-	 * @param   array<string, mixed>|null   $prev
+	 * @param   array<string, string>      $sources
+	 * @param   array<string, mixed>|null  $prev
 	 */
 	private function sourceFor(string $path, array $sources, ?array $prev): string {
-		if(isset($sources[$path]) && $sources[$path] !== '') {
+		if (isset($sources[$path]) && $sources[$path] !== '') {
 			return $sources[$path];
 		}
 
@@ -363,13 +363,13 @@ final class SchemaDiscoveryService {
 	 * @param   array<string, true>  $terminals
 	 */
 	private function isUnderTerminal(string $path, array $terminals): bool {
-		foreach($terminals as $tp => $_) {
-			if($tp !== '' && str_starts_with($path, $tp . '.')) {
-				return true;
+		foreach ($terminals as $tp => $_) {
+			if ($tp !== '' && str_starts_with($path, $tp . '.')) {
+				return TRUE;
 			}
 		}
 
-		return false;
+		return FALSE;
 	}
 
 	/** Path содержит числовой сегмент индекса списка (запрещено в схеме). */
@@ -383,15 +383,15 @@ final class SchemaDiscoveryService {
 	private function ancestorPaths(string $path): array {
 		$parts = explode('.', $path);
 
-		if(count($parts) < 2) {
+		if (count($parts) < 2) {
 			return [];
 		}
 
 		$out = [];
 		$acc = '';
 
-		for($i = 0, $n = count($parts) - 1; $i < $n; $i++) {
-			$acc = $acc === ''? $parts[$i] : $acc . '.' . $parts[$i];
+		for ($i = 0, $n = count($parts) - 1; $i < $n; $i++) {
+			$acc   = $acc === '' ? $parts[$i] : $acc . '.' . $parts[$i];
 			$out[] = $acc;
 		}
 
@@ -408,7 +408,7 @@ final class SchemaDiscoveryService {
 	 * @param   array<string, mixed>|null  $prev
 	 */
 	private function keptDescription(?array $prev, bool $keepMeta): string {
-		if(!$keepMeta || !is_array($prev)) {
+		if (!$keepMeta || !is_array($prev)) {
 			return '';
 		}
 
@@ -419,11 +419,11 @@ final class SchemaDiscoveryService {
 	 * @param   array<string, mixed>|null  $prev
 	 */
 	private function resolveAlias(string $path, ?array $prev, bool $useKeepMeta): ?string {
-		if($useKeepMeta && is_array($prev) && isset($prev['alias']) && trim((string) $prev['alias']) !== '') {
+		if ($useKeepMeta && is_array($prev) && isset($prev['alias']) && trim((string) $prev['alias']) !== '') {
 			return (string) $prev['alias'];
 		}
 
-		if(!$useKeepMeta || !is_array($prev)) {
+		if (!$useKeepMeta || !is_array($prev)) {
 			return DiscoveredField::aliasFromPath($path);
 		}
 
@@ -440,13 +440,13 @@ final class SchemaDiscoveryService {
 	private function listGroupPaths(array $leafPaths): array {
 		$out = [];
 
-		foreach($leafPaths as $leafPath) {
-			$parts = explode('.', $leafPath);
+		foreach ($leafPaths as $leafPath) {
+			$parts  = explode('.', $leafPath);
 			$prefix = '';
 
-			for($i = 0, $n = count($parts) - 1; $i < $n; $i++) {
-				$prefix = $prefix === ''? $parts[$i] : $prefix . '.' . $parts[$i];
-				$out[$prefix] = true;
+			for ($i = 0, $n = count($parts) - 1; $i < $n; $i++) {
+				$prefix       = $prefix === '' ? $parts[$i] : $prefix . '.' . $parts[$i];
+				$out[$prefix] = TRUE;
 			}
 		}
 

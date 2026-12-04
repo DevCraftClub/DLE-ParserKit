@@ -12,7 +12,7 @@ final class ApiLayerUserAgentGenerator implements UserAgentGeneratorInterface {
 	public function generate(array $config, array $overrides = []): string {
 		$key = trim((string) ($config['ua_api_key_apilayer'] ?? ''));
 
-		if($key === '') {
+		if ($key === '') {
 			throw new \RuntimeException(__('Не задан ключ APILayer'));
 		}
 
@@ -20,25 +20,25 @@ final class ApiLayerUserAgentGenerator implements UserAgentGeneratorInterface {
 
 		$url = 'https://api.apilayer.com/user_agent/generate';
 
-		if($query !== []) {
+		if ($query !== []) {
 			$url .= '?' . http_build_query($query);
 		}
 
 		[$code, $body] = $this->get($url, ['apikey: ' . $key]);
 
-		if($code < 200 || $code >= 300) {
+		if ($code < 200 || $code >= 300) {
 			throw new \RuntimeException(__('APILayer ответил ошибкой. Код: ') . $code);
 		}
 
-		$json = json_decode($body, true);
+		$json = json_decode($body, TRUE);
 
-		if(!is_array($json)) {
+		if (!is_array($json)) {
 			throw new \RuntimeException(__('APILayer вернул непонятный ответ'));
 		}
 
 		$ua = trim((string) ($json['ua'] ?? ''));
 
-		if($ua === '') {
+		if ($ua === '') {
 			throw new \RuntimeException(__('APILayer не вернул User-Agent'));
 		}
 
@@ -51,27 +51,27 @@ final class ApiLayerUserAgentGenerator implements UserAgentGeneratorInterface {
 	 * @return array{0:int,1:string}
 	 */
 	private function get(string $url, array $headers): array {
-		if(function_exists('curl_init')) {
+		if (function_exists('curl_init')) {
 			$ch = curl_init($url);
 
-			if($ch === false) {
+			if ($ch === FALSE) {
 				throw new \RuntimeException(__('Не удалось инициализировать curl'));
 			}
 
 			curl_setopt_array($ch, [
-				CURLOPT_RETURNTRANSFER => true,
+				CURLOPT_RETURNTRANSFER => TRUE,
 				CURLOPT_HTTPHEADER     => $headers,
 				CURLOPT_TIMEOUT        => 20,
 				CURLOPT_CONNECTTIMEOUT => 10,
-				CURLOPT_SSL_VERIFYPEER => true,
+				CURLOPT_SSL_VERIFYPEER => TRUE,
 			]);
-			$raw = curl_exec($ch);
-			$err = curl_error($ch);
+			$raw  = curl_exec($ch);
+			$err  = curl_error($ch);
 			$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 			curl_close($ch);
 
-			if($raw === false) {
-				throw new \RuntimeException($err !== ''? $err : __('Ошибка запроса к APILayer'));
+			if ($raw === FALSE) {
+				throw new \RuntimeException($err !== '' ? $err : __('Ошибка запроса к APILayer'));
 			}
 
 			return [$code, (string) $raw];
@@ -82,23 +82,23 @@ final class ApiLayerUserAgentGenerator implements UserAgentGeneratorInterface {
 				'method'        => 'GET',
 				'timeout'       => 20,
 				'header'        => implode("\r\n", $headers) . "\r\n",
-				'ignore_errors' => true,
+				'ignore_errors' => TRUE,
 			],
-			'ssl' => [
-				'verify_peer'      => true,
-				'verify_peer_name' => true,
+			'ssl'  => [
+				'verify_peer'      => TRUE,
+				'verify_peer_name' => TRUE,
 			],
 		]);
-		$raw = @file_get_contents($url, false, $context);
+		$raw     = @file_get_contents($url, FALSE, $context);
 
-		if($raw === false) {
+		if ($raw === FALSE) {
 			throw new \RuntimeException(__('Ошибка запроса к APILayer'));
 		}
 
-		$code = 0;
-		$responseHeaders = function_exists('http_get_last_response_headers')? http_get_last_response_headers() : NULL;
+		$code            = 0;
+		$responseHeaders = function_exists('http_get_last_response_headers') ? http_get_last_response_headers() : NULL;
 
-		if(isset($responseHeaders[0]) && preg_match('/\s(\d{3})\s/', (string) $responseHeaders[0], $m)) {
+		if (isset($responseHeaders[0]) && preg_match('/\s(\d{3})\s/', (string) $responseHeaders[0], $m)) {
 			$code = (int) $m[1];
 		}
 

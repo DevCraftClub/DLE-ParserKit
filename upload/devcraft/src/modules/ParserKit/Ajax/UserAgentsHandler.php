@@ -40,10 +40,10 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	}
 
 	private function generate(AjaxRequest $request): ResponseInterface {
-		$n = max(1, (int) ($request->data['n'] ?? 1));
+		$n      = max(1, (int) ($request->data['n'] ?? 1));
 		$result = (new UserAgentPoolService())->generateMany($n);
 
-		if(!$result['ok']) {
+		if (!$result['ok']) {
 			return JsonResponse::fail(__('Ошибка'), (string) ($result['error'] ?? __('Ошибка генерации')), 'validation', 422);
 		}
 
@@ -56,9 +56,9 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	private function parse(AjaxRequest $request): ResponseInterface {
 		$raw = $request->data['lines'] ?? $request->data['text'] ?? '';
 
-		if(is_string($raw)) {
-			$lines = preg_split('/\R/u', $raw) ?: [];
-		} elseif(is_array($raw)) {
+		if (is_string($raw)) {
+			$lines = preg_split('/\R/u', $raw) ? : [];
+		} elseif (is_array($raw)) {
 			$lines = $raw;
 		} else {
 			$lines = [];
@@ -70,33 +70,33 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	}
 
 	private function add(AjaxRequest $request): ResponseInterface {
-		$pool = new UserAgentPoolService();
-		$ua = trim((string) ($request->data['additional_info'] ?? $request->data['user_agent'] ?? ''));
-		$source = trim((string) ($request->data['ua_source'] ?? ''));
+		$pool      = new UserAgentPoolService();
+		$ua        = trim((string) ($request->data['additional_info'] ?? $request->data['user_agent'] ?? ''));
+		$source    = trim((string) ($request->data['ua_source'] ?? ''));
 		$parseMeta = !isset($request->data['parse']) || !empty($request->data['parse']);
 		$autoRenew = !empty($request->data['auto_renew']);
-		$os = $this->listField($request->data['operating_system'] ?? NULL);
-		$browsers = $this->listField($request->data['browser'] ?? NULL);
-		$devices = $this->listField($request->data['device'] ?? NULL);
+		$os        = $this->listField($request->data['operating_system'] ?? NULL);
+		$browsers  = $this->listField($request->data['browser'] ?? NULL);
+		$devices   = $this->listField($request->data['device'] ?? NULL);
 
-		if($ua === '') {
+		if ($ua === '') {
 			$raw = $request->data['lines'] ?? '';
 
-			if(is_string($raw)) {
-				$lines = preg_split('/\R/u', $raw) ?: [];
-			} elseif(is_array($raw)) {
+			if (is_string($raw)) {
+				$lines = preg_split('/\R/u', $raw) ? : [];
+			} elseif (is_array($raw)) {
 				$lines = $raw;
 			} else {
 				$lines = [];
 			}
 
-			$added = [];
-			$lineSource = $parseMeta? 'local' : 'custom';
+			$added      = [];
+			$lineSource = $parseMeta ? 'local' : 'custom';
 
-			foreach($lines as $line) {
-				$row = $pool->addEntry(trim((string) $line), $lineSource, $parseMeta, false);
+			foreach ($lines as $line) {
+				$row = $pool->addEntry(trim((string) $line), $lineSource, $parseMeta, FALSE);
 
-				if($row !== NULL) {
+				if ($row !== NULL) {
 					$added[] = $row->id();
 				}
 			}
@@ -104,32 +104,35 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 			return JsonResponse::ok(['added' => count($added), 'ids' => $added]);
 		}
 
-		if($source === '' || !in_array($source, UserAgent::SOURCES, true)) {
-			$source = $parseMeta? 'local' : 'custom';
+		if ($source === '' || !in_array($source, UserAgent::SOURCES, TRUE)) {
+			$source = $parseMeta ? 'local' : 'custom';
 		}
 
 		$row = $pool->addEntry($ua, $source, $parseMeta, $autoRenew, $os, $browsers, $devices);
 
-		if($row === NULL) {
+		if ($row === NULL) {
 			return JsonResponse::fail(__('Ошибка'), __('Такая строка уже есть в пуле или пустая'), 'validation', 422);
 		}
 
-		return JsonResponse::ok(['id' => $row->id(), 'item' => [
-			'id'               => $row->id(),
-			'operating_system' => $row->getOperatingSystems(),
-			'browser'          => $row->getBrowsers(),
-			'device'           => $row->getDevices(),
-			'additional_info'  => $row->additional_info,
-			'ua_source'        => $row->ua_source,
-			'auto_renew'       => $row->auto_renew,
-			'ua_string'        => $row->generateUaString(),
-		]]);
+		return JsonResponse::ok([
+			'id'   => $row->id(),
+			'item' => [
+				'id'               => $row->id(),
+				'operating_system' => $row->getOperatingSystems(),
+				'browser'          => $row->getBrowsers(),
+				'device'           => $row->getDevices(),
+				'additional_info'  => $row->additional_info,
+				'ua_source'        => $row->ua_source,
+				'auto_renew'       => $row->auto_renew,
+				'ua_string'        => $row->generateUaString(),
+			],
+		]);
 	}
 
 	private function save(AjaxRequest $request): ResponseInterface {
 		$id = (int) ($request->data['id'] ?? 0);
 
-		if($id <= 0) {
+		if ($id <= 0) {
 			return JsonResponse::fail(__('Ошибка'), __('Не указан id'), 'validation', 422);
 		}
 
@@ -138,12 +141,12 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 			$this->listField($request->data['operating_system'] ?? NULL),
 			$this->listField($request->data['browser'] ?? NULL),
 			$this->listField($request->data['device'] ?? NULL),
-			isset($request->data['additional_info'])? trim((string) $request->data['additional_info']) : NULL,
-			isset($request->data['ua_source'])? trim((string) $request->data['ua_source']) : NULL,
-			array_key_exists('auto_renew', $request->data)? !empty($request->data['auto_renew']) : NULL,
+			isset($request->data['additional_info']) ? trim((string) $request->data['additional_info']) : NULL,
+			isset($request->data['ua_source']) ? trim((string) $request->data['ua_source']) : NULL,
+			array_key_exists('auto_renew', $request->data) ? !empty($request->data['auto_renew']) : NULL,
 		);
 
-		if(!$ok) {
+		if (!$ok) {
 			return JsonResponse::fail(__('Ошибка'), __('Запись не найдена'), 'not_found', 404);
 		}
 
@@ -153,7 +156,7 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	private function delete(AjaxRequest $request): ResponseInterface {
 		$ids = $request->data['ids'] ?? $request->data['id'] ?? [];
 
-		if(!is_array($ids)) {
+		if (!is_array($ids)) {
 			$ids = [(int) $ids];
 		}
 
@@ -165,7 +168,7 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	private function rotateNow(): ResponseInterface {
 		$result = (new UserAgentPoolService())->rotate();
 
-		if(!$result['ok']) {
+		if (!$result['ok']) {
 			return JsonResponse::fail(__('Ошибка'), $result['message'], 'validation', 422);
 		}
 
@@ -173,12 +176,12 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	}
 
 	private function rotateCron(AjaxRequest $request): ResponseInterface {
-		$pool = new UserAgentPoolService();
-		$config = $pool->moduleConfig();
+		$pool     = new UserAgentPoolService();
+		$config   = $pool->moduleConfig();
 		$expected = trim((string) ($config['ua_cron_token'] ?? ''));
-		$token = trim((string) ($request->data['token'] ?? $_GET['token'] ?? ''));
+		$token    = trim((string) ($request->data['token'] ?? $_GET['token'] ?? ''));
 
-		if($expected === '' || $token === '' || !hash_equals($expected, $token)) {
+		if ($expected === '' || $token === '' || !hash_equals($expected, $token)) {
 			return JsonResponse::fail(__('Ошибка'), __('Неверный или пустой секрет крона'), 'forbidden', 403);
 		}
 
@@ -191,24 +194,24 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	 * @return list<string>|null
 	 */
 	private function listField(mixed $raw): ?array {
-		if($raw === NULL) {
+		if ($raw === NULL) {
 			return NULL;
 		}
 
-		if(is_string($raw)) {
-			$raw = preg_split('/\s*,\s*/u', $raw) ?: [];
+		if (is_string($raw)) {
+			$raw = preg_split('/\s*,\s*/u', $raw) ? : [];
 		}
 
-		if(!is_array($raw)) {
+		if (!is_array($raw)) {
 			return NULL;
 		}
 
 		$out = [];
 
-		foreach($raw as $item) {
+		foreach ($raw as $item) {
 			$item = trim((string) $item);
 
-			if($item !== '') {
+			if ($item !== '') {
 				$out[] = $item;
 			}
 		}

@@ -27,10 +27,10 @@ final class FillService {
 
 	public function __construct(
 		private readonly DonorProbeCoordinator $coordinator = new DonorProbeCoordinator(),
-		private readonly DonorRequestBuilder $requestBuilder = new DonorRequestBuilder(),
-		private readonly TemplateMatcher $matcher = new TemplateMatcher(),
-		private readonly FieldMapper $mapper = new FieldMapper(),
-		private readonly RecordContextBuilder $contextBuilder = new RecordContextBuilder(),
+		private readonly DonorRequestBuilder   $requestBuilder = new DonorRequestBuilder(),
+		private readonly TemplateMatcher       $matcher = new TemplateMatcher(),
+		private readonly FieldMapper           $mapper = new FieldMapper(),
+		private readonly RecordContextBuilder  $contextBuilder = new RecordContextBuilder(),
 	) {}
 
 	/**
@@ -40,11 +40,11 @@ final class FillService {
 	 */
 	public function resolveTemplates(
 		FillTemplateRepository $repo,
-		int $donorId,
-		array $newsContext,
-		array $recordFields = [],
+		int                    $donorId,
+		array                  $newsContext,
+		array                  $recordFields = [],
 	): array {
-		$event = (string) ($newsContext['event'] ?? '');
+		$event   = (string) ($newsContext['event'] ?? '');
 		$matched = $this->matcher->match(
 			$repo->findActiveByDonor($donorId),
 			$newsContext,
@@ -52,12 +52,12 @@ final class FillService {
 			$recordFields,
 		);
 
-		$items = array_map(static fn(FillTemplate $t): array => [
+		$items = array_map(static fn (FillTemplate $t): array => [
 			'id'   => $t->id(),
 			'name' => $t->name,
 		], $matched);
 
-		$autoId = count($matched) === 1? $matched[0]->id() : NULL;
+		$autoId = count($matched) === 1 ? $matched[0]->id() : NULL;
 
 		return ['items' => $items, 'auto_id' => $autoId];
 	}
@@ -66,38 +66,38 @@ final class FillService {
 	 * @return array{records:list<array<string, mixed>>,sample_tree:?array<string, mixed>}
 	 */
 	public function listRecords(
-		Donor $donor,
+		Donor        $donor,
 		FillTemplate $template,
-		?string $search = NULL,
-		array $formFields = [],
-		string $prefix = RequestSchema::PREFIX_QUERY,
+		?string      $search = NULL,
+		array        $formFields = [],
+		string       $prefix = RequestSchema::PREFIX_QUERY,
 	): array {
 		$this->assertTemplateReady($donor, $template);
-		$schema = $donor->schemaByPrefix($prefix !== ''? $prefix : RequestSchema::PREFIX_QUERY);
+		$schema = $donor->schemaByPrefix($prefix !== '' ? $prefix : RequestSchema::PREFIX_QUERY);
 
-		if($schema === NULL) {
+		if ($schema === NULL) {
 			throw new RuntimeException(__('Схема запроса не найдена'));
 		}
 
 		$probe = $this->fetchProbe($donor, $search, $formFields, $schema);
 
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			throw new RuntimeException((string) ($probe->error ?? __('Запрос не выполнен')));
 		}
 
 		$options = $this->coordinator->moduleOptions();
-		$driver = DonorDriverRegistry::get($donor->parse_type);
-		$fields = $schema->schemaFields();
-		$keyPath = trim((string) ($schema->primary_key_path ?? ''));
+		$driver  = DonorDriverRegistry::get($donor->parse_type);
+		$fields  = $schema->schemaFields();
+		$keyPath = trim($schema->primary_key_path ?? '');
 
-		if(!$schema->isMany()) {
-			$phrase = trim((string) ($search ?? ''));
+		if (!$schema->isMany()) {
+			$phrase = trim($search ?? '');
 
-			if($phrase === '') {
-				$phrase = trim((string) ($schema->search_default ?? ''));
+			if ($phrase === '') {
+				$phrase = trim($schema->search_default ?? '');
 			}
 
-			if($phrase === '') {
+			if ($phrase === '') {
 				throw new RuntimeException(__('Записей нет'));
 			}
 
@@ -110,7 +110,7 @@ final class FillService {
 		}
 
 		$listNode = $schema->list_node;
-		$records = $driver->listRecords(
+		$records  = $driver->listRecords(
 			$probe,
 			$fields,
 			$keyPath,
@@ -120,7 +120,7 @@ final class FillService {
 
 		$sampleTree = $this->sampleFromList($records, $donor, $fields);
 
-		if($sampleTree === NULL && $driver instanceof FeedDonorDriver) {
+		if ($sampleTree === NULL && $driver instanceof FeedDonorDriver) {
 			$sampleTree = $driver->extractFirstItemTree($probe, $listNode);
 		}
 
@@ -134,47 +134,47 @@ final class FillService {
 	 * Пример для превью: все строки списка под именем узла query.
 	 * Карточка single из прошлого примера не затирается.
 	 *
-	 * @param   list<Record>                $records
+	 * @param   list<Record>  $records
 	 *
 	 * @return array<string, mixed>|null
 	 */
 	private function sampleFromList(array $records, Donor $donor, ?array $fieldRows = NULL): ?array {
-		$schema = $fieldRows ?? $donor->getSchemaFields();
-		$hasQuery = false;
+		$schema   = $fieldRows ?? $donor->getSchemaFields();
+		$hasQuery = FALSE;
 
-		foreach($schema as $field) {
-			if(is_array($field) && str_starts_with((string) ($field['path'] ?? ''), 'query.')) {
-				$hasQuery = true;
+		foreach ($schema as $field) {
+			if (is_array($field) && str_starts_with((string) ($field['path'] ?? ''), 'query.')) {
+				$hasQuery = TRUE;
 				break;
 			}
 		}
 
-		if(!$hasQuery) {
+		if (!$hasQuery) {
 			return NULL;
 		}
 
 		$items = [];
 
-		foreach($records as $record) {
-			$tree = $this->contextBuilder->build($record->fields, $schema);
+		foreach ($records as $record) {
+			$tree  = $this->contextBuilder->build($record->fields, $schema);
 			$query = $tree['query'] ?? NULL;
 
-			if(is_array($query) && array_is_list($query) && isset($query[0]) && is_array($query[0])) {
+			if (is_array($query) && array_is_list($query) && isset($query[0]) && is_array($query[0])) {
 				$items[] = $query[0];
-			} elseif(is_array($query) && $query !== [] && !array_is_list($query)) {
+			} elseif (is_array($query) && $query !== [] && !array_is_list($query)) {
 				$items[] = $query;
 			}
 		}
 
-		if($items === []) {
+		if ($items === []) {
 			return NULL;
 		}
 
-		$sample = ['query' => $items];
+		$sample      = ['query' => $items];
 		$querySchema = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
-		$prev = $querySchema?->sampleTree();
+		$prev        = $querySchema?->sampleTree();
 
-		if(is_array($prev) && isset($prev['single']) && is_array($prev['single'])) {
+		if (is_array($prev) && isset($prev['single']) && is_array($prev['single'])) {
 			$sample['single'] = $prev['single'];
 		}
 
@@ -189,18 +189,18 @@ final class FillService {
 	 * @return list<array<string, mixed>>
 	 */
 	private function presentList(array $records, FillTemplate $template, Donor $donor, ?array $fieldRows = NULL): array {
-		$expr = trim($template->list_label_expr);
+		$expr   = trim($template->list_label_expr);
 		$schema = $fieldRows ?? $donor->getSchemaFields();
-		$out = [];
+		$out    = [];
 
-		foreach($records as $record) {
+		foreach ($records as $record) {
 			$row = $record->toListArray();
 
-			if($expr !== '') {
+			if ($expr !== '') {
 				$context = $this->contextBuilder->build($record->fields, $schema);
 				[$value, $error] = $this->mapper->renderExpr($expr, $context);
 
-				if($error === NULL) {
+				if ($error === NULL) {
 					$row['title'] = $value;
 				}
 			}
@@ -211,24 +211,31 @@ final class FillService {
 		return $out;
 	}
 
-	public function fetchRecord(Donor $donor, FillTemplate $template, string $key, ?string $search = NULL, array $formFields = [], string $prefix = RequestSchema::PREFIX_QUERY): Record {
+	public function fetchRecord(
+		Donor        $donor,
+		FillTemplate $template,
+		string       $key,
+		?string      $search = NULL,
+		array        $formFields = [],
+		string       $prefix = RequestSchema::PREFIX_QUERY,
+	): Record {
 		$this->assertTemplateReady($donor, $template);
-		$schema = $donor->schemaByPrefix($prefix !== ''? $prefix : RequestSchema::PREFIX_QUERY);
+		$schema = $donor->schemaByPrefix($prefix !== '' ? $prefix : RequestSchema::PREFIX_QUERY);
 
-		if($schema === NULL) {
+		if ($schema === NULL) {
 			throw new RuntimeException(__('Схема запроса не найдена'));
 		}
 
 		$phrase = $this->searchPhraseForSchema($schema, $key, $search, $formFields);
-		$probe = $this->fetchProbe($donor, $phrase, $formFields, $schema);
+		$probe  = $this->fetchProbe($donor, $phrase, $formFields, $schema);
 		$driver = DonorDriverRegistry::get($donor->parse_type);
 
 		return $driver->fetchRecord(
 			$probe,
 			$schema->schemaFields(),
-			trim((string) ($schema->primary_key_path ?? '')),
+			trim($schema->primary_key_path ?? ''),
 			$key,
-			$schema->isMany()? $schema->list_node : '',
+			$schema->isMany() ? $schema->list_node : '',
 		);
 	}
 
@@ -236,29 +243,29 @@ final class FillService {
 	 * @param   array<string, string>  $formSnapshot
 	 */
 	public function applyDraft(
-		Donor $donor,
+		Donor        $donor,
 		FillTemplate $template,
-		string $key,
-		array $formSnapshot,
-		bool $confirmOverwrite,
-		?string $search = NULL,
-		array $formFields = [],
-		string $prefix = RequestSchema::PREFIX_QUERY,
+		string       $key,
+		array        $formSnapshot,
+		bool         $confirmOverwrite,
+		?string      $search = NULL,
+		array        $formFields = [],
+		string       $prefix = RequestSchema::PREFIX_QUERY,
 	): NewsDraft {
-		if($formFields === []) {
+		if ($formFields === []) {
 			$formFields = $formSnapshot;
 		}
 
-		$prefix = $prefix !== ''? $prefix : RequestSchema::PREFIX_QUERY;
+		$prefix = $prefix !== '' ? $prefix : RequestSchema::PREFIX_QUERY;
 		$this->assertTemplateReady($donor, $template);
 		$prefixes = $this->prefixesForApply($donor, $template, $prefix, $formFields);
-		$flat = [];
+		$flat     = [];
 
-		foreach($prefixes as $applyPrefix) {
-			$schema = $donor->schemaByPrefix($applyPrefix);
+		foreach ($prefixes as $applyPrefix) {
+			$schema      = $donor->schemaByPrefix($applyPrefix);
 			$applySearch = $this->searchPhraseForSchema($schema, $key, $search, $formFields);
-			$record = $this->fetchRecordUnchecked($donor, $key, $applySearch, $formFields, $applyPrefix);
-			$flat = array_merge($flat, $record->fields);
+			$record      = $this->fetchRecordUnchecked($donor, $key, $applySearch, $formFields, $applyPrefix);
+			$flat        = array_merge($flat, $record->fields);
 		}
 
 		$twigContext = $this->contextBuilder->build($flat, $donor->getSchemaFields());
@@ -272,28 +279,28 @@ final class FillService {
 	 * @param   array<string, string>  $formFields
 	 */
 	private function fetchRecordUnchecked(
-		Donor $donor,
-		string $key,
+		Donor   $donor,
+		string  $key,
 		?string $search,
-		array $formFields,
-		string $prefix,
+		array   $formFields,
+		string  $prefix,
 	): Record {
-		$schema = $donor->schemaByPrefix($prefix !== ''? $prefix : RequestSchema::PREFIX_QUERY);
+		$schema = $donor->schemaByPrefix($prefix !== '' ? $prefix : RequestSchema::PREFIX_QUERY);
 
-		if($schema === NULL) {
+		if ($schema === NULL) {
 			throw new RuntimeException(__('Схема запроса не найдена'));
 		}
 
 		$phrase = $this->searchPhraseForSchema($schema, $key, $search, $formFields);
-		$probe = $this->fetchProbe($donor, $phrase, $formFields, $schema);
+		$probe  = $this->fetchProbe($donor, $phrase, $formFields, $schema);
 		$driver = DonorDriverRegistry::get($donor->parse_type);
 
 		return $driver->fetchRecord(
 			$probe,
 			$schema->schemaFields(),
-			trim((string) ($schema->primary_key_path ?? '')),
+			trim($schema->primary_key_path ?? ''),
 			$key,
-			$schema->isMany()? $schema->list_node : '',
+			$schema->isMany() ? $schema->list_node : '',
 		);
 	}
 
@@ -308,62 +315,62 @@ final class FillService {
 	 * @return list<string>
 	 */
 	public function prefixesForApply(
-		Donor $donor,
+		Donor        $donor,
 		FillTemplate $template,
-		string $selectedPrefix,
-		array $formFields = [],
+		string       $selectedPrefix,
+		array        $formFields = [],
 	): array {
-		$selectedPrefix = $selectedPrefix !== ''? $selectedPrefix : RequestSchema::PREFIX_QUERY;
-		$selected = $donor->schemaByPrefix($selectedPrefix);
+		$selectedPrefix = $selectedPrefix !== '' ? $selectedPrefix : RequestSchema::PREFIX_QUERY;
+		$selected       = $donor->schemaByPrefix($selectedPrefix);
 
-		if($selected === NULL) {
+		if ($selected === NULL) {
 			throw new RuntimeException(__('Схема запроса не найдена'));
 		}
 
-		if(!$selected->isMany()) {
+		if (!$selected->isMany()) {
 			return [$selectedPrefix];
 		}
 
 		$cards = [];
 
-		foreach($donor->requestSchemas as $schema) {
-			if(!$schema instanceof RequestSchema || $schema->isMany()) {
+		foreach ($donor->requestSchemas as $schema) {
+			if (!$schema instanceof RequestSchema || $schema->isMany()) {
 				continue;
 			}
 
-			if(!$this->templateUsesPrefix($template, $schema->prefix)) {
+			if (!$this->templateUsesPrefix($template, $schema->prefix)) {
 				continue;
 			}
 
 			$fromSchema = trim($schema->search_schema_prefix);
 
-			if($fromSchema === $selectedPrefix) {
+			if ($fromSchema === $selectedPrefix) {
 				$cards[] = $schema->prefix;
 				continue;
 			}
 
-			if($fromSchema !== '') {
+			if ($fromSchema !== '') {
 				continue;
 			}
 
 			$source = trim($schema->search_source);
 
-			if($source !== '' && trim((string) ($formFields[$source] ?? '')) !== '') {
+			if ($source !== '' && trim($formFields[$source] ?? '') !== '') {
 				$cards[] = $schema->prefix;
 			}
 		}
 
-		if($cards === []) {
+		if ($cards === []) {
 			return [$selectedPrefix];
 		}
 
-		if($this->templateUsesPrefix($template, $selectedPrefix)) {
+		if ($this->templateUsesPrefix($template, $selectedPrefix)) {
 			$cards = array_values(array_merge([$selectedPrefix], $cards));
 		}
 
-		if(count($cards) > self::MAX_APPLY_PREFIXES) {
+		if (count($cards) > self::MAX_APPLY_PREFIXES) {
 			throw new RuntimeException(
-				__('Слишком много схем для одного заполнения (максимум ') . self::MAX_APPLY_PREFIXES . ')'
+				__('Слишком много схем для одного заполнения (максимум ') . self::MAX_APPLY_PREFIXES . ')',
 			);
 		}
 
@@ -375,25 +382,25 @@ final class FillService {
 	 */
 	private function searchPhraseForSchema(
 		?RequestSchema $schema,
-		string $key,
-		?string $search,
-		array $formFields,
+		string         $key,
+		?string        $search,
+		array          $formFields,
 	): ?string {
-		if($schema === NULL) {
+		if ($schema === NULL) {
 			return $search;
 		}
 
-		if(!$schema->isMany() && trim($schema->search_schema_prefix) !== '') {
+		if (!$schema->isMany() && trim($schema->search_schema_prefix) !== '') {
 			return $key;
 		}
 
-		if(!$schema->isMany()) {
+		if (!$schema->isMany()) {
 			$source = trim($schema->search_source);
 
-			if($source !== '') {
+			if ($source !== '') {
 				$fromForm = trim((string) ($formFields[$source] ?? ''));
 
-				if($fromForm !== '') {
+				if ($fromForm !== '') {
 					return $fromForm;
 				}
 			}
@@ -408,47 +415,47 @@ final class FillService {
 	public function templateUsesPrefix(FillTemplate $template, string $prefix): bool {
 		$prefix = trim($prefix);
 
-		if($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
-			return false;
+		if ($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
+			return FALSE;
 		}
 
-		$graph = $template->getFieldGraphArray();
-		$mappings = is_array($graph['mappings'] ?? NULL)? $graph['mappings'] : [];
+		$graph    = $template->getFieldGraphArray();
+		$mappings = is_array($graph['mappings'] ?? NULL) ? $graph['mappings'] : [];
 		// Границы токена: alias prefix_… или путь prefix.… — не подстрока внутри другого имени.
 		$pattern = '/(?<![A-Za-z0-9_])' . preg_quote($prefix, '/') . '(_[A-Za-z0-9_]+|\.)/';
 
-		foreach($mappings as $row) {
-			if(!is_array($row)) {
+		foreach ($mappings as $row) {
+			if (!is_array($row)) {
 				continue;
 			}
 
 			$expr = (string) ($row['expr'] ?? '');
 
-			if($expr !== '' && preg_match($pattern, $expr) === 1) {
-				return true;
+			if ($expr !== '' && preg_match($pattern, $expr) === 1) {
+				return TRUE;
 			}
 		}
 
-		return false;
+		return FALSE;
 	}
 
 	/**
 	 * @param   array<string, mixed>  $xfields
 	 */
 	private function isFileTarget(string $target, array $xfields): bool {
-		if(!str_starts_with($target, 'xfields.')) {
-			return false;
+		if (!str_starts_with($target, 'xfields.')) {
+			return FALSE;
 		}
 
 		$meta = $xfields[substr($target, 8)] ?? NULL;
 
-		if(!is_array($meta)) {
-			return false;
+		if (!is_array($meta)) {
+			return FALSE;
 		}
 
 		$type = (string) ($meta['type'] ?? $meta['typefield'] ?? '');
 
-		return in_array($type, ['image', 'imagegalery', 'file', 'video', 'audio'], true);
+		return in_array($type, ['image', 'imagegalery', 'file', 'video', 'audio'], TRUE);
 	}
 
 	/**
@@ -458,21 +465,21 @@ final class FillService {
 	 * @param   array<string, mixed>  $xfields
 	 */
 	private function accumulateApplyPart(array &$bag, string $target, string $proposed, array $xfields): void {
-		if($this->joinByLine($target, $xfields)) {
+		if ($this->joinByLine($target, $xfields)) {
 			$bag['lines'][] = $proposed;
 
 			return;
 		}
 
-		if(!isset($bag['tokens']) || !is_array($bag['tokens'])) {
+		if (!isset($bag['tokens']) || !is_array($bag['tokens'])) {
 			$bag['tokens'] = [];
 		}
 
-		foreach(explode(',', $proposed) as $piece) {
+		foreach (explode(',', $proposed) as $piece) {
 			$piece = trim($piece);
 
-			if($piece !== '' && !isset($bag['tokens'][$piece])) {
-				$bag['tokens'][$piece] = true;
+			if ($piece !== '' && !isset($bag['tokens'][$piece])) {
+				$bag['tokens'][$piece] = TRUE;
 			}
 		}
 	}
@@ -482,20 +489,20 @@ final class FillService {
 	 * @param   array<string, mixed>  $xfields
 	 */
 	private function finishAccumulated(string $target, array $bag, array $xfields): string {
-		if(isset($bag['lines']) && is_array($bag['lines'])) {
+		if (isset($bag['lines']) && is_array($bag['lines'])) {
 			/** @var list<string> $lines */
 			$lines = array_values(array_filter(
 				$bag['lines'],
-				static fn(mixed $line): bool => is_string($line) && $line !== '',
+				static fn (mixed $line): bool => is_string($line) && $line !== '',
 			));
 
 			return $this->joinParts($target, $lines, $xfields);
 		}
 
-		if(isset($bag['tokens']) && is_array($bag['tokens']) && $bag['tokens'] !== []) {
+		if (isset($bag['tokens']) && is_array($bag['tokens']) && $bag['tokens'] !== []) {
 			$pieces = array_keys($bag['tokens']);
 
-			if($target === 'category') {
+			if ($target === 'category') {
 				return implode(',', $pieces);
 			}
 
@@ -510,20 +517,20 @@ final class FillService {
 	 * @param   array<string, mixed>  $xfields
 	 */
 	private function joinParts(string $target, array $parts, array $xfields): string {
-		$parts = array_values(array_filter($parts, static fn(string $part): bool => $part !== ''));
+		$parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
 
-		if($parts === []) {
+		if ($parts === []) {
 			return '';
 		}
 
-		if($target === 'category') {
+		if ($target === 'category') {
 			$ids = [];
 
-			foreach($parts as $part) {
-				foreach(explode(',', $part) as $id) {
+			foreach ($parts as $part) {
+				foreach (explode(',', $part) as $id) {
 					$id = trim($id);
 
-					if($id !== '' && !in_array($id, $ids, true)) {
+					if ($id !== '' && !in_array($id, $ids, TRUE)) {
 						$ids[] = $id;
 					}
 				}
@@ -532,17 +539,17 @@ final class FillService {
 			return implode(',', $ids);
 		}
 
-		if($this->joinByLine($target, $xfields)) {
+		if ($this->joinByLine($target, $xfields)) {
 			return implode("\n", $parts);
 		}
 
 		$unique = [];
 
-		foreach($parts as $part) {
-			foreach(explode(',', $part) as $piece) {
+		foreach ($parts as $part) {
+			foreach (explode(',', $part) as $piece) {
 				$piece = trim($piece);
 
-				if($piece !== '' && !in_array($piece, $unique, true)) {
+				if ($piece !== '' && !in_array($piece, $unique, TRUE)) {
 					$unique[] = $piece;
 				}
 			}
@@ -555,18 +562,18 @@ final class FillService {
 	 * @param   array<string, mixed>  $xfields
 	 */
 	private function joinByLine(string $target, array $xfields): bool {
-		if($target === 'short_story' || $target === 'full_story') {
-			return true;
+		if ($target === 'short_story' || $target === 'full_story') {
+			return TRUE;
 		}
 
-		if(!str_starts_with($target, 'xfields.')) {
-			return false;
+		if (!str_starts_with($target, 'xfields.')) {
+			return FALSE;
 		}
 
 		$meta = $xfields[substr($target, 8)] ?? NULL;
 
-		if(!is_array($meta)) {
-			return false;
+		if (!is_array($meta)) {
+			return FALSE;
 		}
 
 		$type = (string) ($meta['type'] ?? $meta['typefield'] ?? '');
@@ -581,78 +588,78 @@ final class FillService {
 	 * @param   array<string, string>  $formFields
 	 */
 	public function applyAll(
-		Donor $donor,
+		Donor        $donor,
 		FillTemplate $template,
-		array $formSnapshot,
-		bool $confirmOverwrite,
-		?string $search = NULL,
-		array $formFields = [],
+		array        $formSnapshot,
+		bool         $confirmOverwrite,
+		?string      $search = NULL,
+		array        $formFields = [],
 	): NewsDraft {
-		if(!$donor->allow_all_records) {
+		if (!$donor->allow_all_records) {
 			throw new RuntimeException(__('Донор не разрешает заполнение всеми записями'));
 		}
 
-		if($formFields === []) {
+		if ($formFields === []) {
 			$formFields = $formSnapshot;
 		}
 
 		$this->assertTemplateReady($donor, $template);
 		$schema = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
 
-		if($schema === NULL) {
+		if ($schema === NULL) {
 			throw new RuntimeException(__('Схема запроса не найдена'));
 		}
 
 		$probe = $this->fetchProbe($donor, $search, $formFields, $schema);
 
-		if(!$probe->isSuccess()) {
+		if (!$probe->isSuccess()) {
 			throw new RuntimeException((string) ($probe->error ?? __('Запрос не выполнен')));
 		}
 
-		$options = $this->coordinator->moduleOptions();
-		$driver = DonorDriverRegistry::get($donor->parse_type);
-		$fields = $schema->schemaFields();
-		$keyPath = trim((string) ($schema->primary_key_path ?? ''));
+		$options    = $this->coordinator->moduleOptions();
+		$driver     = DonorDriverRegistry::get($donor->parse_type);
+		$fields     = $schema->schemaFields();
+		$keyPath    = trim($schema->primary_key_path ?? '');
 		$recordWalk = $driver instanceof FeedDonorDriver
 			? $driver->eachRecord($probe, $fields, $keyPath, $schema->list_node, $options['max_items'])
 			: $driver->listRecords($probe, $fields, $keyPath, $schema->list_node, $options['max_items']);
 
 		try {
 			$xfields = DleDataService::postXfields();
-		} catch(\Throwable) {
+		} catch (\Throwable) {
 			$xfields = [];
 		}
 
-		if(!is_array($xfields)) {
+		if (!is_array($xfields)) {
 			$xfields = [];
 		}
 
 		$schemaFields = $fields;
-		$buckets = [];
-		$labels = [];
-		$seenAny = false;
+		$buckets      = [];
+		$labels       = [];
+		$seenAny      = FALSE;
 
-		foreach($recordWalk as $record) {
-			$seenAny = true;
+		foreach ($recordWalk as $record) {
+			$seenAny = TRUE;
 			$context = $this->contextBuilder->build($record->fields, $schemaFields);
-			$one = $this->mapper->apply($template, $context, [], true);
+			$one     = $this->mapper->apply($template, $context, [], TRUE);
 
-			foreach($one->rows as $row) {
+			foreach ($one->rows as $row) {
 				$target = (string) ($row['target'] ?? '');
 
-				if($target === '') {
+				if ($target === '') {
 					continue;
 				}
 
 				$labels[$target] = (string) ($row['label'] ?? $target);
 
-				if($this->isFileTarget($target, $xfields)) {
-					$buckets[$target]['file'] = true;
+				if ($this->isFileTarget($target, $xfields)) {
+					$buckets[$target]['file'] = TRUE;
 
 					continue;
 				}
 
-				if(($row['status'] ?? '') === 'error') {
+				if (($row['status'] ?? '') === 'error') {
 					$buckets[$target]['error'] = (string) ($row['detail'] ?? '');
 
 					continue;
@@ -660,7 +667,7 @@ final class FillService {
 
 				$proposed = trim((string) ($row['proposed'] ?? ''));
 
-				if($proposed === '') {
+				if ($proposed === '') {
 					continue;
 				}
 
@@ -668,25 +675,25 @@ final class FillService {
 			}
 		}
 
-		if(!$seenAny) {
+		if (!$seenAny) {
 			throw new RuntimeException(__('Записей нет'));
 		}
 
-		$draft = [];
-		$rows = [];
-		$conflicts = false;
+		$draft     = [];
+		$rows      = [];
+		$conflicts = FALSE;
 
-		foreach($buckets as $target => $bag) {
+		foreach ($buckets as $target => $bag) {
 			$label = $labels[$target] ?? $target;
 
-			if(!empty($bag['file'])) {
+			if (!empty($bag['file'])) {
 				$rows[] = [
 					'target'   => $target,
 					'label'    => $label,
 					'status'   => 'error',
 					'proposed' => '',
 					'detail'   => __('Для «Все записи» файл пропускается'),
-					'file'     => false,
+					'file'     => FALSE,
 				];
 
 				continue;
@@ -694,30 +701,30 @@ final class FillService {
 
 			$joined = $this->finishAccumulated($target, $bag, $xfields);
 
-			if(isset($bag['error']) && $joined === '') {
+			if (isset($bag['error']) && $joined === '') {
 				$rows[] = [
 					'target'   => $target,
 					'label'    => $label,
 					'status'   => 'error',
 					'proposed' => '',
 					'detail'   => (string) $bag['error'],
-					'file'     => false,
+					'file'     => FALSE,
 				];
 
 				continue;
 			}
-			$current = trim((string) ($formSnapshot[$target] ?? ''));
-			$status = FieldMapper::classify($current, $joined, NULL, false);
+			$current = trim($formSnapshot[$target] ?? '');
+			$status  = FieldMapper::classify($current, $joined, NULL, FALSE);
 
-			if($confirmOverwrite && $status === 'conflict') {
+			if ($confirmOverwrite && $status === 'conflict') {
 				$status = 'written';
 			}
 
-			if($status === 'conflict') {
-				$conflicts = true;
+			if ($status === 'conflict') {
+				$conflicts = TRUE;
 			}
 
-			if($status === 'written') {
+			if ($status === 'written') {
 				$draft[$target] = $joined;
 			}
 
@@ -727,7 +734,7 @@ final class FillService {
 				'status'   => $status,
 				'proposed' => $joined,
 				'detail'   => '',
-				'file'     => false,
+				'file'     => FALSE,
 			];
 		}
 
@@ -750,15 +757,15 @@ final class FillService {
 	 * @return list<array{id:int,name:string,needs_search:bool,search_default:?string,search_source:string,search_label:string}>
 	 */
 	public function activeDonors(DonorRepository $repo): array {
-		return array_map(function(Donor $d): array {
-			$query = $d->schemaByPrefix(RequestSchema::PREFIX_QUERY);
-			$source = NewsFormFieldCatalog::normalizeSearchSource($query?->search_source ?? 'title');
+		return array_map(function (Donor $d): array {
+			$query   = $d->schemaByPrefix(RequestSchema::PREFIX_QUERY);
+			$source  = NewsFormFieldCatalog::normalizeSearchSource($query?->search_source ?? 'title');
 			$schemas = [];
 
-			foreach($d->requestSchemas as $schema) {
+			foreach ($d->requestSchemas as $schema) {
 				$schemas[] = [
 					'prefix'               => $schema->prefix,
-					'title'                => $schema->title !== ''? $schema->title : $schema->prefix,
+					'title'                => $schema->title !== '' ? $schema->title : $schema->prefix,
 					'search_schema_prefix' => $schema->search_schema_prefix,
 					'search_source'        => $schema->search_source,
 					'many'                 => $schema->isMany(),
@@ -766,27 +773,27 @@ final class FillService {
 			}
 
 			return [
-				'id'              => $d->id(),
-				'name'            => $d->name,
-				'needs_search'    => $this->requestBuilder->needsSearchPhrase($d),
-				'search_default'  => $query?->search_default,
-				'search_source'   => $source,
-				'search_label'    => NewsFormFieldCatalog::label($source),
+				'id'                => $d->id(),
+				'name'              => $d->name,
+				'needs_search'      => $this->requestBuilder->needsSearchPhrase($d),
+				'search_default'    => $query?->search_default,
+				'search_source'     => $source,
+				'search_label'      => NewsFormFieldCatalog::label($source),
 				'allow_all_records' => $d->allow_all_records,
-				'schemas'         => $schemas,
+				'schemas'           => $schemas,
 			];
 		}, $repo->findActiveWithSchema());
 	}
 
 	private function fetchProbe(Donor $donor, ?string $search, array $formFields = [], ?RequestSchema $schema = NULL): ProbeResult {
-		if($schema === NULL) {
+		if ($schema === NULL) {
 			throw new RuntimeException(__('Схема запроса не найдена'));
 		}
 
-		$phrase = trim((string) ($search ?? ''));
+		$phrase = trim($search ?? '');
 
-		if($phrase === '') {
-			$phrase = trim((string) ($schema->search_default ?? ''));
+		if ($phrase === '') {
+			$phrase = trim($schema->search_default ?? '');
 		}
 
 		return $this->coordinator->fetchSchema($donor, $schema, $phrase, $formFields)['probe'];
@@ -795,11 +802,11 @@ final class FillService {
 	private function assertTemplateReady(Donor $donor, FillTemplate $template): void {
 		$query = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
 
-		if($query === NULL) {
+		if ($query === NULL) {
 			throw new RuntimeException(__('У донора нет схемы запроса списка'));
 		}
 
-		if(!$donor->active || !$template->active) {
+		if (!$donor->active || !$template->active) {
 			throw new RuntimeException(__('Донор или шаблон отключены'));
 		}
 	}
@@ -810,8 +817,8 @@ final class FillService {
 	private function presentPaths(Donor $donor): array {
 		$paths = [];
 
-		foreach($donor->getSchemaFields() as $field) {
-			if(!empty($field['present']) && ($field['path'] ?? '') !== '') {
+		foreach ($donor->getSchemaFields() as $field) {
+			if (!empty($field['present']) && ($field['path'] ?? '') !== '') {
 				$paths[] = (string) $field['path'];
 			}
 		}

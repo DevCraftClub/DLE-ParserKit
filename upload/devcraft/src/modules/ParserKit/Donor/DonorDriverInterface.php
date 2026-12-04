@@ -42,10 +42,10 @@ interface DonorDriverInterface {
 	 */
 	public function listRecords(
 		ProbeResult $probe,
-		array $schemaFields,
-		string $primaryKeyPath,
-		?string $listNode = NULL,
-		int $maxItems = 100,
+		array       $schemaFields,
+		string      $primaryKeyPath,
+		?string     $listNode = NULL,
+		int         $maxItems = 100,
 	): array;
 
 	/**
@@ -53,10 +53,10 @@ interface DonorDriverInterface {
 	 */
 	public function fetchRecord(
 		ProbeResult $probe,
-		array $schemaFields,
-		string $primaryKeyPath,
-		string $primaryKeyValue,
-		?string $listNode = NULL,
+		array       $schemaFields,
+		string      $primaryKeyPath,
+		string      $primaryKeyValue,
+		?string     $listNode = NULL,
 	): Record;
 
 }

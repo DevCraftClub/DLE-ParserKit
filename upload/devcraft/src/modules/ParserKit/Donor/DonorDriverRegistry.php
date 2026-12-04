@@ -18,7 +18,7 @@ final class DonorDriverRegistry {
 	public static function get(string $code): DonorDriverInterface {
 		$all = self::all();
 
-		if(!isset($all[$code])) {
+		if (!isset($all[$code])) {
 			throw new RuntimeException(__('Неизвестный тип донора: ') . $code);
 		}
 
@@ -29,8 +29,8 @@ final class DonorDriverRegistry {
 	 * @return array<string, DonorDriverInterface>
 	 */
 	public static function all(): array {
-		if(self::$drivers === NULL) {
-			$feed = new FeedDonorDriver();
+		if (self::$drivers === NULL) {
+			$feed          = new FeedDonorDriver();
 			self::$drivers = [
 				$feed->code() => $feed,
 			];

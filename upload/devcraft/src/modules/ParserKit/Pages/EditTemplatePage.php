@@ -22,25 +22,25 @@ use DevCraft\Modules\ParserKit\Services\PrimaryKeyHintService;
 final class EditTemplatePage extends AbstractPage {
 
 	public function handle(): array {
-		$id = (int) ($_GET['id'] ?? 0);
+		$id          = (int) ($_GET['id'] ?? 0);
 		$donorPreset = (int) ($_GET['donor_id'] ?? 0);
-		$mod = ParserKitIdentity::mod();
+		$mod         = ParserKitIdentity::mod();
 
 		/** @var FillTemplateRepository $repo */
 		$repo = Application::instance()->database()->repository(FillTemplate::class);
 		/** @var DonorRepository $donorRepo */
 		$donorRepo = Application::instance()->database()->repository(Donor::class);
-		$item = $id > 0? $repo->findOneById($id) : NULL;
+		$item      = $id > 0 ? $repo->findOneById($id) : NULL;
 
 		$this->addBreadcrumb(__('Шаблоны'), '?mod=' . $mod . '&action=templates');
-		$this->addBreadcrumb($item? __('Редактирование') : __('Новый шаблон'));
+		$this->addBreadcrumb($item ? __('Редактирование') : __('Новый шаблон'));
 
-		$donorOpts = [];
+		$donorOpts    = [];
 		$schemaFields = [];
 		$pkCandidates = [];
 
-		foreach($donorRepo->findAllOrdered() as $donor) {
-			if(!$donor->hasSchema()) {
+		foreach ($donorRepo->findAllOrdered() as $donor) {
+			if (!$donor->hasSchema()) {
 				continue;
 			}
 
@@ -48,16 +48,16 @@ final class EditTemplatePage extends AbstractPage {
 		}
 
 		$selectedDonorId = $item?->donor_id ?? $donorPreset;
-		$donorHasCard = false;
+		$donorHasCard    = FALSE;
 
-		if($selectedDonorId > 0) {
+		if ($selectedDonorId > 0) {
 			$donor = $donorRepo->findOneById($selectedDonorId);
 
-			if($donor !== NULL) {
+			if ($donor !== NULL) {
 				$donorHasCard = $donor->hasCardSchema();
 				$schemaFields = array_values(array_filter(
 					$donor->getSchemaFields(),
-					static fn(array $f): bool => !empty($f['present']),
+					static fn (array $f): bool => !empty($f['present']),
 				));
 				$pkCandidates = (new PrimaryKeyHintService())->rank($schemaFields);
 			}
@@ -65,7 +65,7 @@ final class EditTemplatePage extends AbstractPage {
 
 		$leafFields = array_values(array_filter(
 			$schemaFields,
-			static fn(array $f): bool => (($f['role'] ?? DiscoveredField::ROLE_LEAF) !== DiscoveredField::ROLE_GROUP),
+			static fn (array $f): bool => (($f['role'] ?? DiscoveredField::ROLE_LEAF) !== DiscoveredField::ROLE_GROUP),
 		));
 
 		$graph = $item?->getFieldGraphArray() ?? [
@@ -78,21 +78,21 @@ final class EditTemplatePage extends AbstractPage {
 		$schemaEmpty = $selectedDonorId > 0 && $leafFields === [];
 
 		$brokenService = new BrokenTagService();
-		$brokenNames = [];
+		$brokenNames   = [];
 		$brokenTargets = [];
-		$pkBroken = false;
+		$pkBroken      = FALSE;
 
-		if($item !== NULL && $selectedDonorId > 0) {
-			$brokenNames = $brokenService->listBrokenNames($item, $schemaFields);
+		if ($item !== NULL && $selectedDonorId > 0) {
+			$brokenNames   = $brokenService->listBrokenNames($item, $schemaFields);
 			$brokenTargets = $brokenService->listBrokenTargets($item, $schemaFields);
-			$pkBroken = $brokenService->isPrimaryKeyBroken($item, $schemaFields);
+			$pkBroken      = $brokenService->isPrimaryKeyBroken($item, $schemaFields);
 		}
 
 		return [
 			'view' => 'parserkit/edit_template.twig',
 			'data' => [
-				'page_title' => $item? __('Редактирование шаблона') : __('Новый шаблон'),
-				'item'       => [
+				'page_title'             => $item ? __('Редактирование шаблона') : __('Новый шаблон'),
+				'item'                   => [
 					'id'                 => $item?->id() ?? 0,
 					'donor_id'           => $selectedDonorId,
 					'name'               => $item?->name ?? '',
@@ -100,17 +100,17 @@ final class EditTemplatePage extends AbstractPage {
 					'condition_relation' => $item?->condition_relation ?? 'and',
 					'template_type'      => $item?->template_type ?? 'addnews,editnews',
 					'type_list'          => $item?->typeList() ?? ['addnews', 'editnews'],
-					'field_graph'        => json_encode($graph, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
+					'field_graph'        => json_encode($graph, JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT),
 					'list_label_expr'    => $item?->list_label_expr ?? '',
-					'has_broken_tags'    => $item?->has_broken_tags ?? false,
-					'active'             => $item?->active ?? true,
+					'has_broken_tags'    => $item?->has_broken_tags ?? FALSE,
+					'active'             => $item?->active ?? TRUE,
 				],
 				'donors'                 => $donorOpts,
 				'schema_fields'          => $schemaFields,
 				'leaf_fields'            => $leafFields,
 				'schema_empty'           => $schemaEmpty,
 				'news_fields'            => $this->buildNewsFields(),
-				'categories'              => $this->categoryOptions(),
+				'categories'             => $this->categoryOptions(),
 				'primary_key_candidates' => $pkCandidates,
 				'condition_fields'       => $this->buildConditionFields($leafFields),
 				'broken_names'           => $brokenNames,
@@ -139,20 +139,20 @@ final class EditTemplatePage extends AbstractPage {
 
 		try {
 			$xfields = DleDataService::postXfields();
-		} catch(\Throwable) {
+		} catch (\Throwable) {
 			$xfields = [];
 		}
 
-		foreach($xfields as $name => $meta) {
+		foreach ($xfields as $name => $meta) {
 			$name = (string) $name;
 
-			if($name === '') {
+			if ($name === '') {
 				continue;
 			}
 
-			$type = is_array($meta)? (string) ($meta['type'] ?? $meta['typefield'] ?? '') : '';
-			$label = is_array($meta)? (string) ($meta['description'] ?? $meta['title'] ?? $name) : $name;
-			$suffix = $type !== ''? ' (' . $name . ', ' . $type . ')' : ' (' . $name . ')';
+			$type     = is_array($meta) ? (string) ($meta['type'] ?? $meta['typefield'] ?? '') : '';
+			$label    = is_array($meta) ? (string) ($meta['description'] ?? $meta['title'] ?? $name) : $name;
+			$suffix   = $type !== '' ? ' (' . $name . ', ' . $type . ')' : ' (' . $name . ')';
 			$fields[] = [
 				'value' => 'xfields.' . $name,
 				'label' => $label . $suffix,
@@ -168,14 +168,14 @@ final class EditTemplatePage extends AbstractPage {
 	private function categoryOptions(): array {
 		global $cat_info;
 
-		if(!is_array($cat_info)) {
+		if (!is_array($cat_info)) {
 			return [];
 		}
 
 		$out  = [];
-		$walk = function(int $parent, int $depth) use (&$walk, &$out, $cat_info): void {
-			foreach($cat_info as $id => $row) {
-				if(!is_array($row) || (int) ($row['parentid'] ?? 0) !== $parent) {
+		$walk = function (int $parent, int $depth) use (&$walk, &$out, $cat_info): void {
+			foreach ($cat_info as $id => $row) {
+				if (!is_array($row) || (int) ($row['parentid'] ?? 0) !== $parent) {
 					continue;
 				}
 
@@ -204,29 +204,29 @@ final class EditTemplatePage extends AbstractPage {
 
 		try {
 			$xfields = DleDataService::postXfields();
-		} catch(\Throwable) {
+		} catch (\Throwable) {
 			$xfields = [];
 		}
 
-		foreach($xfields as $name => $meta) {
+		foreach ($xfields as $name => $meta) {
 			$name = (string) $name;
 
-			if($name === '') {
+			if ($name === '') {
 				continue;
 			}
 
-			$label = is_array($meta)? (string) ($meta['description'] ?? $meta['title'] ?? $name) : $name;
+			$label    = is_array($meta) ? (string) ($meta['description'] ?? $meta['title'] ?? $name) : $name;
 			$fields[] = [
 				'source' => 'xfields',
 				'name'   => $name,
-				'label'  => $label !== ''? $label : $name,
+				'label'  => $label !== '' ? $label : $name,
 			];
 		}
 
-		foreach($schemaFields as $field) {
+		foreach ($schemaFields as $field) {
 			$path = (string) ($field['path'] ?? '');
 
-			if($path === '') {
+			if ($path === '') {
 				continue;
 			}
 

@@ -17,19 +17,19 @@ final class SettingsPage extends AbstractPage implements SettingsPageInterface {
 	public function handle(): array {
 		$this->addBreadcrumb(__('Настройки'));
 
-		$config = DataManager::getConfig(ParserKitIdentity::code());
-		$config = is_array($config)? $config : [];
-		$mod = ParserKitIdentity::mod();
-		$token = trim((string) ($config['ua_cron_token'] ?? ''));
+		$config  = DataManager::getConfig(ParserKitIdentity::code());
+		$config  = is_array($config) ? $config : [];
+		$mod     = ParserKitIdentity::mod();
+		$token   = trim((string) ($config['ua_cron_token'] ?? ''));
 		$cronUrl = '';
 
-		if($token !== '') {
+		if ($token !== '') {
 			$cronUrl = '/devcraft/ajax.php?' . http_build_query([
-				'controller' => 'public',
-				'mod'        => $mod,
-				'method'     => 'ua_rotate',
-				'token'      => $token,
-			]);
+					'controller' => 'public',
+					'mod'        => $mod,
+					'method'     => 'ua_rotate',
+					'token'      => $token,
+				]);
 		}
 
 		return [

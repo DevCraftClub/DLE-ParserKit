@@ -16,27 +16,27 @@ final class SchemaValueCaster {
 	 */
 	public function cast(mixed $value, string $dataType): mixed {
 		return match ($dataType) {
-			'int'                 => $this->castInt($value),
-			'float'               => $this->castFloat($value),
-			'bool'                => $this->castBool($value),
-			'date'                => $this->castDate($value, false),
-			'datetime'            => $this->castDate($value, true),
-			'list'                => $this->castList($value),
-			'object'              => is_array($value)? $value : [],
-			default               => $this->castString($value),
+			'int'      => $this->castInt($value),
+			'float'    => $this->castFloat($value),
+			'bool'     => $this->castBool($value),
+			'date'     => $this->castDate($value, FALSE),
+			'datetime' => $this->castDate($value, TRUE),
+			'list'     => $this->castList($value),
+			'object'   => is_array($value) ? $value : [],
+			default    => $this->castString($value),
 		};
 	}
 
 	private function castString(mixed $value): string {
-		if($value === NULL) {
+		if ($value === NULL) {
 			return '';
 		}
 
-		if(is_bool($value)) {
-			return $value? '1' : '0';
+		if (is_bool($value)) {
+			return $value ? '1' : '0';
 		}
 
-		if(is_scalar($value)) {
+		if (is_scalar($value)) {
 			return trim((string) $value);
 		}
 
@@ -44,19 +44,19 @@ final class SchemaValueCaster {
 	}
 
 	private function castInt(mixed $value): ?int {
-		if($value === NULL || $value === '') {
+		if ($value === NULL || $value === '') {
 			return NULL;
 		}
 
-		if(is_int($value)) {
+		if (is_int($value)) {
 			return $value;
 		}
 
-		if(is_numeric($value)) {
+		if (is_numeric($value)) {
 			return (int) $value;
 		}
 
-		if(is_string($value) && preg_match('/^(-?\d{4})-\d{2}-\d{2}/', trim($value), $match) === 1) {
+		if (is_string($value) && preg_match('/^(-?\d{4})-\d{2}-\d{2}/', trim($value), $match) === 1) {
 			return (int) $match[1];
 		}
 
@@ -64,15 +64,15 @@ final class SchemaValueCaster {
 	}
 
 	private function castFloat(mixed $value): ?float {
-		if($value === NULL || $value === '') {
+		if ($value === NULL || $value === '') {
 			return NULL;
 		}
 
-		if(is_float($value) || is_int($value)) {
+		if (is_float($value) || is_int($value)) {
 			return (float) $value;
 		}
 
-		if(is_numeric($value)) {
+		if (is_numeric($value)) {
 			return (float) $value;
 		}
 
@@ -80,29 +80,29 @@ final class SchemaValueCaster {
 	}
 
 	private function castBool(mixed $value): bool {
-		if(is_bool($value)) {
+		if (is_bool($value)) {
 			return $value;
 		}
 
-		if($value === NULL) {
-			return false;
+		if ($value === NULL) {
+			return FALSE;
 		}
 
 		$normalized = strtolower(trim((string) $value));
 
-		return in_array($normalized, ['1', 'true', 'yes', 'on', 'да'], true);
+		return in_array($normalized, ['1', 'true', 'yes', 'on', 'да'], TRUE);
 	}
 
 	private function castDate(mixed $value, bool $withTime): ?DateTimeImmutable {
-		if($value instanceof DateTimeImmutable) {
+		if ($value instanceof DateTimeImmutable) {
 			return $value;
 		}
 
-		if($value instanceof \DateTimeInterface) {
+		if ($value instanceof \DateTimeInterface) {
 			return DateTimeImmutable::createFromInterface($value);
 		}
 
-		if($value === NULL || $value === '') {
+		if ($value === NULL || $value === '') {
 			return NULL;
 		}
 
@@ -113,13 +113,14 @@ final class SchemaValueCaster {
 	 * Гибкий разбор даты для каста схемы и фильтра Twig |date.
 	 * В т.ч. формат доноров вроде Oct/11/2019 (M/d/Y).
 	 */
-	public static function parseDateString(string $str, bool $withTime = true): ?DateTimeImmutable {
+	public static function parseDateString(string $str, bool $withTime = TRUE): ?DateTimeImmutable {
 		$str = trim($str);
 
-		if($str === '') {
+		if ($str === '') {
 			return NULL;
 		}
 
+		// TODO: why not PHP Date formats?
 		$formats = [
 			'!Y-m-d H:i:s',
 			'!Y-m-d\TH:i:sP',
@@ -136,20 +137,20 @@ final class SchemaValueCaster {
 			'!F j Y',
 		];
 
-		foreach($formats as $format) {
-			if(!$withTime && str_contains($format, 'H')) {
+		foreach ($formats as $format) {
+			if (!$withTime && str_contains($format, 'H')) {
 				continue;
 			}
 
 			$dt = DateTimeImmutable::createFromFormat($format, $str);
 
-			if($dt === false) {
+			if ($dt === FALSE) {
 				continue;
 			}
 
 			$errors = DateTimeImmutable::getLastErrors();
 
-			if(is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
+			if (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
 				continue;
 			}
 
@@ -158,11 +159,11 @@ final class SchemaValueCaster {
 
 		$ts = strtotime($str);
 
-		if($ts === false && preg_match('/^[A-Za-z]{3,}\/\d{1,2}\/\d{4}/', $str) === 1) {
+		if ($ts === FALSE && preg_match('/^[A-Za-z]{3,}\/\d{1,2}\/\d{4}/', $str) === 1) {
 			$ts = strtotime(str_replace('/', ' ', $str));
 		}
 
-		if($ts === false) {
+		if ($ts === FALSE) {
 			return NULL;
 		}
 
@@ -173,17 +174,17 @@ final class SchemaValueCaster {
 	 * @return list<mixed>
 	 */
 	private function castList(mixed $value): array {
-		if(is_array($value)) {
-			return array_is_list($value)? array_values($value) : [$value];
+		if (is_array($value)) {
+			return array_is_list($value) ? array_values($value) : [$value];
 		}
 
-		if($value === NULL || $value === '') {
+		if ($value === NULL || $value === '') {
 			return [];
 		}
 
 		$parts = array_map('trim', explode(',', (string) $value));
 
-		return array_values(array_filter($parts, static fn(string $part): bool => $part !== ''));
+		return array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
 	}
 
 }

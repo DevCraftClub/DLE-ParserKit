@@ -14,9 +14,9 @@ use Twig\TokenParser\AbstractTokenParser;
 final class SplitTokenParser extends AbstractTokenParser {
 
 	public function parse(Token $token): Node {
-		$lineno = $token->getLine();
-		$stream = $this->parser->getStream();
-		$nodes = [];
+		$lineno     = $token->getLine();
+		$stream     = $this->parser->getStream();
+		$nodes      = [];
 		$attributes = [
 			'by'    => ',',
 			'start' => 0,
@@ -24,41 +24,42 @@ final class SplitTokenParser extends AbstractTokenParser {
 			'as'    => NULL,
 		];
 
-		while(!$stream->test(Token::BLOCK_END_TYPE)) {
+		while (!$stream->test(Token::BLOCK_END_TYPE)) {
 			$name = $stream->expect(Token::NAME_TYPE)->getValue();
 			$stream->expect(Token::OPERATOR_TYPE, '=');
 
-			if($name === 'value') {
+			if ($name === 'value') {
 				$nodes['value'] = $this->parser->getExpressionParser()->parseExpression();
 
 				continue;
 			}
 
-			if($name === 'by') {
+			if ($name === 'by') {
 				$attributes['by'] = (string) $stream->expect(Token::STRING_TYPE)->getValue();
 
 				continue;
 			}
 
-			if($name === 'as') {
+			if ($name === 'as') {
 				$attributes['as'] = (string) $stream->expect(Token::STRING_TYPE)->getValue();
 
 				continue;
 			}
 
-			if($name === 'start') {
+			if ($name === 'start') {
 				$attributes['start'] = (int) $stream->expect(Token::NUMBER_TYPE)->getValue();
 
 				continue;
 			}
 
-			if($name === 'end') {
+			if ($name === 'end') {
 				$attributes['end'] = (int) $stream->expect(Token::NUMBER_TYPE)->getValue();
 
 				continue;
 			}
 
 			throw new \Twig\Error\SyntaxError(
+				// TODO: use __() fn
 				sprintf('Неизвестный атрибут split «%s»', $name),
 				$stream->getCurrent()->getLine(),
 				$stream->getSourceContext(),
@@ -67,9 +68,9 @@ final class SplitTokenParser extends AbstractTokenParser {
 
 		$stream->expect(Token::BLOCK_END_TYPE);
 
-		if(!isset($nodes['value'])) {
+		if (!isset($nodes['value'])) {
 			throw new \Twig\Error\SyntaxError(
-				'У split нужен атрибут value',
+				__('У split нужен атрибут value'),
 				$lineno,
 				$stream->getSourceContext(),
 			);
