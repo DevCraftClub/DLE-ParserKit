@@ -27,6 +27,10 @@ final class ProbeHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
 	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		/** @var DonorRepository $repo */

@@ -22,6 +22,10 @@ final class SecretBox {
 
 	/**
 	 * Шифрует строку. Пустая и уже зашифрованная не меняются.
+	 *
+	 * @param   string  $plain  Строковое значение.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public static function seal(string $plain): string {
 		if ($plain === '' || str_starts_with($plain, self::PREFIX)) {
@@ -40,7 +44,9 @@ final class SecretBox {
 	/**
 	 * Расшифровывает строку. Без префикса — наследие в открытом виде.
 	 *
-	 * @throws RuntimeException
+	 * @param   string  $stored  Строковое значение.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public static function open(string $stored): string {
 		if (!str_starts_with($stored, self::PREFIX)) {
@@ -66,7 +72,9 @@ final class SecretBox {
 	}
 
 	/**
-	 * @return non-empty-string
+	 * Выводит ключ SecretBox из SECURE_AUTH_KEY.
+	 *
+	 * @return string
 	 */
 	private static function key(): string {
 		if (!defined('SECURE_AUTH_KEY') || (string) SECURE_AUTH_KEY === '') {

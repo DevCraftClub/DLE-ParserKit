@@ -18,6 +18,10 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
 	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		return match ($request->method) {
@@ -33,6 +37,11 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		};
 	}
 
+	/**
+	 * Возвращает список пользовательских агентов.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
+	 */
 	private function list(): ResponseInterface {
 		$pool = new UserAgentPoolService();
 
@@ -42,6 +51,13 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		]);
 	}
 
+	/**
+	 * Генерирует одну строку User-Agent через API.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ResponseInterface
+	 */
 	private function generate(AjaxRequest $request): ResponseInterface {
 		$n      = max(1, (int) ($request->data['n'] ?? 1));
 		$result = (new UserAgentPoolService())->generateMany($n);
@@ -56,6 +72,13 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		]);
 	}
 
+	/**
+	 * Разбирает переданные строки User-Agent и возвращает метаданные.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
+	 */
 	private function parse(AjaxRequest $request): ResponseInterface {
 		$raw = $request->data['lines'] ?? $request->data['text'] ?? '';
 
@@ -72,6 +95,13 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		return JsonResponse::ok(['items' => $parsed]);
 	}
 
+	/**
+	 * Добавляет запись пользовательского агента.
+	 *
+	 * @param   AjaxRequest  $request  Данные HTTP-запроса.
+	 *
+	 * @return ResponseInterface Экземпляр ResponseInterface.
+	 */
 	private function add(AjaxRequest $request): ResponseInterface {
 		$pool      = new UserAgentPoolService();
 		$ua        = trim((string) ($request->data['additional_info'] ?? $request->data['user_agent'] ?? ''));
@@ -132,6 +162,13 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		]);
 	}
 
+	/**
+	 * Сохраняет изменения записи пользовательского агента.
+	 *
+	 * @param   AjaxRequest  $request  Данные HTTP-запроса.
+	 *
+	 * @return ResponseInterface Экземпляр ResponseInterface.
+	 */
 	private function save(AjaxRequest $request): ResponseInterface {
 		$id = (int) ($request->data['id'] ?? 0);
 
@@ -156,6 +193,13 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		return JsonResponse::ok(['id' => $id]);
 	}
 
+	/**
+	 * Удаляет запись пользовательского агента.
+	 *
+	 * @param   AjaxRequest  $request  Данные HTTP-запроса.
+	 *
+	 * @return ResponseInterface Экземпляр ResponseInterface.
+	 */
 	private function delete(AjaxRequest $request): ResponseInterface {
 		$ids = $request->data['ids'] ?? $request->data['id'] ?? [];
 
@@ -168,6 +212,11 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		return JsonResponse::ok(['deleted' => $deleted]);
 	}
 
+	/**
+	 * Немедленно ротирует User-Agent.
+	 *
+	 * @return ResponseInterface Экземпляр ResponseInterface.
+	 */
 	private function rotateNow(): ResponseInterface {
 		$result = (new UserAgentPoolService())->rotate();
 
@@ -178,6 +227,13 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 		return JsonResponse::ok($result);
 	}
 
+	/**
+	 * Запускает ротацию User-Agent по расписанию cron.
+	 *
+	 * @param   AjaxRequest  $request  Данные HTTP-запроса.
+	 *
+	 * @return ResponseInterface Экземпляр ResponseInterface.
+	 */
 	private function rotateCron(AjaxRequest $request): ResponseInterface {
 		$pool     = new UserAgentPoolService();
 		$config   = $pool->moduleConfig();
@@ -196,7 +252,11 @@ final class UserAgentsHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @return list<string>|null
+	 * Разбирает поле списка из AJAX (строка/массив).
+	 *
+	 * @param   mixed  $raw  Сырые данные.
+	 *
+	 * @return ?array
 	 */
 	private function listField(mixed $raw): ?array {
 		if ($raw === NULL) {

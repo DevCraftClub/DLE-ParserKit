@@ -27,7 +27,11 @@ final class DonorFetchCache {
 	private const int HOST_WINDOW_SEC = 60;
 
 	/**
-	 * @return array{probe:array<string,mixed>,request:array<string,mixed>}|null
+	 * Читает значение из кэша по ключу или возвращает null.
+	 *
+	 * @param   string  $key  Ключ настройки или кэша.
+	 *
+	 * @return ?array Значение типа array или null.
 	 */
 	public static function get(string $key): ?array {
 		try {
@@ -46,7 +50,12 @@ final class DonorFetchCache {
 	}
 
 	/**
-	 * @param   array{probe:array<string,mixed>,request:array<string,mixed>}  $payload
+	 * Пишет значение в кэш / хранилище.
+	 *
+	 * @param   string  $key      Ключ настройки или кэша.
+	 * @param   array   $payload  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public static function put(string $key, array $payload): void {
 		try {
@@ -62,6 +71,10 @@ final class DonorFetchCache {
 
 	/**
 	 * Простой счётчик: не больше HOST_LIMIT запросов к хосту за минуту.
+	 *
+	 * @param   string  $host  Строковое значение.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public static function allowHost(string $host): bool {
 		$host = strtolower(trim($host));
@@ -92,6 +105,14 @@ final class DonorFetchCache {
 		}
 	}
 
+	/**
+	 * Строит ключ элемента кэша загрузки.
+	 *
+	 * @param   string  $kind  Строковое значение.
+	 * @param   string  $name  Имя записи.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function itemKey(string $kind, string $name): string {
 		$safe = preg_replace('/[^a-zA-Z0-9._-]+/', '_', $kind . '_' . $name) ?? ($kind . '_' . $name);
 

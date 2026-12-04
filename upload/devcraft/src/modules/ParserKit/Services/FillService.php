@@ -37,9 +37,14 @@ final class FillService {
 	) {}
 
 	/**
-	 * @param   array<string, mixed>  $newsContext
+	 * Шаблоны, подходящие донору и условиям.
 	 *
-	 * @return array{items:list<array{id:int,name:string}>,auto_id:?int}
+	 * @param   FillTemplateRepository  $repo
+	 * @param   int                     $donorId  Id донора.
+	 * @param   array                   $newsContext
+	 * @param   array                   $recordFields
+	 *
+	 * @return array
 	 */
 	public function resolveTemplates(
 		FillTemplateRepository $repo,
@@ -66,7 +71,15 @@ final class FillService {
 	}
 
 	/**
-	 * @return array{records:list<array<string, mixed>>,sample_tree:?array<string, mixed>}
+	 * Список записей из ответа донора.
+	 *
+	 * @param   Donor         $donor  Донор.
+	 * @param   FillTemplate  $template  Шаблон заполнения.
+	 * @param   ?string       $search  Поисковая фраза.
+	 * @param   array         $formFields  Поля формы новости.
+	 * @param   string        $prefix  Префикс путей.
+	 *
+	 * @return array
 	 */
 	public function listRecords(
 		Donor        $donor,
@@ -246,7 +259,18 @@ final class FillService {
 	}
 
 	/**
-	 * @param   array<string, string>  $formSnapshot
+	 * Применяет черновик заполнения к полям формы.
+	 *
+	 * @param   Donor         $donor  Донор.
+	 * @param   FillTemplate  $template  Шаблон заполнения.
+	 * @param   string        $key  Ключ кэша.
+	 * @param   array         $formSnapshot  Снимок полей формы.
+	 * @param   bool          $confirmOverwrite  Подтверждена ли перезапись.
+	 * @param   ?string       $search  Поисковая фраза.
+	 * @param   array         $formFields  Поля формы новости.
+	 * @param   string        $prefix  Префикс путей.
+	 *
+	 * @return NewsDraft
 	 */
 	public function applyDraft(
 		Donor        $donor,
@@ -384,7 +408,14 @@ final class FillService {
 	}
 
 	/**
-	 * @param   array<string, string>  $formFields
+	 * Фраза `{search}` для схемы.
+	 *
+	 * @param   ?RequestSchema  $schema  Схема запроса.
+	 * @param   string          $key  Ключ кэша.
+	 * @param   ?string         $search  Поисковая фраза.
+	 * @param   array           $formFields  Поля формы новости.
+	 *
+	 * @return ?string
 	 */
 	private function searchPhraseForSchema(
 		?RequestSchema $schema,
@@ -417,6 +448,11 @@ final class FillService {
 
 	/**
 	 * Есть ли в выражениях шаблона псевдонимы/пути выбранного префикса.
+	 *
+	 * @param   FillTemplate  $template  Текст шаблона Twig.
+	 * @param   string        $prefix    Префикс имени поля.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function templateUsesPrefix(FillTemplate $template, string $prefix): bool {
 		$prefix = trim($prefix);
@@ -446,7 +482,12 @@ final class FillService {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $xfields
+	 * Цель карты — файловое доп. поле.
+	 *
+	 * @param   string  $target  Цель карты полей.
+	 * @param   array   $xfields  Описание доп. полей новости.
+	 *
+	 * @return bool
 	 */
 	private function isFileTarget(string $target, array $xfields): bool {
 		if (!str_starts_with($target, 'xfields.')) {
@@ -467,8 +508,12 @@ final class FillService {
 	/**
 	 * Копит куски без повторной склейки (склейка — в finishAccumulated).
 	 *
-	 * @param   array<string, mixed>  $bag
-	 * @param   array<string, mixed>  $xfields
+	 * @param   array   $&$bag     Массив параметров.
+	 * @param   string  $target    Строковое значение.
+	 * @param   string  $proposed  Строковое значение.
+	 * @param   array   $xfields   Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private function accumulateApplyPart(array &$bag, string $target, string $proposed, array $xfields): void {
 		if ($this->joinByLine($target, $xfields)) {
@@ -491,8 +536,13 @@ final class FillService {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $bag
-	 * @param   array<string, mixed>  $xfields
+	 * Завершает накопление узлов ResourceGuard.
+	 *
+	 * @param   string  $target  Цель карты полей.
+	 * @param   array   $bag
+	 * @param   array   $xfields  Описание доп. полей новости.
+	 *
+	 * @return string
 	 */
 	private function finishAccumulated(string $target, array $bag, array $xfields): string {
 		if (isset($bag['lines']) && is_array($bag['lines'])) {
@@ -519,8 +569,13 @@ final class FillService {
 	}
 
 	/**
-	 * @param   list<string>          $parts
-	 * @param   array<string, mixed>  $xfields
+	 * Склеивает куски значения поля с учётом типа цели.
+	 *
+	 * @param   string  $target   Строковое значение.
+	 * @param   array   $parts    Ассоциативный массив или список.
+	 * @param   array   $xfields  Ассоциативный массив или список.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function joinParts(string $target, array $parts, array $xfields): string {
 		$parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
@@ -565,7 +620,12 @@ final class FillService {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $xfields
+	 * Склеивает строки через перевод строки.
+	 *
+	 * @param   string  $target  Цель карты полей.
+	 * @param   array   $xfields  Описание доп. полей новости.
+	 *
+	 * @return bool
 	 */
 	private function joinByLine(string $target, array $xfields): bool {
 		if ($target === 'short_story' || $target === 'full_story') {
@@ -753,14 +813,23 @@ final class FillService {
 	}
 
 	/**
-	 * @return array{ok:bool,value:string,error:string}
+	 * Скачивает удалённый файл в хранилище DLE.
+	 *
+	 * @param   string  $target  Цель карты полей.
+	 * @param   string  $value  Значение атрибута value.
+	 *
+	 * @return array
 	 */
 	public function storeRemoteFile(string $target, string $value): array {
 		return (new RemoteFileIngest())->storeField($target, $value, $this->coordinator->moduleOptions());
 	}
 
 	/**
-	 * @return list<array{id:int,name:string,needs_search:bool,search_default:?string,search_source:string,search_label:string}>
+	 * Список активных доноров для заполнения.
+	 *
+	 * @param   DonorRepository  $repo
+	 *
+	 * @return array
 	 */
 	public function activeDonors(DonorRepository $repo): array {
 		return array_map(function (Donor $d): array {
@@ -791,6 +860,16 @@ final class FillService {
 		}, $repo->findActiveWithSchema());
 	}
 
+	/**
+	 * Выполняет пробный HTTP-запрос к донору.
+	 *
+	 * @param   Donor           $donor       Параметр метода.
+	 * @param   ?string         $search      Строковое значение.
+	 * @param   array           $formFields  Список значений.
+	 * @param   ?RequestSchema  $schema      Параметр метода.
+	 *
+	 * @return ProbeResult Экземпляр ProbeResult.
+	 */
 	private function fetchProbe(Donor $donor, ?string $search, array $formFields = [], ?RequestSchema $schema = NULL): ProbeResult {
 		if ($schema === NULL) {
 			throw new RuntimeException(__('Схема запроса не найдена'));
@@ -805,6 +884,14 @@ final class FillService {
 		return $this->coordinator->fetchSchema($donor, $schema, $phrase, $formFields)['probe'];
 	}
 
+	/**
+	 * Проверяет, что шаблон можно разобрать Twig без ошибок.
+	 *
+	 * @param   Donor         $donor     Параметр метода.
+	 * @param   FillTemplate  $template  Текст шаблона Twig.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
 	private function assertTemplateReady(Donor $donor, FillTemplate $template): void {
 		$query = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
 
@@ -818,7 +905,11 @@ final class FillService {
 	}
 
 	/**
-	 * @return list<string>
+	 * Пути полей, отмеченных как present.
+	 *
+	 * @param   Donor  $donor  Донор.
+	 *
+	 * @return array
 	 */
 	private function presentPaths(Donor $donor): array {
 		$paths = [];

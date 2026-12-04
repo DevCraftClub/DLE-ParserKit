@@ -15,6 +15,10 @@ final class BreakTokenParser extends AbstractTokenParser {
 
 	/**
 	 * Разбор токена Twig.
+	 *
+	 * @param   Token  $token  Параметр метода.
+	 *
+	 * @return Node Узел Twig (возможно изменённый).
 	 */
 	public function parse(Token $token): Node {
 		$this->parser->getStream()->expect(Token::BLOCK_END_TYPE);
@@ -24,6 +28,8 @@ final class BreakTokenParser extends AbstractTokenParser {
 
 	/**
 	 * Имя тега Twig.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function getTag(): string {
 		return 'break';

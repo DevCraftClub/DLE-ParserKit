@@ -17,6 +17,10 @@ final class DonorDriverRegistry {
 
 	/**
 	 * Читает закэшированный ответ донора.
+	 *
+	 * @param   string  $code  Строковое значение.
+	 *
+	 * @return DonorDriverInterface Значение типа DonorDriverInterface.
 	 */
 	public static function get(string $code): DonorDriverInterface {
 		$all = self::all();
@@ -29,7 +33,9 @@ final class DonorDriverRegistry {
 	}
 
 	/**
-	 * @return array<string, DonorDriverInterface>
+	 * Все зарегистрированные драйверы доноров.
+	 *
+	 * @return array
 	 */
 	public static function all(): array {
 		if (self::$drivers === NULL) {

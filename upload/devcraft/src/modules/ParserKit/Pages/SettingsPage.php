@@ -16,6 +16,8 @@ final class SettingsPage extends AbstractPage implements SettingsPageInterface {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('Настройки'));
@@ -48,6 +50,8 @@ final class SettingsPage extends AbstractPage implements SettingsPageInterface {
 
 	/**
 	 * Доп. данные для формы настроек.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function supplementFormData(): array {
 		return [];

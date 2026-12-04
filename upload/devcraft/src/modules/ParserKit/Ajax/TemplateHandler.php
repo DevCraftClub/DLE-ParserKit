@@ -28,6 +28,10 @@ final class TemplateHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
 	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		/** @var FillTemplateRepository $repo */
@@ -252,6 +256,13 @@ final class TemplateHandler implements AjaxHandlerInterface {
 		return JsonResponse::ok(['id' => $item->id()], __('Сохранено'));
 	}
 
+	/**
+	 * Формирует безопасный текст ошибки для ответа админки.
+	 *
+	 * @param   \Throwable  $e  Параметр метода.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function publicAdminError(\Throwable $e): string {
 		if ($e instanceof InvalidArgumentException) {
 			$msg = trim($e->getMessage());
@@ -303,7 +314,9 @@ final class TemplateHandler implements AjaxHandlerInterface {
 	/**
 	 * Образцы всех схем донора под своими префиксами (query / single / …).
 	 *
-	 * @return array<string, mixed>|null
+	 * @param   Donor  $donor  Параметр метода.
+	 *
+	 * @return ?array Значение типа array или null.
 	 */
 	private function previewSampleTree(Donor $donor): ?array {
 		$merged = [];

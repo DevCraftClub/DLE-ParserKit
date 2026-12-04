@@ -15,7 +15,12 @@ final class ProbeService {
 	private array $dnsCache = [];
 
 	/**
-	 * @param   array<string, mixed>  $options  timeout_sec, max_bytes, user_agent
+	 * Выполняет HTTP-запрос к URL донора и возвращает ProbeResult.
+	 *
+	 * @param   string  $url      URL для проверки или запроса.
+	 * @param   array   $options  Дополнительные опции.
+	 *
+	 * @return ProbeResult Значение типа ProbeResult.
 	 */
 	public function fetch(string $url, array $options): ProbeResult {
 		$blocked = $this->urlBlockReason($url);
@@ -79,6 +84,10 @@ final class ProbeService {
 
 	/**
 	 * Короткий текст для UI/БД без сырых деталей исключения.
+	 *
+	 * @param   \Throwable  $e  Параметр метода.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function publicError(\Throwable $e): string {
 		$code = (int) $e->getCode();
@@ -128,6 +137,13 @@ final class ProbeService {
 		return __('Запрос не выполнен');
 	}
 
+	/**
+	 * Проверяет корректность URL.
+	 *
+	 * @param   string  $url  URL для проверки или запроса.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function isValidUrl(string $url): bool {
 		if (!filter_var($url, FILTER_VALIDATE_URL)) {
 			return FALSE;
@@ -140,6 +156,10 @@ final class ProbeService {
 
 	/**
 	 * NULL — адрес допустим; иначе короткий текст ошибки.
+	 *
+	 * @param   string  $url  URL для проверки или запроса.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	public function urlBlockReason(string $url): ?string {
 		if (!$this->isValidUrl($url)) {
@@ -177,7 +197,11 @@ final class ProbeService {
 	}
 
 	/**
-	 * @return list<string>|null  NULL — ошибка DNS; иначе список IP (может быть пустым)
+	 * A/AAAA-записи хоста для проверки SSRF.
+	 *
+	 * @param   string  $host  Имя хоста.
+	 *
+	 * @return ?array
 	 */
 	private function dnsRecords(string $host): ?array {
 		$key = strtolower($host);
@@ -222,6 +246,11 @@ final class ProbeService {
 
 	/**
 	 * Повторная проверка хоста/IP после ответа (DNS-rebinding / итоговый URL).
+	 *
+	 * @param   string  $url        URL для проверки или запроса.
+	 * @param   string  $primaryIp  Строковое значение.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function assertResolvedHost(string $url, string $primaryIp = ''): void {
 		$blocked = $this->urlBlockReason($url);
@@ -289,6 +318,10 @@ final class ProbeService {
 
 	/**
 	 * NAT64 / 6to4 → вложенный IPv4 или null.
+	 *
+	 * @param   string  $ip  IP-адрес.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	private function ipv4FromNat64Or6to4(string $ip): ?string {
 		$bin = @inet_pton(strtolower(trim($ip)));
@@ -314,6 +347,14 @@ final class ProbeService {
 		return NULL;
 	}
 
+	/**
+	 * Проверяет, входит ли IP в сеть CIDR.
+	 *
+	 * @param   string  $ip    IP-адрес.
+	 * @param   string  $cidr  Сеть в нотации CIDR.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function ipInCidr(string $ip, string $cidr): bool {
 		[$subnet, $bits] = array_pad(explode('/', $cidr, 2), 2, '');
 		$bitsInt         = (int) $bits;
@@ -349,6 +390,10 @@ final class ProbeService {
 
 	/**
 	 * IPv4-mapped IPv6 (::ffff:a.b.c.d / ::ffff:xxxx:yyyy) → IPv4 или null.
+	 *
+	 * @param   string  $ip  IP-адрес.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	private function ipv4FromMapped(string $ip): ?string {
 		$lower = strtolower(trim($ip));
@@ -369,7 +414,12 @@ final class ProbeService {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $options  timeout_sec, max_bytes, user_agent
+	 * Загружает тело ответа донора.
+	 *
+	 * @param   string  $url  URL.
+	 * @param   array   $options  Опции HTTP/опроса.
+	 *
+	 * @return string
 	 */
 	public function fetchBody(string $url, array $options): string {
 		$blocked = $this->urlBlockReason($url);
@@ -391,7 +441,16 @@ final class ProbeService {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $options
+	 * Скачивает тело по URL с политикой ProbeService.
+	 *
+	 * @param   string  $url  URL.
+	 * @param   int     $timeout
+	 * @param   int     $maxBytes
+	 * @param   string  $userAgent
+	 * @param   array   $options  Опции HTTP/опроса.
+	 * @param   bool    $rejectOversize
+	 *
+	 * @return string
 	 */
 	private function download(string $url, int $timeout, int $maxBytes, string $userAgent, array $options, bool $rejectOversize = FALSE): string {
 		$method = strtoupper(trim((string) ($options['http_method'] ?? 'GET')));
@@ -411,9 +470,13 @@ final class ProbeService {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $options
+	 * Строки HTTP-заголовков из схемы.
 	 *
-	 * @return list<string>
+	 * @param   array    $options  Опции HTTP/опроса.
+	 * @param   string   $method  HTTP-метод или способ входа.
+	 * @param   ?string  $body  Тело запроса или ответа.
+	 *
+	 * @return array
 	 */
 	private function headerLines(array $options, string $method = 'GET', ?string $body = NULL): array {
 		$out            = [];
@@ -443,6 +506,13 @@ final class ProbeService {
 		return $out;
 	}
 
+	/**
+	 * Проверяет, похожа ли строка на JSON.
+	 *
+	 * @param   string  $body  Тело ответа или запроса.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function looksLikeJson(string $body): bool {
 		if (function_exists('json_validate')) {
 			return json_validate($body);
@@ -456,7 +526,9 @@ final class ProbeService {
 	/**
 	 * Формат и разобранный JSON (если есть) за один проход.
 	 *
-	 * @return array{0:string,1:array<string, mixed>|null}
+	 * @param   string  $body  Тело ответа или запроса.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function inspectBody(string $body): array {
 		$trim = ltrim($body);
@@ -493,7 +565,9 @@ final class ProbeService {
 	/**
 	 * Сообщение об ошибке JSON-RPC или NULL, если это не ошибка RPC.
 	 *
-	 * @param   array<string, mixed>|null  $decoded
+	 * @param   ?array  $decoded  Массив параметров.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	private function jsonRpcErrorMessage(?array $decoded): ?string {
 		if (!is_array($decoded) || !array_key_exists('jsonrpc', $decoded)) {
@@ -522,10 +596,11 @@ final class ProbeService {
 	}
 
 	/**
-	 * Запись CURLOPT_RESOLVE: хост привязан к уже проверенному IP до connect.
-	 */
-	/**
 	 * Хост без квадратных скобок IPv6, в нижнем регистре, без хвостовых точек FQDN.
+	 *
+	 * @param   string  $host  Строковое значение.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function normalizeHost(string $host): string {
 		$host = strtolower(trim($host));
@@ -538,7 +613,11 @@ final class ProbeService {
 	}
 
 	/**
-	 * Публичный метод `curlResolvePin`.
+	 * Опции curl для DNS-pinning.
+	 *
+	 * @param   string  $url  URL.
+	 *
+	 * @return string
 	 */
 	public function curlResolvePin(string $url): string {
 		$parts = parse_url($url);
@@ -594,7 +673,18 @@ final class ProbeService {
 	}
 
 	/**
-	 * @param   list<string>  $headers
+	 * Низкоуровневая загрузка через curl с лимитами.
+	 *
+	 * @param   string   $url  URL.
+	 * @param   int      $timeout
+	 * @param   int      $maxBytes
+	 * @param   string   $userAgent
+	 * @param   array    $headers  HTTP-заголовки.
+	 * @param   bool     $rejectOversize
+	 * @param   string   $method  HTTP-метод или способ входа.
+	 * @param   ?string  $body  Тело запроса или ответа.
+	 *
+	 * @return string
 	 */
 	private function downloadCurl(
 		string  $url,
@@ -741,6 +831,14 @@ final class ProbeService {
 		return $out;
 	}
 
+	/**
+	 * Проверяет, что URL того же происхождения, что и база.
+	 *
+	 * @param   string  $a  Строковое значение.
+	 * @param   string  $b  Строковое значение.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function sameOrigin(string $a, string $b): bool {
 		$pa = parse_url($a);
 		$pb = parse_url($b);
@@ -760,7 +858,12 @@ final class ProbeService {
 	}
 
 	/**
-	 * Публичный метод `absolutizeRedirect`.
+	 * Превращает относительный Location в абсолютный URL.
+	 *
+	 * @param   string  $currentUrl
+	 * @param   string  $location
+	 *
+	 * @return string
 	 */
 	public function absolutizeRedirect(string $currentUrl, string $location): string {
 		if (preg_match('#^https?://#i', $location) === 1) {
@@ -790,6 +893,14 @@ final class ProbeService {
 		return $origin . $dir . $location;
 	}
 
+	/**
+	 * Формирует описание сбоя HTTP-запроса.
+	 *
+	 * @param   int     $code  Целое число.
+	 * @param   string  $body  Тело ответа или запроса.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function httpFailure(int $code, string $body): string {
 		$detail  = $this->responseDetail($body);
 		$message = __('Сервер ответил ошибкой. Код: ') . $code;
@@ -797,6 +908,13 @@ final class ProbeService {
 		return $detail !== '' ? $message . '. ' . $detail : $message;
 	}
 
+	/**
+	 * Собирает краткое описание ответа HTTP.
+	 *
+	 * @param   string  $body  Тело ответа или запроса.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function responseDetail(string $body): string {
 		$trim = trim($body);
 
@@ -830,6 +948,13 @@ final class ProbeService {
 		return $this->clip(trim((string) $plain));
 	}
 
+	/**
+	 * Обрезает строку до заданной длины.
+	 *
+	 * @param   string  $text  Текстовая строка.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function clip(string $text): string {
 		if ($text === '' || mb_strlen($text) <= 300) {
 			return $text;

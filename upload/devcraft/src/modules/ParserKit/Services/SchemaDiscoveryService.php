@@ -325,7 +325,11 @@ final class SchemaDiscoveryService {
 	}
 
 	/**
-	 * @return list<string>
+	 * Терминальные пути из списка полей.
+	 *
+	 * @param   array  $fields  Список полей.
+	 *
+	 * @return array
 	 */
 	public function terminalPathsFromFields(array $fields): array {
 		$out = [];
@@ -348,8 +352,13 @@ final class SchemaDiscoveryService {
 	}
 
 	/**
-	 * @param   array<string, string>      $sources
-	 * @param   array<string, mixed>|null  $prev
+	 * Источник `{search}` для схемы.
+	 *
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   array   $sources
+	 * @param   ?array  $prev
+	 *
+	 * @return string
 	 */
 	private function sourceFor(string $path, array $sources, ?array $prev): string {
 		if (isset($sources[$path]) && $sources[$path] !== '') {
@@ -360,7 +369,12 @@ final class SchemaDiscoveryService {
 	}
 
 	/**
-	 * @param   array<string, true>  $terminals
+	 * Путь лежит под терминальным узлом.
+	 *
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   array   $terminals
+	 *
+	 * @return bool
 	 */
 	private function isUnderTerminal(string $path, array $terminals): bool {
 		foreach ($terminals as $tp => $_) {
@@ -372,13 +386,23 @@ final class SchemaDiscoveryService {
 		return FALSE;
 	}
 
-	/** Path содержит числовой сегмент индекса списка (запрещено в схеме). */
+	/**
+	 * Проверяет, содержит ли путь числовой сегмент индекса списка.
+	 *
+	 * @param   string  $path  Путь в данных или файловой системе.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function pathHasNumericSegment(string $path): bool {
 		return preg_match('/(?:^|\.)\d+(?:\.|$)/', $path) === 1;
 	}
 
 	/**
-	 * @return list<string>
+	 * Пути предков для узла схемы.
+	 *
+	 * @param   string  $path  Путь в дереве ответа.
+	 *
+	 * @return array
 	 */
 	private function ancestorPaths(string $path): array {
 		$parts = explode('.', $path);
@@ -398,6 +422,13 @@ final class SchemaDiscoveryService {
 		return $out;
 	}
 
+	/**
+	 * Возвращает подпись для пути в дереве данных.
+	 *
+	 * @param   string  $path  Путь в данных или файловой системе.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function labelForPath(string $path): string {
 		return str_replace(['.', '@'], [' → ', ' @'], $path);
 	}
@@ -405,7 +436,10 @@ final class SchemaDiscoveryService {
 	/**
 	 * Описание копируется только с того же пути. Чужому полю не достаётся.
 	 *
-	 * @param   array<string, mixed>|null  $prev
+	 * @param   ?array  $prev      Массив параметров.
+	 * @param   bool    $keepMeta  Логический флаг.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function keptDescription(?array $prev, bool $keepMeta): string {
 		if (!$keepMeta || !is_array($prev)) {
@@ -416,7 +450,13 @@ final class SchemaDiscoveryService {
 	}
 
 	/**
-	 * @param   array<string, mixed>|null  $prev
+	 * Разрешает alias поля в путь.
+	 *
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   ?array  $prev
+	 * @param   bool    $useKeepMeta
+	 *
+	 * @return ?string
 	 */
 	private function resolveAlias(string $path, ?array $prev, bool $useKeepMeta): ?string {
 		if ($useKeepMeta && is_array($prev) && isset($prev['alias']) && trim((string) $prev['alias']) !== '') {

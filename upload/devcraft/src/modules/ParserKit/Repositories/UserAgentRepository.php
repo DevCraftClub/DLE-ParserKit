@@ -14,6 +14,10 @@ final class UserAgentRepository extends AbstractRepository {
 
 	/**
 	 * Находит сущность по id.
+	 *
+	 * @param   int  $id  Идентификатор.
+	 *
+	 * @return ?UserAgent Значение типа UserAgent или null.
 	 */
 	public function findOneById(int $id): ?UserAgent {
 		/** @var UserAgent|null $entity */
@@ -24,6 +28,10 @@ final class UserAgentRepository extends AbstractRepository {
 
 	/**
 	 * Ищет запись пула по строке UA.
+	 *
+	 * @param   string  $ua  Строка User-Agent.
+	 *
+	 * @return ?UserAgent Значение типа UserAgent или null.
 	 */
 	public function findByAdditionalInfo(string $ua): ?UserAgent {
 		$ua = trim($ua);
@@ -40,13 +48,19 @@ final class UserAgentRepository extends AbstractRepository {
 
 	/**
 	 * Число записей в пуле.
+	 *
+	 * @return int Целое число.
 	 */
 	public function countAll(): int {
 		return (int) $this->select()->count();
 	}
 
 	/**
-	 * @return list<UserAgent>
+	 * Все записи пула, новые сверху.
+	 *
+	 * @param   int  $limit  Ограничение выборки.
+	 *
+	 * @return array
 	 */
 	public function findAllNewestFirst(int $limit = 500): array {
 		/** @var list<UserAgent> */
@@ -56,7 +70,9 @@ final class UserAgentRepository extends AbstractRepository {
 	/**
 	 * Строки с авто-обновлением через API.
 	 *
-	 * @return list<UserAgent>
+	 * @param   int  $limit  Максимальная длина или число.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function findAutoRenewApi(int $limit = 20): array {
 		/** @var list<UserAgent> */
@@ -70,6 +86,8 @@ final class UserAgentRepository extends AbstractRepository {
 
 	/**
 	 * Очищает пул.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function deleteAll(): void {
 		foreach($this->findAllNewestFirst(100000) as $row) {
@@ -78,7 +96,11 @@ final class UserAgentRepository extends AbstractRepository {
 	}
 
 	/**
-	 * @param   list<int>  $ids
+	 * Удаляет записи пула по списку id.
+	 *
+	 * @param   array  $ids  Список идентификаторов.
+	 *
+	 * @return int
 	 */
 	public function deleteByIds(array $ids): int {
 		$deleted = 0;
@@ -105,6 +127,8 @@ final class UserAgentRepository extends AbstractRepository {
 
 	/**
 	 * Случайная запись пула.
+	 *
+	 * @return ?UserAgent Значение типа UserAgent или null.
 	 */
 	public function pickRandom(): ?UserAgent {
 		$count = $this->countAll();

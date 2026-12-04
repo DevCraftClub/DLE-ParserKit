@@ -23,6 +23,8 @@ final class EditDonorPage extends AbstractPage {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function handle(): array {
 		$id = (int) ($_GET['id'] ?? 0);
@@ -71,7 +73,9 @@ final class EditDonorPage extends AbstractPage {
 	/**
 	 * Схемы запроса для формы. Если строк ещё нет, список собирается из старых полей донора.
 	 *
-	 * @return list<array<string, mixed>>
+	 * @param   ?Donor  $item  Параметр метода.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function viewSchemas(?Donor $item): array {
 		if ($item !== NULL) {
@@ -96,7 +100,11 @@ final class EditDonorPage extends AbstractPage {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Одна строка схемы для UI.
+	 *
+	 * @param   RequestSchema  $schema  Схема запроса.
+	 *
+	 * @return array
 	 */
 	private function schemaRow(RequestSchema $schema): array {
 		return [
@@ -125,7 +133,9 @@ final class EditDonorPage extends AbstractPage {
 	/**
 	 * Пустая схема списка для нового донора.
 	 *
-	 * @return list<array<string, mixed>>
+	 * @param   ?Donor  $item  Параметр метода.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function legacySchemas(?Donor $item): array {
 		return [

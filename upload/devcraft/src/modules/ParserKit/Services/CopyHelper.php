@@ -10,7 +10,12 @@ namespace DevCraft\Modules\ParserKit\Services;
 final class CopyHelper {
 
 	/**
-	 * @param   callable(string): bool  $isTaken
+	 * Строит уникальное имя копии с суффиксом.
+	 *
+	 * @param   string    $base     Базовый URL.
+	 * @param   callable  $isTaken  Параметр метода.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public static function uniqueName(string $base, callable $isTaken): string {
 		$i = 1;

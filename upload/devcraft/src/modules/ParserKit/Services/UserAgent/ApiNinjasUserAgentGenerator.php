@@ -10,7 +10,12 @@ namespace DevCraft\Modules\ParserKit\Services\UserAgent;
 final class ApiNinjasUserAgentGenerator implements UserAgentGeneratorInterface {
 
 	/**
-	 * Публичный метод `generate`.
+	 * Запрашивает у внешнего API новую строку User-Agent.
+	 *
+	 * @param   array  $config     Ассоциативный массив или список.
+	 * @param   array  $overrides  Ассоциативный массив или список.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function generate(array $config, array $overrides = []): string {
 		$key = trim((string) ($config['ua_api_key_ninjas'] ?? ''));
@@ -49,9 +54,12 @@ final class ApiNinjasUserAgentGenerator implements UserAgentGeneratorInterface {
 	}
 
 	/**
-	 * @param   list<string>  $headers
+	 * Запрашивает строку User-Agent у сервиса API Ninjas.
 	 *
-	 * @return array{0:int,1:string}
+	 * @param   string  $url      URL для проверки или запроса.
+	 * @param   array   $headers  Массив параметров.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function get(string $url, array $headers): array {
 		if (function_exists('curl_init')) {

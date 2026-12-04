@@ -18,6 +18,8 @@ final class DashboardPage extends AbstractPage {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function handle(): array {
 		$registry  = Application::instance()->registry();

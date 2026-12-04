@@ -16,6 +16,10 @@ final class BrokenTagService {
 
 	/**
 	 * Пересчитывает сломанные ссылки у донора.
+	 *
+	 * @param   Donor  $donor  Параметр метода.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function refreshForDonor(Donor $donor): void {
 		/** @var FillTemplateRepository $repo */
@@ -33,6 +37,11 @@ final class BrokenTagService {
 
 	/**
 	 * Пересчитывает сломанные ссылки шаблона.
+	 *
+	 * @param   FillTemplate  $template  Текст шаблона Twig.
+	 * @param   Donor         $donor     Параметр метода.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function refreshTemplate(FillTemplate $template, Donor $donor): bool {
 		$broken                    = $this->hasBrokenTags($template, $donor->getSchemaFields());
@@ -42,16 +51,24 @@ final class BrokenTagService {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>|list<string>  $schemaFieldsOrPaths
+	 * Есть ли в шаблоне сломанные ссылки на поля.
+	 *
+	 * @param   FillTemplate  $template  Шаблон заполнения.
+	 * @param   array         $schemaFieldsOrPaths
+	 *
+	 * @return bool
 	 */
 	public function hasBrokenTags(FillTemplate $template, array $schemaFieldsOrPaths): bool {
 		return $this->listBrokenNames($template, $schemaFieldsOrPaths) !== [];
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>|list<string>  $schemaFieldsOrPaths
+	 * Цели карты со сломанными ссылками.
 	 *
-	 * @return list<string>
+	 * @param   FillTemplate  $template  Шаблон заполнения.
+	 * @param   array         $schemaFieldsOrPaths
+	 *
+	 * @return array
 	 */
 	public function listBrokenTargets(FillTemplate $template, array $schemaFieldsOrPaths): array {
 		$valid    = $this->validNames($schemaFieldsOrPaths);
@@ -85,6 +102,11 @@ final class BrokenTagService {
 
 	/**
 	 * Сломан ли путь первичного ключа.
+	 *
+	 * @param   FillTemplate  $template             Текст шаблона Twig.
+	 * @param   array         $schemaFieldsOrPaths  Массив параметров.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function isPrimaryKeyBroken(FillTemplate $template, array $schemaFieldsOrPaths): bool {
 		return FALSE;
@@ -92,6 +114,11 @@ final class BrokenTagService {
 
 	/**
 	 * Имена сломанных полей в шаблоне.
+	 *
+	 * @param   FillTemplate  $template             Текст шаблона Twig.
+	 * @param   array         $schemaFieldsOrPaths  Массив параметров.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function listBrokenNames(FillTemplate $template, array $schemaFieldsOrPaths): array {
 		$valid  = $this->validNames($schemaFieldsOrPaths);
@@ -118,7 +145,11 @@ final class BrokenTagService {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>|list<string>  $schemaFieldsOrPaths
+	 * Схема ссылается на query-префикс.
+	 *
+	 * @param   array  $schemaFieldsOrPaths
+	 *
+	 * @return bool
 	 */
 	private function schemaUsesQuery(array $schemaFieldsOrPaths): bool {
 		foreach ($schemaFieldsOrPaths as $field) {
@@ -133,9 +164,11 @@ final class BrokenTagService {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>|list<string>  $schemaFieldsOrPaths
+	 * Допустимые имена полей/алиасов.
 	 *
-	 * @return array{paths:list<string>,aliases:list<string>}
+	 * @param   array  $schemaFieldsOrPaths
+	 *
+	 * @return array
 	 */
 	private function validNames(array $schemaFieldsOrPaths): array {
 		if ($schemaFieldsOrPaths !== [] && is_string($schemaFieldsOrPaths[0])) {
@@ -176,14 +209,23 @@ final class BrokenTagService {
 	}
 
 	/**
-	 * @param   array{paths:list<string>,aliases:list<string>}  $valid
+	 * Допустимо ли имя/alias поля.
+	 *
+	 * @param   string  $name  Имя.
+	 * @param   array   $valid
+	 *
+	 * @return bool
 	 */
 	private function isNameValid(string $name, array $valid): bool {
 		return in_array($name, $valid['paths'], TRUE) || in_array($name, $valid['aliases'], TRUE);
 	}
 
 	/**
-	 * @return list<string>
+	 * Имена полей, упомянутые в Twig-выражении.
+	 *
+	 * @param   string  $expr  Twig-выражение.
+	 *
+	 * @return array
 	 */
 	private function extractNamesFromExpr(string $expr): array {
 		if (trim($expr) === '') {

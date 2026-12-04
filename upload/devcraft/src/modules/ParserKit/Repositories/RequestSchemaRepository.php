@@ -14,6 +14,10 @@ final class RequestSchemaRepository extends AbstractRepository {
 
 	/**
 	 * Находит сущность по id.
+	 *
+	 * @param   int  $id  Идентификатор.
+	 *
+	 * @return ?RequestSchema Значение типа RequestSchema или null.
 	 */
 	public function findOneById(int $id): ?RequestSchema {
 		/** @var RequestSchema|null $entity */
@@ -24,6 +28,11 @@ final class RequestSchemaRepository extends AbstractRepository {
 
 	/**
 	 * Находит схему по донору и префиксу.
+	 *
+	 * @param   int     $donorId  Целое число.
+	 * @param   string  $prefix   Префикс имени поля.
+	 *
+	 * @return ?RequestSchema Значение типа RequestSchema или null.
 	 */
 	public function findByDonorAndPrefix(int $donorId, string $prefix): ?RequestSchema {
 		/** @var RequestSchema|null $entity */
@@ -36,7 +45,11 @@ final class RequestSchemaRepository extends AbstractRepository {
 	}
 
 	/**
-	 * @return list<RequestSchema>
+	 * Возвращает схемы запроса, привязанные к донору.
+	 *
+	 * @param   int  $donorId  Целое число.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function findByDonor(int $donorId): array {
 		/** @var list<RequestSchema> */
@@ -48,6 +61,12 @@ final class RequestSchemaRepository extends AbstractRepository {
 
 	/**
 	 * Проверяет, занят ли префикс у донора.
+	 *
+	 * @param   int     $donorId   Целое число.
+	 * @param   string  $prefix    Префикс имени поля.
+	 * @param   ?int    $exceptId  Целое число.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function prefixTaken(int $donorId, string $prefix, ?int $exceptId = NULL): bool {
 		$select = $this->select()

@@ -13,6 +13,8 @@ final class ChangelogPage extends AbstractPage {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('Журнал изменений'));

@@ -39,7 +39,9 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Конфигурация модуля ParserKit из DataManager.
+	 *
+	 * @return array
 	 */
 	public function moduleConfig(): array {
 		$config = DataManager::getConfig(ParserKitIdentity::code());
@@ -48,7 +50,11 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @return list<array<string, mixed>>
+	 * Строки пула для таблицы админки.
+	 *
+	 * @param   int  $limit  Ограничение выборки.
+	 *
+	 * @return array
 	 */
 	public function listRows(int $limit = 500): array {
 		$this->migrateLegacyIfNeeded();
@@ -62,7 +68,9 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * Публичный метод `count`.
+	 * Число элементов.
+	 *
+	 * @return int
 	 */
 	public function count(): int {
 		$this->migrateLegacyIfNeeded();
@@ -71,7 +79,11 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @return array{ok:bool,added:int,error:?string,items:list<array<string, mixed>>}
+	 * Генерирует несколько строк User-Agent.
+	 *
+	 * @param   int  $n  Количество.
+	 *
+	 * @return array
 	 */
 	public function generateMany(int $n): array {
 		$this->migrateLegacyIfNeeded();
@@ -124,9 +136,11 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @param   list<string>  $lines
+	 * Разбирает несколько строк User-Agent.
 	 *
-	 * @return list<array<string, mixed>>
+	 * @param   array  $lines  Список строк.
+	 *
+	 * @return array
 	 */
 	public function parseLines(array $lines): array {
 		$out = [];
@@ -207,9 +221,17 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @param   list<string>|null  $os
-	 * @param   list<string>|null  $browsers
-	 * @param   list<string>|null  $devices
+	 * Обновляет запись пула UA.
+	 *
+	 * @param   int      $id  Идентификатор записи.
+	 * @param   ?array   $os  ОС.
+	 * @param   ?array   $browsers  Браузеры.
+	 * @param   ?array   $devices  Устройства.
+	 * @param   ?string  $additionalInfo
+	 * @param   ?string  $source  Код источника.
+	 * @param   ?bool    $autoRenew  Флаг auto_renew.
+	 *
+	 * @return bool
 	 */
 	public function updateEntry(
 		int     $id,
@@ -257,7 +279,11 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @param   list<int>  $ids
+	 * Удаляет записи по id.
+	 *
+	 * @param   array  $ids  Список идентификаторов.
+	 *
+	 * @return int
 	 */
 	public function deleteIds(array $ids): int {
 		$this->migrateLegacyIfNeeded();
@@ -266,7 +292,9 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * Публичный метод `pickRandomString`.
+	 * Случайная строка UA из пула.
+	 *
+	 * @return ?string
 	 */
 	public function pickRandomString(): ?string {
 		$this->migrateLegacyIfNeeded();
@@ -333,7 +361,9 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @return array{ok:bool,message:string,count:int}
+	 * Ротация пула UA (renew + пополнение) с бюджетом времени.
+	 *
+	 * @return array
 	 */
 	public function rotate(): array {
 		$this->rotateDeadlineNs = hrtime(true) + self::ROTATE_TIME_BUDGET_SEC * 1_000_000_000;
@@ -345,12 +375,19 @@ final class UserAgentPoolService {
 		}
 	}
 
+	/**
+	 * Проверяет, не превышен ли лимит ротаций.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function withinRotateBudget(): bool {
 		return $this->rotateDeadlineNs === NULL || hrtime(true) <= $this->rotateDeadlineNs;
 	}
 
 	/**
-	 * @return array{ok:bool,message:string,count:int}
+	 * Внутренний прогон ротации в лимите времени.
+	 *
+	 * @return array
 	 */
 	private function rotateWithinBudget(): array {
 		$this->migrateLegacyIfNeeded();
@@ -444,6 +481,8 @@ final class UserAgentPoolService {
 
 	/**
 	 * Одноразовый перенос legacy-колонок без DDL в install.xml.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function migrateLegacyIfNeeded(): void {
 		if ($this->migrated) {
@@ -538,6 +577,15 @@ final class UserAgentPoolService {
 		}
 	}
 
+	/**
+	 * Сохраняет сгенерированный User-Agent в хранилище.
+	 *
+	 * @param   string  $ua         Строка User-Agent.
+	 * @param   string  $source     Строковое значение.
+	 * @param   bool    $autoRenew  Логический флаг.
+	 *
+	 * @return ?UserAgent Значение типа UserAgent или null.
+	 */
 	private function persistGenerated(string $ua, string $source, bool $autoRenew): ?UserAgent {
 		$ua = trim($ua);
 
@@ -561,6 +609,14 @@ final class UserAgentPoolService {
 		return $entity;
 	}
 
+	/**
+	 * Применяет разобранные поля к сущности новости.
+	 *
+	 * @param   UserAgent  $entity  Сущность новости.
+	 * @param   string     $ua      Строка User-Agent.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
 	private function applyParseToEntity(UserAgent $entity, string $ua): void {
 		$parsed = $this->parser->parse($ua);
 
@@ -589,6 +645,13 @@ final class UserAgentPoolService {
 		}
 	}
 
+	/**
+	 * Ищет дубликат новости по правилам модуля.
+	 *
+	 * @param   UserAgent  $entity  Сущность новости.
+	 *
+	 * @return ?UserAgent Значение типа UserAgent или null.
+	 */
 	private function findDuplicate(UserAgent $entity): ?UserAgent {
 		$info = trim((string) ($entity->additional_info ?? ''));
 
@@ -619,6 +682,13 @@ final class UserAgentPoolService {
 		return NULL;
 	}
 
+	/**
+	 * Запоминает факт ротации User-Agent.
+	 *
+	 * @param   string  $message  Строковое значение.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
 	private function rememberRotate(string $message): void {
 		$config                           = $this->moduleConfig();
 		$config['ua_rotate_last_at']      = date('c');
@@ -626,6 +696,11 @@ final class UserAgentPoolService {
 		DataManager::saveConfig(ParserKitIdentity::code(), $config);
 	}
 
+	/**
+	 * Возвращает репозиторий сущностей модуля.
+	 *
+	 * @return UserAgentRepository Экземпляр UserAgentRepository.
+	 */
 	private function repo(): UserAgentRepository {
 		/** @var UserAgentRepository $repo */
 		$repo = Application::instance()->database()->repository(UserAgent::class);
@@ -634,7 +709,11 @@ final class UserAgentPoolService {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Преобразует сущность User-Agent в массив для ответа API.
+	 *
+	 * @param   UserAgent  $row  Параметр метода.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function rowToArray(UserAgent $row): array {
 		$created = '';

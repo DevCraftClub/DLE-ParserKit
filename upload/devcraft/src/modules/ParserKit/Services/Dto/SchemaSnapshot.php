@@ -22,14 +22,18 @@ final class SchemaSnapshot {
 	) {}
 
 	/**
-	 * @return list<array{path:string,label:string,sample:?string,present:bool}>
+	 * Поля сущности в ассоциативный массив.
+	 *
+	 * @return array
 	 */
 	public function fieldsToArray(): array {
 		return array_map(static fn(DiscoveredField $f): array => $f->toArray(), $this->fields);
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Представление объекта массивом.
+	 *
+	 * @return array
 	 */
 	public function toArray(): array {
 		return [

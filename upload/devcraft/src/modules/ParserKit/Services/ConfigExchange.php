@@ -29,7 +29,11 @@ final class ConfigExchange {
 	];
 
 	/**
-	 * @return array<string, mixed>
+	 * Собирает структуру файла обмена для экспорта донора.
+	 *
+	 * @param   Donor  $donor  Параметр метода.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function donorFile(Donor $donor): array {
 		$schemas = $donor->requestSchemas !== []
@@ -54,7 +58,9 @@ final class ConfigExchange {
 	/**
 	 * Схемы из полей старого донора (если строк requestSchemas ещё нет).
 	 *
-	 * @return list<RequestSchema>
+	 * @param   Donor  $donor  Параметр метода.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function legacySchemas(Donor $donor): array {
 		$payloads = RequestSchemaLegacyCopy::schemasFromLegacy([
@@ -68,7 +74,11 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Схема в структуру файла настроек.
+	 *
+	 * @param   RequestSchema  $s
+	 *
+	 * @return array
 	 */
 	private function schemaToFile(RequestSchema $s): array {
 		return [
@@ -182,12 +192,23 @@ final class ConfigExchange {
 		return $rows;
 	}
 
+	/**
+	 * Определяет, является ли метка поля секретом.
+	 *
+	 * @param   string  $label  Метка поля.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function isSecretLabel(string $label): bool {
 		return preg_match('/(api[_-]?key|token|secret|password|authorization|auth)/', $label) === 1;
 	}
 
 	/**
 	 * Рекурсивная очистка секретных ключей в массивах и JSON-строках.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return mixed Значение типа mixed.
 	 */
 	private function scrubStructuredValue(mixed $value): mixed {
 		if (is_array($value)) {
@@ -230,7 +251,11 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $row
+	 * Схема из массива файла настроек.
+	 *
+	 * @param   array  $row  Строка данных.
+	 *
+	 * @return RequestSchema
 	 */
 	private function schemaFromArray(array $row): RequestSchema {
 		$s                       = new RequestSchema();
@@ -265,7 +290,12 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Шаблон в структуру файла настроек.
+	 *
+	 * @param   FillTemplate  $template  Шаблон заполнения.
+	 * @param   string        $donorName
+	 *
+	 * @return array
 	 */
 	public function templateFile(FillTemplate $template, string $donorName): array {
 		return [
@@ -283,9 +313,11 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>|string  $raw
+	 * Читает значение из хранилища.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array|string  $raw  Сырые данные.
+	 *
+	 * @return array
 	 */
 	public function read(array|string $raw): array {
 		if (is_string($raw)) {
@@ -307,7 +339,12 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $file
+	 * Проверяет kind файла настроек.
+	 *
+	 * @param   array   $file  Массив параметров.
+	 * @param   string  $kind  Строковое значение.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function requireKind(array $file, string $kind): void {
 		if ((string) ($file['kind'] ?? '') !== $kind) {
@@ -322,7 +359,10 @@ final class ConfigExchange {
 	/**
 	 * Свободное имя: само название, затем «Название (2)».
 	 *
-	 * @param   callable(string): bool  $isTaken
+	 * @param   string    $base     Базовый URL.
+	 * @param   callable  $isTaken  Параметр метода.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function freeName(string $base, callable $isTaken): string {
 		$base = trim($base);
@@ -347,6 +387,11 @@ final class ConfigExchange {
 
 	/**
 	 * Имя файла выгрузки настроек.
+	 *
+	 * @param   string  $title   Строковое значение.
+	 * @param   string  $suffix  Строковое значение.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function downloadName(string $title, string $suffix): string {
 		$raw = preg_replace('/[^\p{L}\p{N}_-]+/u', '-', trim($title)) ?? '';
@@ -361,9 +406,12 @@ final class ConfigExchange {
 
 	/**
 	 * Заполняет донора из файла. Секреты из файла не берутся.
-	 * При замене уже записанный ключ остаётся.
 	 *
-	 * @param   array<string, mixed>  $file
+	 * @param   Donor  $donor              Параметр метода.
+	 * @param   array  $file               Массив параметров.
+	 * @param   bool   $keepStoredSecrets  Логический флаг.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function fillDonor(Donor $donor, array $file, bool $keepStoredSecrets): void {
 		$this->requireKind($file, self::KIND_DONOR);
@@ -393,9 +441,13 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $file
+	 * Пул способов входа из файла настроек.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $file  Содержимое файла настроек.
+	 * @param   bool   $keepStoredSecrets
+	 * @param   array  $storedPool
+	 *
+	 * @return array
 	 */
 	private function poolFromFile(array $file, bool $keepStoredSecrets, array $storedPool): array {
 		$auth = is_array($file['auth'] ?? NULL) ? $file['auth'] : [];
@@ -414,10 +466,12 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $pool
-	 * @param   array<string, mixed>  $stored
+	 * Подставляет сохранённые секреты пула, если в форме пусто.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $pool  Пул способов входа.
+	 * @param   array  $stored  Сохранённое значение.
+	 *
+	 * @return array
 	 */
 	public function keepPoolSecrets(array $pool, array $stored): array {
 		$methods       = $pool['methods'] ?? [];
@@ -496,7 +550,9 @@ final class ConfigExchange {
 	/**
 	 * Отпечаток способа входа без секретов: тип + поля назначения.
 	 *
-	 * @param   array<string, mixed>  $method
+	 * @param   array  $method  Массив параметров.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function authFingerprint(array $method): string {
 		$type = (string) ($method['type'] ?? '');
@@ -519,9 +575,12 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $file
+	 * Список схем из файла настроек.
 	 *
-	 * @return list<RequestSchema>
+	 * @param   array  $file  Содержимое файла настроек.
+	 * @param   Donor  $donor  Донор.
+	 *
+	 * @return array
 	 */
 	private function schemasFromFile(array $file, Donor $donor): array {
 		if (array_key_exists('schemas', $file) && is_array($file['schemas'])) {
@@ -565,7 +624,13 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $file
+	 * Заполняет новость по шаблону и записи.
+	 *
+	 * @param   FillTemplate  $template  Текст шаблона Twig.
+	 * @param   array         $file      Массив параметров.
+	 * @param   int           $donorId   Целое число.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function fillTemplate(FillTemplate $template, array $file, int $donorId): void {
 		$this->requireKind($file, self::KIND_TEMPLATE);
@@ -590,16 +655,22 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * Публичный метод `donorNameOf`.
+	 * Имя донора из файла настроек.
+	 *
+	 * @param   array  $file  Содержимое файла настроек.
+	 *
+	 * @return string
 	 */
 	public function donorNameOf(array $file): string {
 		return trim((string) ($file['donor_name'] ?? ''));
 	}
 
 	/**
-	 * @param   array<string, mixed>  $pool
+	 * Пул способов входа без секретов.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $pool  Пул способов входа.
+	 *
+	 * @return array
 	 */
 	public function publicPool(array $pool): array {
 		$pool    = (new DonorRequestAuth())->normalizePool($pool);
@@ -620,9 +691,11 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $auth
+	 * Способ входа без секретов (для UI/файла).
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $auth  Способ входа.
+	 *
+	 * @return array
 	 */
 	public function publicAuth(array $auth): array {
 		$auth = (new DonorRequestAuth())->normalize($auth);
@@ -635,10 +708,12 @@ final class ConfigExchange {
 	}
 
 	/**
-	 * @param   array<string, mixed>   $incoming
-	 * @param   array<string, string>  $stored
+	 * Подставляет сохранённые секреты одного способа входа.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $incoming  Входящие данные формы.
+	 * @param   array  $stored  Сохранённое значение.
+	 *
+	 * @return array
 	 */
 	public function keepSecrets(array $incoming, array $stored): array {
 		foreach (self::SECRET_KEYS as $key) {

@@ -20,9 +20,11 @@ final class PrimaryKeyHintService {
 	];
 
 	/**
-	 * @param   list<DiscoveredField>|list<array{path:string}>  $fields
+	 * Ранжирует кандидатов в первичный ключ по эвристикам модуля.
 	 *
-	 * @return list<string>
+	 * @param   array  $fields  Карта или список полей.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function rank(array $fields): array {
 		$paths = [];

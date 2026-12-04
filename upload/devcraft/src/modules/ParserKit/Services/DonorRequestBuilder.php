@@ -71,7 +71,10 @@ final class DonorRequestBuilder {
 	/**
 	 * Нужна ли непустая поисковая фраза для подстановки {search}.
 	 *
-	 * @param   list<array{name?:string,value?:string}>|null  $requestParams
+	 * @param   Donor   $donor          Параметр метода.
+	 * @param   ?array  $requestParams  Массив параметров.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function needsSearchPhrase(Donor $donor, ?array $requestParams = NULL): bool {
 		$query  = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
@@ -98,9 +101,13 @@ final class DonorRequestBuilder {
 	}
 
 	/**
-	 * @param   list<array{name:string,value:string}>  $headers
+	 * Строки HTTP-заголовков из схемы.
 	 *
-	 * @return list<string>
+	 * @param   array   $headers  HTTP-заголовки.
+	 * @param   string  $token  Секрет или Bearer-токен.
+	 * @param   string  $replacement  Подставляемый текст.
+	 *
+	 * @return array
 	 */
 	private function headerLines(array $headers, string $token, string $replacement): array {
 		$out = [];
@@ -123,12 +130,13 @@ final class DonorRequestBuilder {
 
 	/**
 	 * Строки тела становятся одним объектом JSON.
-	 * Одно поле типа `json` уходит корнем (без обёртки по имени) — иначе JSON-RPC видит `{"body":{…}}` и отвечает Invalid Request.
-	 * Битый вложенный JSON не отправляется.
 	 *
-	 * @param   list<array{name?:string,type?:string,value?:string,source?:string}>  $rows
-	 * @param   array<string, mixed>                                                 $formFields
-	 * @param   array<string, mixed>|null                                            $authMethod
+	 * @param   array   $rows          Массив параметров.
+	 * @param   string  $searchPhrase  Строковое значение.
+	 * @param   array   $formFields    Массив параметров.
+	 * @param   ?array  $authMethod    Массив параметров.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	public function bodyString(array $rows, string $searchPhrase, array $formFields = [], ?array $authMethod = NULL): ?string {
 		$object       = [];
@@ -187,8 +195,13 @@ final class DonorRequestBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $row
-	 * @param   array<string, mixed>  $formFields
+	 * Значение поля тела для способа входа.
+	 *
+	 * @param   array   $row  Строка данных.
+	 * @param   string  $searchPhrase
+	 * @param   array   $formFields  Поля формы новости.
+	 *
+	 * @return mixed
 	 */
 	private function bodyValue(array $row, string $searchPhrase, array $formFields): mixed {
 		$type  = (string) ($row['type'] ?? 'string');
@@ -224,7 +237,10 @@ final class DonorRequestBuilder {
 	/**
 	 * Подставляет {search} в JSON-строку тела без поломки кавычек и «голого» токена.
 	 *
-	 * @return array<mixed>|scalar|null
+	 * @param   string  $template      Текст шаблона Twig.
+	 * @param   string  $searchPhrase  Строковое значение.
+	 *
+	 * @return mixed Значение типа mixed.
 	 */
 	private function bodyJsonValue(string $template, string $searchPhrase): mixed {
 		if ($template === '') {
@@ -281,6 +297,15 @@ final class DonorRequestBuilder {
 		return str_replace($sentinel, $searchPhrase, $node);
 	}
 
+	/**
+	 * Подставляет плейсхолдеры в шаблонную строку.
+	 *
+	 * @param   ?string  $text         Текстовая строка.
+	 * @param   string   $token        Строковое значение.
+	 * @param   string   $replacement  Строковое значение.
+	 *
+	 * @return ?string Значение типа string или null.
+	 */
 	private function substitute(?string $text, string $token, string $replacement): ?string {
 		if ($text === NULL || $text === '') {
 			return $text;

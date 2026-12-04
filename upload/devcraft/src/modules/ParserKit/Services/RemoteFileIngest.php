@@ -57,7 +57,13 @@ final class RemoteFileIngest {
 	];
 
 	/**
-	 * @param   array<string, mixed>  $xfields
+	 * Проверяет, нужно ли скачивать значение как удалённый файл доп. поля.
+	 *
+	 * @param   string  $target   Строковое значение.
+	 * @param   string  $value    Значение для преобразования.
+	 * @param   array   $xfields  Ассоциативный массив или список.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public static function isRemoteFileValue(string $target, string $value, array $xfields): bool {
 		if (!str_starts_with($target, 'xfields.')) {
@@ -173,14 +179,22 @@ final class RemoteFileIngest {
 	}
 
 	/**
-	 * Создаёт экземпляр.
+	 * Создаёт экземпляр класса.
+	 *
+	 * @param   ProbeService  $probe  Результат опроса.
 	 */
 	public function __construct(
 		private readonly ProbeService $probe = new ProbeService(),
 	) {}
 
 	/**
-	 * @param   array<string, mixed>  $meta
+	 * Верхний предел размера тела ответа.
+	 *
+	 * @param   array   $meta  Метаданные поля.
+	 * @param   string  $type  Тип.
+	 * @param   int     $moduleMax
+	 *
+	 * @return int
 	 */
 	private function byteLimit(array $meta, string $type, int $moduleMax): int {
 		$raw = in_array($type, ['image', 'imagegalery'], TRUE)
@@ -201,7 +215,12 @@ final class RemoteFileIngest {
 	}
 
 	/**
-	 * @return list<string>
+	 * Части составного значения файлового поля.
+	 *
+	 * @param   string  $type  Тип.
+	 * @param   string  $value  Значение атрибута value.
+	 *
+	 * @return array
 	 */
 	private static function parts(string $type, string $value): array {
 		// Несколько URL после {% split %} — через запятую для image/file/галереи.
@@ -212,6 +231,13 @@ final class RemoteFileIngest {
 		return [trim($value)];
 	}
 
+	/**
+	 * Классифицирует адрес: URL, IPv4, IPv6 или неизвестный.
+	 *
+	 * @param   string  $value  Значение для преобразования.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function addressKind(string $value): string {
 		if ($value === '') {
 			return 'empty';
@@ -228,6 +254,10 @@ final class RemoteFileIngest {
 
 	/**
 	 * Только относительный путь в uploads без «..».
+	 *
+	 * @param   string  $path  Путь в данных.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	private static function normalizeLocalUploadPath(string $path): ?string {
 		$path = str_replace('\\', '/', trim($path));
@@ -249,6 +279,15 @@ final class RemoteFileIngest {
 		return $path;
 	}
 
+	/**
+	 * Сохраняет тело ответа в кэш.
+	 *
+	 * @param   string  $body  Тело ответа или запроса.
+	 * @param   string  $url   URL для проверки или запроса.
+	 * @param   string  $type  Тип значения или поля.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function storeBody(string $body, string $url, string $type): string {
 		$map  = self::ALLOWED[$type] ?? [];
 		$mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: '';

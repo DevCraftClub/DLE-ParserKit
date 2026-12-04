@@ -42,7 +42,9 @@ final class DiscoveredField {
 	) {}
 
 	/**
-	 * @return array{path:string,label:string,sample:?string,present:bool,role:string,is_terminal:bool,alias:?string,data_type:string,description:string,source_path:string}
+	 * Представление объекта массивом.
+	 *
+	 * @return array
 	 */
 	public function toArray(): array {
 		return [
@@ -60,7 +62,11 @@ final class DiscoveredField {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $row
+	 * Создаёт DTO из массива.
+	 *
+	 * @param   array  $row  Строка данных.
+	 *
+	 * @return self
 	 */
 	public static function fromArray(array $row): self {
 		$role  = (string) ($row['role'] ?? self::ROLE_LEAF);
@@ -82,7 +88,11 @@ final class DiscoveredField {
 	}
 
 	/**
-	 * Публичный метод `isValidAlias`.
+	 * Проверяет alias поля схемы.
+	 *
+	 * @param   string  $alias
+	 *
+	 * @return bool
 	 */
 	public static function isValidAlias(string $alias): bool {
 		return $alias === '' || (bool) preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias);
@@ -148,10 +158,12 @@ final class DiscoveredField {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $keep
-	 * @param   array<string, mixed>  $other
+	 * Предпочтительное поле из кандидатов.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $keep
+	 * @param   array  $other
+	 *
+	 * @return array
 	 */
 	private static function preferField(array $keep, array $other): array {
 		$keepGroup  = ($keep['role'] ?? '') === self::ROLE_GROUP;
@@ -199,6 +211,10 @@ final class DiscoveredField {
 
 	/**
 	 * Короткий alias из path (sanitize).
+	 *
+	 * @param   string  $path  Путь в данных.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public static function aliasFromPath(string $path): string {
 		$raw = preg_replace('/[^A-Za-z0-9_]+/', '_', $path) ?? '';
@@ -216,7 +232,12 @@ final class DiscoveredField {
 	}
 
 	/**
-	 * Публичный метод `normalizeDataType`.
+	 * Нормализует тип данных поля схемы.
+	 *
+	 * @param   string  $type  Тип.
+	 * @param   string  $role
+	 *
+	 * @return string
 	 */
 	public static function normalizeDataType(string $type, string $role = self::ROLE_LEAF): string {
 		$type = strtolower(trim($type));
@@ -229,7 +250,13 @@ final class DiscoveredField {
 	}
 
 	/**
-	 * Публичный метод `heuristicDataType`.
+	 * Эвристический тип данных по образцу.
+	 *
+	 * @param   ?string  $sample
+	 * @param   string   $role
+	 * @param   bool     $isListGroup
+	 *
+	 * @return string
 	 */
 	public static function heuristicDataType(?string $sample, string $role, bool $isListGroup = FALSE): string {
 		if ($role === self::ROLE_GROUP) {

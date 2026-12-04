@@ -18,7 +18,9 @@ final class Record {
 	) {}
 
 	/**
-	 * @return array{key:string,fields:array<string,string>,title?:string}
+	 * Список значений массивом.
+	 *
+	 * @return array
 	 */
 	public function toListArray(): array {
 		$row = [
@@ -49,7 +51,9 @@ final class Record {
 	}
 
 	/**
-	 * @return array{key:string,fields:array<string,string>}
+	 * Представление объекта массивом.
+	 *
+	 * @return array
 	 */
 	public function toArray(): array {
 		return [

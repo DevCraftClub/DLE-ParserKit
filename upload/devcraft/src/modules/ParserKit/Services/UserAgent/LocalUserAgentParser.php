@@ -15,6 +15,10 @@ final class LocalUserAgentParser {
 
 	/**
 	 * Разбор токена Twig.
+	 *
+	 * @param   string  $ua  Строка User-Agent.
+	 *
+	 * @return UserAgentParseResult Значение типа UserAgentParseResult.
 	 */
 	public function parse(string $ua): UserAgentParseResult {
 		$raw = trim($ua);
@@ -67,6 +71,14 @@ final class LocalUserAgentParser {
 		}
 	}
 
+	/**
+	 * Угадывает тип устройства по строке User-Agent.
+	 *
+	 * @param   string  $platform  Строковое значение.
+	 * @param   string  $raw       Строковое значение.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function guessDeviceType(string $platform, string $raw): string {
 		$hay = strtolower($platform . ' ' . $raw);
 

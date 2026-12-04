@@ -23,6 +23,8 @@ final class EditTemplatePage extends AbstractPage {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function handle(): array {
 		$id          = (int) ($_GET['id'] ?? 0);
@@ -126,7 +128,9 @@ final class EditTemplatePage extends AbstractPage {
 	}
 
 	/**
-	 * @return list<array{value:string,label:string}>
+	 * Собирает список полей новости для выбора в шаблоне.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function buildNewsFields(): array {
 		$fields = [
@@ -166,7 +170,9 @@ final class EditTemplatePage extends AbstractPage {
 	}
 
 	/**
-	 * @return list<array{id:string,name:string}>
+	 * Варианты категорий DLE для формы.
+	 *
+	 * @return array
 	 */
 	private function categoryOptions(): array {
 		global $cat_info;
@@ -195,9 +201,11 @@ final class EditTemplatePage extends AbstractPage {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $schemaFields
+	 * Поля для условий отбора шаблона.
 	 *
-	 * @return list<array<string, string>>
+	 * @param   array  $schemaFields
+	 *
+	 * @return array
 	 */
 	private function buildConditionFields(array $schemaFields): array {
 		$fields = [

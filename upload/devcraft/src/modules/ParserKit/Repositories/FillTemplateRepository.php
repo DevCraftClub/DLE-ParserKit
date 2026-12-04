@@ -14,6 +14,10 @@ final class FillTemplateRepository extends AbstractRepository {
 
 	/**
 	 * Находит сущность по id.
+	 *
+	 * @param   int  $id  Идентификатор.
+	 *
+	 * @return ?FillTemplate Значение типа FillTemplate или null.
 	 */
 	public function findOneById(int $id): ?FillTemplate {
 		/** @var FillTemplate|null $entity */
@@ -24,6 +28,11 @@ final class FillTemplateRepository extends AbstractRepository {
 
 	/**
 	 * Находит шаблон по донору и имени.
+	 *
+	 * @param   int     $donorId  Целое число.
+	 * @param   string  $name     Имя записи.
+	 *
+	 * @return ?FillTemplate Значение типа FillTemplate или null.
 	 */
 	public function findByDonorAndName(int $donorId, string $name): ?FillTemplate {
 		/** @var FillTemplate|null $entity */
@@ -37,6 +46,12 @@ final class FillTemplateRepository extends AbstractRepository {
 
 	/**
 	 * Проверяет, занято ли имя.
+	 *
+	 * @param   int     $donorId   Целое число.
+	 * @param   string  $name      Имя записи.
+	 * @param   ?int    $exceptId  Целое число.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function isNameTaken(int $donorId, string $name, ?int $exceptId = NULL): bool {
 		$select = $this->select()
@@ -51,7 +66,11 @@ final class FillTemplateRepository extends AbstractRepository {
 	}
 
 	/**
-	 * @return list<FillTemplate>
+	 * Схемы или шаблоны выбранного донора.
+	 *
+	 * @param   int  $donorId  Id донора.
+	 *
+	 * @return array
 	 */
 	public function findByDonor(int $donorId): array {
 		/** @var list<FillTemplate> */
@@ -62,7 +81,11 @@ final class FillTemplateRepository extends AbstractRepository {
 	}
 
 	/**
-	 * @return list<FillTemplate>
+	 * Возвращает активные шаблоны заполнения для донора.
+	 *
+	 * @param   int  $donorId  Целое число.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function findActiveByDonor(int $donorId): array {
 		/** @var list<FillTemplate> */
@@ -75,6 +98,8 @@ final class FillTemplateRepository extends AbstractRepository {
 
 	/**
 	 * Считает шаблоны со сломанными ссылками на поля.
+	 *
+	 * @return int Целое число.
 	 */
 	public function countBrokenTags(): int {
 		return $this->select()->where('has_broken_tags', true)->count();

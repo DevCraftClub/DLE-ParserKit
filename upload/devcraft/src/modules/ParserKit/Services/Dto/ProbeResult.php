@@ -23,14 +23,18 @@ final class ProbeResult {
 	) {}
 
 	/**
-	 * Публичный метод `isSuccess`.
+	 * Опрос завершился успехом.
+	 *
+	 * @return bool
 	 */
 	public function isSuccess(): bool {
 		return $this->status === 'success';
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Представление объекта массивом.
+	 *
+	 * @return array
 	 */
 	public function toArray(): array {
 		return [

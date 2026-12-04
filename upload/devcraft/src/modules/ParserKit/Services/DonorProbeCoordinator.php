@@ -24,7 +24,9 @@ final class DonorProbeCoordinator {
 	) {}
 
 	/**
-	 * @return array{timeout_sec:int,max_bytes:int,max_items:int,user_agent:string}
+	 * Опции опроса из настроек модуля.
+	 *
+	 * @return array
 	 */
 	public function moduleOptions(): array {
 		$config = DataManager::getConfig(ParserKitIdentity::code());
@@ -38,12 +40,28 @@ final class DonorProbeCoordinator {
 		];
 	}
 
+	/**
+	 * Ограничивает число диапазоном min…max.
+	 *
+	 * @param   int  $value  Значение для преобразования.
+	 * @param   int  $min    Нижняя граница.
+	 * @param   int  $max    Верхняя граница.
+	 *
+	 * @return int Целое число.
+	 */
 	private static function clamp(int $value, int $min, int $max): int {
 		return max($min, min($max, $value));
 	}
 
 	/**
-	 * @param   array<string, mixed>  $formFields
+	 * Ключ краткого кэша ответа донора.
+	 *
+	 * @param   Donor          $donor  Донор.
+	 * @param   RequestSchema  $schema  Схема запроса.
+	 * @param   string         $phrase  Поисковая фраза.
+	 * @param   array          $formFields  Поля формы новости.
+	 *
+	 * @return string
 	 */
 	private function fetchCacheKey(Donor $donor, RequestSchema $schema, string $phrase, array $formFields): string {
 		$payload = [
@@ -214,6 +232,10 @@ final class DonorProbeCoordinator {
 
 	/**
 	 * Маскировка текста (тело ответа / фрагменты) для окна черновика.
+	 *
+	 * @param   string  $text  Текстовая строка.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public static function maskPreviewText(string $text): string {
 		$trimmed = trim($text);
@@ -238,6 +260,13 @@ final class DonorProbeCoordinator {
 		return $text;
 	}
 
+	/**
+	 * Маскирует секреты в URL превью.
+	 *
+	 * @param   string  $url  URL для проверки или запроса.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function maskPreviewUrl(string $url): string {
 		$parts = parse_url($url);
 
@@ -292,9 +321,11 @@ final class DonorProbeCoordinator {
 	}
 
 	/**
-	 * @param   list<mixed>|mixed  $headers
+	 * Маскирует секреты в заголовках предпросмотра.
 	 *
-	 * @return list<string>
+	 * @param   mixed  $headers  HTTP-заголовки.
+	 *
+	 * @return array
 	 */
 	private static function maskPreviewHeaders(mixed $headers): array {
 		$out = [];
@@ -318,6 +349,13 @@ final class DonorProbeCoordinator {
 		return array_values($out);
 	}
 
+	/**
+	 * Маскирует секреты в теле превью ответа.
+	 *
+	 * @param   mixed  $body  Тело ответа или запроса.
+	 *
+	 * @return mixed Значение типа mixed.
+	 */
 	private static function maskPreviewBody(mixed $body): mixed {
 		if(is_array($body)) {
 			return self::maskBodyTree($body);
@@ -331,9 +369,11 @@ final class DonorProbeCoordinator {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $tree
+	 * Маскирует секреты во вложенном теле.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $tree  Дерево ответа.
+	 *
+	 * @return array
 	 */
 	private static function maskBodyTree(array $tree): array {
 		$out = [];
@@ -350,6 +390,13 @@ final class DonorProbeCoordinator {
 		return $out;
 	}
 
+	/**
+	 * Определяет, является ли ключ настроек секретом.
+	 *
+	 * @param   string  $key  Ключ настройки или кэша.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private static function isSecretKey(string $key): bool {
 		return preg_match(
 			'/(api[_-]?key|access[_-]?key|client[_-]?secret|token|secret|password|passwd|authorization|auth|cookie|csrf)/i',

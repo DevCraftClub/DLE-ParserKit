@@ -51,13 +51,17 @@ class FillTemplate extends AbstractEntity {
 
 	/**
 	 * Создаёт экземпляр.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
 	}
 
 	/**
-	 * @return list<array<string, mixed>>
+	 * Условия отбора шаблона как массив.
+	 *
+	 * @return array
 	 */
 	public function getConditionArray(): array {
 		$decoded = json_decode($this->condition, TRUE);
@@ -66,14 +70,20 @@ class FillTemplate extends AbstractEntity {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $conditions
+	 * Записывает условия отбора шаблона.
+	 *
+	 * @param   array  $conditions  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function setConditionArray(array $conditions): void {
 		$this->condition = (string) json_encode($conditions, JSON_UNESCAPED_UNICODE);
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Карта полей шаблона как массив.
+	 *
+	 * @return array
 	 */
 	public function getFieldGraphArray(): array {
 		$decoded = json_decode($this->field_graph, TRUE);
@@ -82,7 +92,11 @@ class FillTemplate extends AbstractEntity {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $graph
+	 * Записывает карту полей шаблона.
+	 *
+	 * @param   array  $graph  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function setFieldGraphArray(array $graph): void {
 		unset($graph['nodes'], $graph['edges']);
@@ -90,7 +104,9 @@ class FillTemplate extends AbstractEntity {
 	}
 
 	/**
-	 * @return list<string>
+	 * Список допустимых типов.
+	 *
+	 * @return array
 	 */
 	public function typeList(): array {
 		$parts = array_map('trim', explode(',', $this->template_type));
@@ -100,6 +116,10 @@ class FillTemplate extends AbstractEntity {
 
 	/**
 	 * Значение колонки для списков и фильтров.
+	 *
+	 * @param   string  $name  Имя записи.
+	 *
+	 * @return mixed Значение типа mixed.
 	 */
 	public function getColumnVal(string $name): mixed {
 		return match ($name) {

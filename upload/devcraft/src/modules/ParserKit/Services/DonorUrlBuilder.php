@@ -14,7 +14,12 @@ final class DonorUrlBuilder {
 	private const string KEY_PLACEHOLDER = '{key}';
 
 	/**
-	 * @param   list<array{name?:string,value?:string}>|list<array<string, string>>  $params
+	 * Проверяет, нужен ли поисковый параметр в URL или теле запроса.
+	 *
+	 * @param   array   $params   Параметры запроса.
+	 * @param   string  $baseUrl  Строковое значение.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function needsSearchPhrase(array $params, string $baseUrl = ''): bool {
 		if($baseUrl !== '' && str_contains($baseUrl, self::SEARCH_PLACEHOLDER)) {
@@ -35,7 +40,13 @@ final class DonorUrlBuilder {
 	}
 
 	/**
-	 * @param   list<array{name?:string,value?:string}>|list<array<string, string>>  $params
+	 * Собирает URL схемы с плейсхолдерами.
+	 *
+	 * @param   string  $baseUrl
+	 * @param   array   $params
+	 * @param   string  $search  Поисковая фраза.
+	 *
+	 * @return string
 	 */
 	public function buildUrl(string $baseUrl, array $params, string $search): string {
 		$baseUrl = str_replace(self::SEARCH_PLACEHOLDER, rawurlencode($search), $baseUrl);
@@ -65,7 +76,14 @@ final class DonorUrlBuilder {
 		return $baseUrl . $separator . http_build_query($query);
 	}
 
-	/** Пустой путь оставляет основной адрес. Абсолютный путь берётся как есть. */
+	/**
+	 * Склеивает базовый URL донора с относительным путём схемы.
+	 *
+	 * @param   string  $base      Базовый URL.
+	 * @param   string  $endpoint  Строковое значение.
+	 *
+	 * @return string Строковый результат.
+	 */
 	public function joinBase(string $base, string $endpoint): string {
 		$endpoint = trim($endpoint);
 
@@ -81,14 +99,23 @@ final class DonorUrlBuilder {
 	}
 
 	/**
-	 * Публичный метод `needsRecordKey`.
+	 * Нужен ли ключ записи для схемы.
+	 *
+	 * @param   string  $recordUrl
+	 *
+	 * @return bool
 	 */
 	public function needsRecordKey(string $recordUrl): bool {
 		return str_contains($recordUrl, self::SEARCH_PLACEHOLDER) || str_contains($recordUrl, self::KEY_PLACEHOLDER);
 	}
 
 	/**
-	 * Публичный метод `buildRecordUrl`.
+	 * URL карточки записи по ключу.
+	 *
+	 * @param   string  $recordUrl
+	 * @param   string  $key  Ключ кэша.
+	 *
+	 * @return string
 	 */
 	public function buildRecordUrl(string $recordUrl, string $key): string {
 		return str_replace(self::KEY_PLACEHOLDER, rawurlencode($key), $recordUrl);

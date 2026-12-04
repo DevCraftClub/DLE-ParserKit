@@ -12,7 +12,12 @@ use DateTimeImmutable;
 final class SchemaValueCaster {
 
 	/**
-	 * @param   list<string>|array<string, mixed>  $value
+	 * Приводит значение к указанному типу данных схемы.
+	 *
+	 * @param   mixed   $value     Значение для преобразования.
+	 * @param   string  $dataType  Строковое значение.
+	 *
+	 * @return mixed Значение типа mixed.
 	 */
 	public function cast(mixed $value, string $dataType): mixed {
 		return match ($dataType) {
@@ -27,6 +32,13 @@ final class SchemaValueCaster {
 		};
 	}
 
+	/**
+	 * Приводит значение к строке.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function castString(mixed $value): string {
 		if ($value === NULL) {
 			return '';
@@ -43,6 +55,13 @@ final class SchemaValueCaster {
 		return '';
 	}
 
+	/**
+	 * Приводит значение к целому числу.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return ?int Значение типа int или null.
+	 */
 	private function castInt(mixed $value): ?int {
 		if ($value === NULL || $value === '') {
 			return NULL;
@@ -63,6 +82,13 @@ final class SchemaValueCaster {
 		return NULL;
 	}
 
+	/**
+	 * Приводит значение к числу с плавающей точкой.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return ?float Значение типа float или null.
+	 */
 	private function castFloat(mixed $value): ?float {
 		if ($value === NULL || $value === '') {
 			return NULL;
@@ -79,6 +105,13 @@ final class SchemaValueCaster {
 		return NULL;
 	}
 
+	/**
+	 * Приводит значение к булеву типу.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function castBool(mixed $value): bool {
 		if (is_bool($value)) {
 			return $value;
@@ -93,6 +126,14 @@ final class SchemaValueCaster {
 		return in_array($normalized, ['1', 'true', 'yes', 'on', 'да'], TRUE);
 	}
 
+	/**
+	 * Приводит значение к дате в формате DLE.
+	 *
+	 * @param   mixed  $value     Значение для преобразования.
+	 * @param   bool   $withTime  Логический флаг.
+	 *
+	 * @return ?DateTimeImmutable Значение типа DateTimeImmutable или null.
+	 */
 	private function castDate(mixed $value, bool $withTime): ?DateTimeImmutable {
 		if ($value instanceof DateTimeImmutable) {
 			return $value;
@@ -111,7 +152,11 @@ final class SchemaValueCaster {
 
 	/**
 	 * Гибкий разбор даты для каста схемы и фильтра Twig |date.
-	 * В т.ч. формат доноров вроде Oct/11/2019 (M/d/Y).
+	 *
+	 * @param   string  $str       Строковое значение.
+	 * @param   bool    $withTime  Логический флаг.
+	 *
+	 * @return ?DateTimeImmutable Значение типа DateTimeImmutable или null.
 	 */
 	public static function parseDateString(string $str, bool $withTime = TRUE): ?DateTimeImmutable {
 		$str = trim($str);
@@ -171,7 +216,11 @@ final class SchemaValueCaster {
 	}
 
 	/**
-	 * @return list<mixed>
+	 * Приводит список значений к типу поля схемы.
+	 *
+	 * @param   mixed  $value  Значение атрибута value.
+	 *
+	 * @return array
 	 */
 	private function castList(mixed $value): array {
 		if (is_array($value)) {

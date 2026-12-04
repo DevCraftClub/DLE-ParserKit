@@ -15,6 +15,10 @@ final class SplitTokenParser extends AbstractTokenParser {
 
 	/**
 	 * Разбор токена Twig.
+	 *
+	 * @param   Token  $token  Параметр метода.
+	 *
+	 * @return Node Узел Twig (возможно изменённый).
 	 */
 	public function parse(Token $token): Node {
 		$lineno     = $token->getLine();
@@ -83,6 +87,8 @@ final class SplitTokenParser extends AbstractTokenParser {
 
 	/**
 	 * Имя тега Twig.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function getTag(): string {
 		return 'split';

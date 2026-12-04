@@ -22,7 +22,9 @@ final class NewsDraft {
 	) {}
 
 	/**
-	 * @return array<string, mixed>
+	 * Представление объекта массивом.
+	 *
+	 * @return array
 	 */
 	public function toArray(): array {
 		return [

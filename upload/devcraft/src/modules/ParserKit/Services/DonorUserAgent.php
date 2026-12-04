@@ -19,7 +19,12 @@ final class DonorUserAgent {
 	public const MODES = ['fixed', 'pool', 'fresh'];
 
 	/**
-	 * @param   array<string, mixed>|null  $config
+	 * Выбирает строку User-Agent для донора по режиму и пулу.
+	 *
+	 * @param   Donor   $donor   Параметр метода.
+	 * @param   ?array  $config  Ассоциативный массив или список.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function resolve(Donor $donor, ?array $config = NULL): string {
 		$config ??= $this->moduleConfig();
@@ -37,7 +42,12 @@ final class DonorUserAgent {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
+	 * Фиксированный User-Agent донора или настроек.
+	 *
+	 * @param   Donor  $donor  Донор.
+	 * @param   array  $config  Конфиг модуля или провайдера.
+	 *
+	 * @return string
 	 */
 	private function fixed(Donor $donor, array $config): string {
 		$custom = trim((string) ($donor->user_agent_custom ?? ''));
@@ -52,7 +62,11 @@ final class DonorUserAgent {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
+	 * User-Agent из пула.
+	 *
+	 * @param   array  $config  Конфиг модуля или провайдера.
+	 *
+	 * @return string
 	 */
 	private function fromPool(array $config): string {
 		$picked = (new UserAgentPoolService())->pickRandomString();
@@ -67,7 +81,11 @@ final class DonorUserAgent {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
+	 * Свежий User-Agent с API генерации.
+	 *
+	 * @param   array  $config  Конфиг модуля или провайдера.
+	 *
+	 * @return string
 	 */
 	private function fresh(array $config): string {
 		$factory = new UserAgentGeneratorFactory();
@@ -82,7 +100,9 @@ final class DonorUserAgent {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Конфигурация модуля ParserKit из DataManager.
+	 *
+	 * @return array
 	 */
 	private function moduleConfig(): array {
 		$config = DataManager::getConfig(ParserKitIdentity::code());

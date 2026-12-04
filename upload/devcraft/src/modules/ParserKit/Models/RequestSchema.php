@@ -118,6 +118,8 @@ class RequestSchema extends AbstractEntity {
 
 	/**
 	 * Создаёт экземпляр.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
@@ -125,6 +127,11 @@ class RequestSchema extends AbstractEntity {
 
 	/**
 	 * Проверяет допустимость префикса схемы.
+	 *
+	 * @param   string  $prefix           Префикс имени поля.
+	 * @param   bool    $reservedAllowed  Логический флаг.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public static function checkPrefix(string $prefix, bool $reservedAllowed = FALSE): void {
 		if ($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
@@ -138,6 +145,8 @@ class RequestSchema extends AbstractEntity {
 
 	/**
 	 * Префикс нельзя менять после сохранения.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function prefixLocked(): bool {
 		return $this->id() > 0;
@@ -145,13 +154,17 @@ class RequestSchema extends AbstractEntity {
 
 	/**
 	 * Схема возвращает много записей.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function isMany(): bool {
 		return $this->cardinality === self::MANY;
 	}
 
 	/**
-	 * @return list<array{path:string,label:string,sample:?string,present:bool,role:string,is_terminal:bool,alias:?string,data_type:string}>
+	 * Найденные поля схемы.
+	 *
+	 * @return array
 	 */
 	public function schemaFields(): array {
 		$decoded = json_decode($this->schema_json, TRUE);
@@ -180,7 +193,11 @@ class RequestSchema extends AbstractEntity {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $fields
+	 * Заменяет список найденных полей схемы.
+	 *
+	 * @param   array  $fields  Карта или список полей.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function replaceSchemaFields(array $fields): void {
 		$normalized = [];
@@ -205,41 +222,57 @@ class RequestSchema extends AbstractEntity {
 
 	/**
 	 * Схема полей уже собрана опросом.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function fieldSchemaReady(): bool {
 		return $this->schemaFields() !== [];
 	}
 
 	/**
-	 * @return list<array{name:string,value:string,mode:string,source:string}>
+	 * Параметры запроса схемы.
+	 *
+	 * @return array
 	 */
 	public function requestParams(): array {
 		return $this->decodeParamList($this->request_params_json);
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $params
+	 * Заменяет параметры запроса схемы.
+	 *
+	 * @param   array  $params  Параметры запроса.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function replaceRequestParams(array $params): void {
 		$this->request_params_json = $this->encodeParamList($params);
 	}
 
 	/**
-	 * @return list<array{name:string,value:string,mode:string,source:string}>
+	 * Заголовки запроса схемы.
+	 *
+	 * @return array
 	 */
 	public function requestHeaders(): array {
 		return $this->decodeParamList($this->request_headers_json);
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $headers
+	 * Заменяет заголовки схемы.
+	 *
+	 * @param   array  $headers  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function replaceRequestHeaders(array $headers): void {
 		$this->request_headers_json = $this->encodeParamList($headers);
 	}
 
 	/**
-	 * @return list<array{name:string,type:string,value:string,source:string}>
+	 * Строки тела запроса из схемы.
+	 *
+	 * @return array
 	 */
 	public function bodyRows(): array {
 		$decoded = json_decode($this->body_json, TRUE);
@@ -274,7 +307,11 @@ class RequestSchema extends AbstractEntity {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $rows
+	 * Заменяет строки тела запроса схемы.
+	 *
+	 * @param   array  $rows  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function replaceBodyRows(array $rows): void {
 		$normalized = [];
@@ -303,7 +340,9 @@ class RequestSchema extends AbstractEntity {
 	}
 
 	/**
-	 * @return array<string, mixed>|null
+	 * Образец дерева ответа схемы.
+	 *
+	 * @return ?array
 	 */
 	public function sampleTree(): ?array {
 		if ($this->sample_record_json === NULL || $this->sample_record_json === '') {
@@ -316,7 +355,11 @@ class RequestSchema extends AbstractEntity {
 	}
 
 	/**
-	 * @param   array<string, mixed>|null  $tree
+	 * Заменяет образец дерева ответа.
+	 *
+	 * @param   ?array  $tree  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function replaceSampleTree(?array $tree): void {
 		if ($tree === NULL) {
@@ -330,6 +373,8 @@ class RequestSchema extends AbstractEntity {
 
 	/**
 	 * Сбрасывает снимок опроса.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function clearProbe(): void {
 		$this->schema_json        = '[]';
@@ -342,7 +387,11 @@ class RequestSchema extends AbstractEntity {
 	}
 
 	/**
-	 * @return list<array{name:string,value:string,mode:string,source:string}>
+	 * Разбирает список параметров запроса.
+	 *
+	 * @param   string  $json
+	 *
+	 * @return array
 	 */
 	private function decodeParamList(string $json): array {
 		$decoded = json_decode($json, TRUE);
@@ -376,7 +425,11 @@ class RequestSchema extends AbstractEntity {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $rows
+	 * Кодирует параметры запроса в JSON.
+	 *
+	 * @param   array  $rows  Строки выборки.
+	 *
+	 * @return string
 	 */
 	private function encodeParamList(array $rows): string {
 		$normalized = [];

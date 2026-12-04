@@ -24,7 +24,12 @@ final class ResourceGuardVisitor implements NodeVisitorInterface {
 	private int $loopDepth = 0;
 
 	/**
-	 * Публичный метод `enterNode`.
+	 * Входит в узел дерева Twig и проверяет диапазоны, циклы и присвоения.
+	 *
+	 * @param   Node         $node  Узел дерева Twig.
+	 * @param   Environment  $env   Окружение Twig.
+	 *
+	 * @return Node Узел Twig (возможно изменённый).
 	 */
 	public function enterNode(Node $node, Environment $env): Node {
 		if($node instanceof RangeBinary) {
@@ -58,7 +63,12 @@ final class ResourceGuardVisitor implements NodeVisitorInterface {
 	}
 
 	/**
-	 * Публичный метод `leaveNode`.
+	 * Выходит из узла дерева Twig и уменьшает глубину цикла при `for`.
+	 *
+	 * @param   Node         $node  Узел дерева Twig.
+	 * @param   Environment  $env   Окружение Twig.
+	 *
+	 * @return ?Node Значение типа Node или null.
 	 */
 	public function leaveNode(Node $node, Environment $env): ?Node {
 		if($node instanceof ForNode) {
@@ -69,7 +79,9 @@ final class ResourceGuardVisitor implements NodeVisitorInterface {
 	}
 
 	/**
-	 * Публичный метод `getPriority`.
+	 * Возвращает приоритет посетителя в цепочке Twig.
+	 *
+	 * @return int Целое число.
 	 */
 	public function getPriority(): int {
 		return 0;

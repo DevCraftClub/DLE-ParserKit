@@ -15,7 +15,8 @@ use DevCraft\Modules\ParserKit\Models\RequestSchema;
 final class RequestSchemaLegacyCopy {
 
 	/**
-	 * Публичный метод `copyIfNeeded`.
+	 * Копирует устаревшие схемы запроса в новую таблицу при необходимости.
+	 * @return void Ничего не возвращает.
 	 */
 	public static function copyIfNeeded(): void {
 		if(!defined('PREFIX') || !preg_match('/^[A-Za-z0-9_]+$/', (string) PREFIX)) {
@@ -99,9 +100,13 @@ final class RequestSchemaLegacyCopy {
 	}
 
 	/**
-	 * @param   list<int>  $donorIds
+	 * Возвращает идентификаторы доноров, уже имеющих схему запроса.
 	 *
-	 * @return array<int, true>
+	 * @param   object  $db        Параметр метода.
+	 * @param   string  $schemas   Строковое значение.
+	 * @param   array   $donorIds  Список идентификаторов доноров.
+	 *
+	 * @return array Массив результата.
 	 */
 	private static function existingQueryDonorIds(object $db, string $schemas, array $donorIds): array {
 		if($donorIds === []) {
@@ -133,9 +138,13 @@ final class RequestSchemaLegacyCopy {
 	}
 
 	/**
-	 * @param   list<int>  $donorIds
+	 * Собирает ключи шаблонов для указанных доноров.
 	 *
-	 * @return array<int, string>
+	 * @param   object  $db        Параметр метода.
+	 * @param   string  $table     Строковое значение.
+	 * @param   array   $donorIds  Список идентификаторов доноров.
+	 *
+	 * @return array Массив результата.
 	 */
 	private static function templateKeysForDonors(object $db, string $table, array $donorIds): array {
 		if($donorIds === []) {
@@ -262,7 +271,12 @@ final class RequestSchemaLegacyCopy {
 	}
 
 	/**
-	 * @return array{base:string,query:string,single:?string}
+	 * Делит базовую строку настроек на части.
+	 *
+	 * @param   string  $listUrl    Строковое значение.
+	 * @param   string  $recordUrl  Строковое значение.
+	 *
+	 * @return array Массив результата.
 	 */
 	public static function splitBase(string $listUrl, string $recordUrl): array {
 		$listUrl = trim($listUrl);
@@ -306,9 +320,11 @@ final class RequestSchemaLegacyCopy {
 	}
 
 	/**
-	 * @param   array<string, mixed>|string|null  $auth
+	 * Строит пул параметров авторизации из сырых данных.
 	 *
-	 * @return array{random:bool,methods:list<array<string, mixed>>}
+	 * @param   array|string|null  $auth  Данные авторизации.
+	 *
+	 * @return array Массив результата.
 	 */
 	public static function poolFromAuth(array|string|null $auth): array {
 		if(is_string($auth)) {
@@ -336,7 +352,11 @@ final class RequestSchemaLegacyCopy {
 	}
 
 	/**
-	 * @return list<array{name:string,type:string,value:string,source:string}>
+	 * Разбирает текст тела запроса в строки полей.
+	 *
+	 * @param   string  $text  Текстовая строка.
+	 *
+	 * @return array Массив результата.
 	 */
 	public static function bodyRowsFromText(string $text): array {
 		$text = str_replace('{key}', '{search}', trim($text));
@@ -384,6 +404,13 @@ final class RequestSchemaLegacyCopy {
 		return $rows;
 	}
 
+	/**
+	 * Создаёт таблицу кэша, если её ещё нет.
+	 *
+	 * @param   string  $table  Строковое значение.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
 	private static function ensureTable(string $table): void {
 		$sql = 'CREATE TABLE IF NOT EXISTS `' . $table . '` (
 			`id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -420,7 +447,14 @@ final class RequestSchemaLegacyCopy {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $payload
+	 * Вставляет запись схемы запроса в хранилище.
+	 *
+	 * @param   object  $db       Параметр метода.
+	 * @param   string  $table    Строковое значение.
+	 * @param   int     $donorId  Целое число.
+	 * @param   array   $payload  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private static function insertSchema(object $db, string $table, int $donorId, array $payload): void {
 		$db->query(
@@ -463,6 +497,15 @@ final class RequestSchemaLegacyCopy {
 		);
 	}
 
+	/**
+	 * Строит ключ шаблона для кэша Twig.
+	 *
+	 * @param   object  $db       Параметр метода.
+	 * @param   string  $table    Строковое значение.
+	 * @param   int     $donorId  Целое число.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function templateKey(object $db, string $table, int $donorId): string {
 		$known = $db->query(
 			'SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :table',
@@ -482,7 +525,11 @@ final class RequestSchemaLegacyCopy {
 	}
 
 	/**
-	 * @return array{query:list<array<string, mixed>>,single:list<array<string, mixed>>}
+	 * Отбирает поля схемы по префиксу имени.
+	 *
+	 * @param   mixed  $raw  Сырые входные данные.
+	 *
+	 * @return array Массив результата.
 	 */
 	private static function fieldsByPrefix(mixed $raw): array {
 		if(is_string($raw)) {
@@ -510,10 +557,24 @@ final class RequestSchemaLegacyCopy {
 		return ['query' => $query, 'single' => $single];
 	}
 
+	/**
+	 * Кодирует карту полей в JSON.
+	 *
+	 * @param   array  $fields  Карта или список полей.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function fieldsJson(array $fields): string {
 		return (string) json_encode(array_values($fields), JSON_UNESCAPED_UNICODE);
 	}
 
+	/**
+	 * Кодирует параметры запроса в JSON.
+	 *
+	 * @param   mixed  $raw  Сырые входные данные.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function paramsJson(mixed $raw): string {
 		if(is_string($raw)) {
 			$decoded = json_decode($raw, true);
@@ -545,16 +606,37 @@ final class RequestSchemaLegacyCopy {
 		return (string) json_encode($rows, JSON_UNESCAPED_UNICODE);
 	}
 
+	/**
+	 * Кодирует тело ответа в JSON-строку для хранения.
+	 *
+	 * @param   mixed  $text  Текстовая строка.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function bodyJson(mixed $text): string {
 		return (string) json_encode(self::bodyRowsFromText((string) $text), JSON_UNESCAPED_UNICODE);
 	}
 
+	/**
+	 * Возвращает HTTP-метод текущего запроса.
+	 *
+	 * @param   string  $method  Строковое значение.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function method(string $method): string {
 		$method = strtoupper(trim($method));
 
 		return in_array($method, ['GET', 'POST'], true)? $method : 'GET';
 	}
 
+	/**
+	 * Приводит значение к строке или null.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return ?string Значение типа string или null.
+	 */
 	private static function nullableString(mixed $value): ?string {
 		if($value === NULL) {
 			return NULL;

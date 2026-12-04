@@ -19,6 +19,8 @@ final class TemplatesPage extends AbstractPage {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('Шаблоны'));

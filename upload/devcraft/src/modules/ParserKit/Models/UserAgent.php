@@ -37,42 +37,60 @@ class UserAgent extends AbstractEntity {
 	public bool $auto_renew = false;
 
 	/**
-	 * @return list<string>
+	 * Возвращает список ОС записи пула User-Agent.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function getOperatingSystems(): array {
 		return $this->decodeList($this->operating_system);
 	}
 
 	/**
-	 * @param   list<string>|array<int|string, mixed>  $values
+	 * Записывает список ОС записи пула.
+	 *
+	 * @param   array  $values  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function setOperatingSystems(array $values): void {
 		$this->operating_system = $this->encodeList($values);
 	}
 
 	/**
-	 * @return list<string>
+	 * Список браузеров записи пула.
+	 *
+	 * @return array
 	 */
 	public function getBrowsers(): array {
 		return $this->decodeList($this->browser);
 	}
 
 	/**
-	 * @param   list<string>|array<int|string, mixed>  $values
+	 * Записывает список браузеров записи пула.
+	 *
+	 * @param   array  $values  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function setBrowsers(array $values): void {
 		$this->browser = $this->encodeList($values);
 	}
 
 	/**
-	 * @return list<string>
+	 * Список устройств записи пула.
+	 *
+	 * @return array
 	 */
 	public function getDevices(): array {
 		return $this->decodeList($this->device);
 	}
 
 	/**
-	 * @param   list<string>|array<int|string, mixed>  $values
+	 * Записывает список устройств записи пула.
+	 *
+	 * @param   array  $values  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function setDevices(array $values): void {
 		$this->device = $this->encodeList($values);
@@ -80,6 +98,8 @@ class UserAgent extends AbstractEntity {
 
 	/**
 	 * Собирает строку из всех полей сущности.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function generateUaString(): string {
 		$parts = [];
@@ -105,6 +125,10 @@ class UserAgent extends AbstractEntity {
 
 	/**
 	 * Значение колонки для списков и фильтров.
+	 *
+	 * @param   string  $name  Имя записи.
+	 *
+	 * @return mixed Значение типа mixed.
 	 */
 	public function getColumnVal(string $name): mixed {
 		return match ($name) {
@@ -120,7 +144,11 @@ class UserAgent extends AbstractEntity {
 	}
 
 	/**
-	 * @return list<string>
+	 * Разбирает JSON/строку списка в массив.
+	 *
+	 * @param   string  $json
+	 *
+	 * @return array
 	 */
 	private function decodeList(string $json): array {
 		if($json === '') {
@@ -147,7 +175,11 @@ class UserAgent extends AbstractEntity {
 	}
 
 	/**
-	 * @param   array<int|string, mixed>  $values
+	 * Кодирует список в строку хранения.
+	 *
+	 * @param   array  $values
+	 *
+	 * @return string
 	 */
 	private function encodeList(array $values): string {
 		$out = [];

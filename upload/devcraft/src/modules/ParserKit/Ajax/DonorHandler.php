@@ -34,6 +34,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
 	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		/** @var DonorRepository $repo */
@@ -90,6 +94,14 @@ final class DonorHandler implements AjaxHandlerInterface {
 		);
 	}
 
+	/**
+	 * Экспорт или импорт конфигурации донора через обмен файлами.
+	 *
+	 * @param   AjaxRequest      $request  AJAX- или HTTP-запрос.
+	 * @param   DonorRepository  $repo     Параметр метода.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
+	 */
 	private function exchange(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
 		$exchange = new ConfigExchange();
 
@@ -144,6 +156,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Короткий текст для админки: детали проверки — да; сырые исключения — нет.
+	 *
+	 * @param   \Throwable  $e  Параметр метода.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function publicAdminError(\Throwable $e): string {
 		if ($e instanceof InvalidArgumentException) {
@@ -157,6 +173,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Сохраняет схемы запроса донора после импорта.
+	 *
+	 * @param   Donor  $donor  Параметр метода.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private function saveSchemas(Donor $donor): void {
 		/** @var RequestSchemaRepository $schemas */
@@ -216,7 +236,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Определяет путь к списку записей из данных формы (или auto).
+	 *
+	 * @param   array  $data  Входные данные.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	private function resolveListNode(array $data): ?string {
 		$choice = (string) ($data['list_node_choice'] ?? '');
@@ -241,9 +265,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Терминальные пути схемы.
 	 *
-	 * @return list<string>|null
+	 * @param   array  $data  Массив данных.
+	 *
+	 * @return ?array
 	 */
 	private function resolveTerminals(array $data): ?array {
 		if (!array_key_exists('schema_terminals', $data)) {
@@ -275,9 +301,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Параметры из запроса сохранения.
 	 *
-	 * @return list<array{name:string,value:string}>|null
+	 * @param   array  $data  Массив данных.
+	 *
+	 * @return ?array
 	 */
 	private function resolveRequestParams(array $data): ?array {
 		if (!array_key_exists('request_params', $data)) {
@@ -318,9 +346,12 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Заголовки из запроса сохранения.
 	 *
-	 * @return list<array{name:string,value:string}>|null
+	 * @param   array   $data  Массив данных.
+	 * @param   string  $key  Ключ кэша.
+	 *
+	 * @return ?array
 	 */
 	private function resolveRequestHeaders(array $data, string $key = 'request_headers'): ?array {
 		if (!array_key_exists($key, $data)) {
@@ -361,7 +392,12 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * HTTP-метод схемы из запроса.
+	 *
+	 * @param   array   $data  Массив данных.
+	 * @param   string  $key  Ключ кэша.
+	 *
+	 * @return ?string
 	 */
 	private function resolveHttpMethod(array $data, string $key = 'http_method'): ?string {
 		if (!array_key_exists($key, $data)) {
@@ -374,7 +410,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Режим User-Agent донора из запроса.
+	 *
+	 * @param   array  $data  Массив данных.
+	 *
+	 * @return ?string
 	 */
 	private function resolveUserAgentMode(array $data): ?string {
 		if (!array_key_exists('user_agent_mode', $data)) {
@@ -387,9 +427,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Нормализует auth из запроса сохранения донора.
 	 *
-	 * @return array<string, mixed>|null
+	 * @param   array  $data  Массив данных.
+	 *
+	 * @return ?array
 	 */
 	private function resolveAuth(array $data): ?array {
 		if (!array_key_exists('auth', $data)) {
@@ -411,9 +453,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Метаданные схемы из запроса сохранения.
 	 *
-	 * @return list<array{path:string,alias?:string,data_type?:string}>|null
+	 * @param   array  $data  Массив данных.
+	 *
+	 * @return ?array
 	 */
 	private function resolveSchemaMeta(array $data): ?array {
 		if (!array_key_exists('schema_meta', $data)) {
@@ -476,6 +520,14 @@ final class DonorHandler implements AjaxHandlerInterface {
 		return $out;
 	}
 
+	/**
+	 * Сохраняет оболочку (каркас) донора без полной карты.
+	 *
+	 * @param   AjaxRequest      $request  Данные HTTP-запроса.
+	 * @param   DonorRepository  $repo     Параметр метода.
+	 *
+	 * @return ResponseInterface Экземпляр ResponseInterface.
+	 */
 	private function saveShell(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
 		$persisted = $this->persistShell($request, $repo);
 
@@ -503,6 +555,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Черновик опроса: сохраняет оболочку, гоняет discovery без записи полей схемы.
+	 *
+	 * @param   AjaxRequest      $request  AJAX-запрос.
+	 * @param   DonorRepository  $repo     Параметр метода.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
 	 */
 	private function probeDraft(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
 		$persisted = $this->persistShell($request, $repo);
@@ -552,7 +609,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 	/**
 	 * Подтверждение: повторный опрос на сервере, затем запись полей / ключа / образца.
 	 *
-	 * Клиентский список полей не принимается — только search и schema_merge.
+	 * @param   AjaxRequest      $request  AJAX-запрос.
+	 * @param   DonorRepository  $repo     Параметр метода.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
 	 */
 	private function probeCommit(AjaxRequest $request, DonorRepository $repo): ResponseInterface {
 		$id   = (int) ($request->data['id'] ?? 0);
@@ -640,7 +700,12 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @return array{ok:true,item:Donor,stored:array<string,RequestSchema>}|array{ok:false,response:ResponseInterface}
+	 * Создаёт или обновляет каркас донора и возвращает сохранённые поля.
+	 *
+	 * @param   AjaxRequest      $request  AJAX-запрос.
+	 * @param   DonorRepository  $repo     Параметр метода.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function persistShell(AjaxRequest $request, DonorRepository $repo): array {
 		$id   = (int) ($request->data['id'] ?? 0);
@@ -758,9 +823,11 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   list<mixed>  $rows
+	 * Нормализует строки схемы полей из данных формы.
 	 *
-	 * @return array<string, array<string, mixed>>
+	 * @param   array  $rows  Массив параметров.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function normalizeSchemaRows(array $rows): array {
 		$posted = [];
@@ -818,7 +885,14 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $row
+	 * Заполняет схему найденными путями после опроса.
+	 *
+	 * @param   RequestSchema  $schema   Параметр метода.
+	 * @param   int            $donorId  Целое число.
+	 * @param   array          $row      Массив параметров.
+	 * @param   int            $sort     Целое число.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private function fillSchema(RequestSchema $schema, int $donorId, array $row, int $sort): void {
 		$prefix = (string) $row['prefix'];
@@ -863,7 +937,13 @@ final class DonorHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   array<string, array<string, mixed>>  $posted
+	 * Причина запрета удаления схемы.
+	 *
+	 * @param   int     $donorId  Id донора.
+	 * @param   string  $prefix  Префикс путей.
+	 * @param   array   $posted
+	 *
+	 * @return ?string
 	 */
 	private function schemaDeleteBlock(int $donorId, string $prefix, array $posted): ?string {
 		foreach ($posted as $row) {
@@ -973,7 +1053,9 @@ final class DonorHandler implements AjaxHandlerInterface {
 	/**
 	 * Укороченный снимок ответа для окна черновика (с маскировкой тела).
 	 *
-	 * @return array{http_code:int,status:string,format:string,body:string,truncated:bool,error:?string}
+	 * @param   ProbeResult  $probe  Результат пробного опроса.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function probeResponsePreview(ProbeResult $probe): array {
 		// Сначала маска по полному телу (JSON-ключи), потом обрезка для окна.

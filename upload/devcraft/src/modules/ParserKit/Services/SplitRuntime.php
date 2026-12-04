@@ -10,7 +10,16 @@ namespace DevCraft\Modules\ParserKit\Services;
 final class SplitRuntime {
 
 	/**
-	 * @param   array<string, mixed>  $context
+	 * Делит строку по разделителю, берёт срез и склеивает куски с учётом типа поля.
+	 *
+	 * @param   mixed                 $value    Исходное значение (приводится к строке).
+	 * @param   string                $by       Разделитель; пустой → `,`.
+	 * @param   int                   $start    Индекс первого куска (с нуля).
+	 * @param   int|null              $end      Индекс последнего куска включительно; `null` — до конца.
+	 * @param   string|null           $as       Явный тип склейки (`text` / `date` / …); иначе из доп. поля.
+	 * @param   array<string, mixed>  $context  Контекст Twig (`_pk_target`, `_pk_xfields`).
+	 *
+	 * @return string Склеенный результат или пустая строка.
 	 */
 	public static function format(
 		mixed   $value,
@@ -74,7 +83,13 @@ final class SplitRuntime {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $xfields
+	 * Определяет тип склейки: явный `as` или тип доп. поля цели.
+	 *
+	 * @param   string|null           $as       Явный тип (`text` / `date` / `image` / `file`).
+	 * @param   string                $target   Цель карты (`title`, `xfields.name`, …).
+	 * @param   array<string, mixed>  $xfields  Описание доп. полей новости.
+	 *
+	 * @return string Один из: text, date, image, file.
 	 */
 	private static function resolveType(?string $as, string $target, array $xfields): string {
 		$as = $as !== NULL ? strtolower(trim($as)) : '';
@@ -95,7 +110,10 @@ final class SplitRuntime {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $xfields
+	 * Метаданные доп. поля для цели карты (или пустой массив).
+	 *
+	 * @param   string                $target   Цель карты.
+	 * @param   array<string, mixed>  $xfields  Описание доп. полей новости.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -107,7 +125,12 @@ final class SplitRuntime {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $meta
+	 * Разделитель склейки кусков: для файлов всегда `,`, иначе из настроек поля.
+	 *
+	 * @param   string  $type  Строковое значение.
+	 * @param   array   $meta  Массив параметров.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private static function joinSeparator(string $type, array $meta): string {
 		// Ingest всегда режет URL по запятой — склейка image/file только через «,».
@@ -149,7 +172,13 @@ final class SplitRuntime {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $meta
+	 * Приводит один кусок к типу (даты через формат поля).
+	 *
+	 * @param   string  $piece  Строковое значение.
+	 * @param   string  $type   Строковое значение.
+	 * @param   array   $meta   Массив параметров.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private static function coercePiece(string $piece, string $type, array $meta): string {
 		if ($type !== 'date') {
@@ -167,6 +196,13 @@ final class SplitRuntime {
 		return $formatted !== '' ? $formatted : $piece;
 	}
 
+	/**
+	 * Приводит значение Twig к строке (массивы — через flattenPrintedList).
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private static function stringify(mixed $value): string {
 		if (is_array($value)) {
 			return FieldMapper::flattenPrintedList($value);

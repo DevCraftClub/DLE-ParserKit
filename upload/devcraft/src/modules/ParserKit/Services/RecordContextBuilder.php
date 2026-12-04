@@ -17,11 +17,13 @@ final class RecordContextBuilder {
 	) {}
 
 	/**
-	 * @param   array<string, string>        $flatFields
-	 * @param   list<array<string, mixed>>   $schemaFields
-	 * @param   array<string, mixed>|null    $nestedData
+	 * Собирает HTTP-запрос по схеме донора.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array   $flatFields
+	 * @param   array   $schemaFields
+	 * @param   ?array  $nestedData
+	 *
+	 * @return array
 	 */
 	public function build(array $flatFields, array $schemaFields, ?array $nestedData = NULL): array {
 		if($nestedData !== NULL && $nestedData !== []) {
@@ -38,20 +40,24 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, string>       $flatFields
-	 * @param   list<array<string, mixed>>  $schemaFields
+	 * Дерево из плоского списка путей.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $flatFields
+	 * @param   array  $schemaFields
+	 *
+	 * @return array
 	 */
 	public function buildFromFlat(array $flatFields, array $schemaFields): array {
 		return $this->build($flatFields, $schemaFields);
 	}
 
 	/**
-	 * @param   array<string, mixed>        $nestedData
-	 * @param   list<array<string, mixed>>  $schemaFields
+	 * Контекст из вложенного дерева ответа.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $nestedData
+	 * @param   array  $schemaFields
+	 *
+	 * @return array
 	 */
 	public function buildFromNested(array $nestedData, array $schemaFields): array {
 		return $this->build([], $schemaFields, $nestedData);
@@ -162,7 +168,12 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, true>  $listPaths
+	 * Путь родительского списка.
+	 *
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   array   $listPaths
+	 *
+	 * @return ?string
 	 */
 	private function parentListPath(string $path, array $listPaths): ?string {
 		foreach(array_keys($listPaths) as $listPath) {
@@ -175,8 +186,13 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $tree
-	 * @param   array<string, true>   $listPaths
+	 * Значение под узлами списка.
+	 *
+	 * @param   array   $tree  Дерево ответа.
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   array   $listPaths
+	 *
+	 * @return mixed
 	 */
 	private function valueUnderLists(array $tree, string $path, array $listPaths): mixed {
 		$current = $tree;
@@ -208,6 +224,14 @@ final class RecordContextBuilder {
 		return $current;
 	}
 
+	/**
+	 * Возвращает демонстрационное скалярное значение для превью.
+	 *
+	 * @param   string  $type   Тип значения или поля.
+	 * @param   string  $label  Метка поля.
+	 *
+	 * @return mixed Значение типа mixed.
+	 */
 	private function demoScalar(string $type, string $label): mixed {
 		return match ($type) {
 			'int'      => 1,
@@ -220,10 +244,12 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, string>       $flatFields
-	 * @param   list<array<string, mixed>>  $schemaFields
+	 * Вложенное дерево из плоских путей.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $flatFields
+	 * @param   array  $schemaFields
+	 *
+	 * @return array
 	 */
 	private function buildTreeFromFlat(array $flatFields, array $schemaFields): array {
 		$typeMap = $this->typeMap($schemaFields);
@@ -242,14 +268,13 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $tree
-	 * @param   list<array<string, mixed>>  $schemaFields
+	 * Добавляет в дерево контекста алиасы полей схемы.
 	 *
-	 * @return array<string, mixed>
-	 */
-	/**
-	 * @param   list<array<string, mixed>>  $schemaFields
-	 * @param   array<string, true>         $listPaths
+	 * @param   array  $tree          Массив параметров.
+	 * @param   array  $schemaFields  Описание полей схемы.
+	 * @param   array  $listPaths     Массив параметров.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function withAliases(array $tree, array $schemaFields, array $listPaths = []): array {
 		$context = $tree;
@@ -288,9 +313,11 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $schemaFields
+	 * Множество путей списка.
 	 *
-	 * @return array<string, true>
+	 * @param   array  $schemaFields
+	 *
+	 * @return array
 	 */
 	private function listPathSet(array $schemaFields): array {
 		$set = [];
@@ -381,7 +408,12 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, true>  $listPaths
+	 * Есть ли во вложении список записей.
+	 *
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   array   $listPaths
+	 *
+	 * @return bool
 	 */
 	private function containsNestedList(string $path, array $listPaths): bool {
 		$prefix = $path . '.';
@@ -398,8 +430,10 @@ final class RecordContextBuilder {
 	/**
 	 * Узел списка в схеме — список объектов. Один объект оборачивается в список из одной строки.
 	 *
-	 * @param   array<string, mixed>  $tree
-	 * @param   array<string, true>   $listPaths
+	 * @param   array  &$tree     Массив параметров.
+	 * @param   array  $listPaths  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private function wrapAssocLists(array &$tree, array $listPaths): void {
 		$paths = array_keys($listPaths);
@@ -413,8 +447,12 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $node
-	 * @param   list<string>          $segments
+	 * Оборачивает ассоциативный узел по пути.
+	 *
+	 * @param   array  $&$node    Массив параметров.
+	 * @param   array  $segments  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private function wrapAssocAt(array &$node, array $segments): void {
 		if($segments === []) {
@@ -447,8 +485,13 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
-	 * @param   array<string, string>  $typeMap
+	 * Приводит вложенное значение к типу.
+	 *
+	 * @param   mixed   $data  Массив данных.
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   array   $typeMap
+	 *
+	 * @return mixed
 	 */
 	private function castNested(mixed $data, string $path, array $typeMap): mixed {
 		if(!is_array($data)) {
@@ -480,10 +523,13 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
-	 * @param   array<string, string>  $typeMap
+	 * Приводит объект к набору полей схемы.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array   $data  Массив данных.
+	 * @param   string  $path  Путь в дереве ответа.
+	 * @param   array   $typeMap
+	 *
+	 * @return array
 	 */
 	private function castNestedObject(array $data, string $path, array $typeMap): array {
 		$out = [];
@@ -501,9 +547,11 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $schemaFields
+	 * Карта типов полей.
 	 *
-	 * @return array<string, string>
+	 * @param   array  $schemaFields
+	 *
+	 * @return array
 	 */
 	private function typeMap(array $schemaFields): array {
 		$map = [];
@@ -526,11 +574,14 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $tree
-	 * @param   list<string>          $segments
-	 */
-	/**
-	 * @param   array<string, true>  $listPaths
+	 * Гарантирует наличие демо-значения по пути в дереве превью.
+	 *
+	 * @param   array   &$tree     Массив параметров.
+	 * @param   string  $path       Путь в данных.
+	 * @param   bool    $asList     Логический флаг.
+	 * @param   array   $listPaths  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private function ensureDemoPath(array &$tree, string $path, bool $asList, array $listPaths): void {
 		if($asList) {
@@ -568,7 +619,14 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, true>  $listPaths
+	 * Демо-значение поля для предпросмотра.
+	 *
+	 * @param   array   &$tree     Массив параметров.
+	 * @param   string  $path       Путь в данных.
+	 * @param   mixed   $value      Значение для преобразования.
+	 * @param   array   $listPaths  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	private function setDemoValue(array &$tree, string $path, mixed $value, array $listPaths): void {
 		$segments = explode('.', $path);
@@ -618,6 +676,15 @@ final class RecordContextBuilder {
 		}
 	}
 
+	/**
+	 * Записывает значение во вложенный массив по пути.
+	 *
+	 * @param   array  &$tree    Ассоциативный массив параметров.
+	 * @param   array  $segments  Список значений.
+	 * @param   mixed  $value     Значение для преобразования.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
 	private function setNested(array &$tree, array $segments, mixed $value): void {
 		if($segments === []) {
 			return;
@@ -643,8 +710,12 @@ final class RecordContextBuilder {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $tree
-	 * @param   list<string>          $segments
+	 * Значение по вложенному пути.
+	 *
+	 * @param   array  $tree  Дерево ответа.
+	 * @param   array  $segments
+	 *
+	 * @return mixed
 	 */
 	private function getNested(array $tree, array $segments): mixed {
 		$current = $tree;

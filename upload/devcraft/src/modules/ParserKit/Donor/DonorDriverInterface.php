@@ -19,7 +19,9 @@ interface DonorDriverInterface {
 	public function code(): string;
 
 	/**
-	 * @return array{name:string,title:string,version:string}
+	 * Возвращает имя, заголовок и версию драйвера донора.
+	 *
+	 * @return array{name:string,title:string,version:string} Метаданные драйвера.
 	 */
 	public function meta(): array;
 

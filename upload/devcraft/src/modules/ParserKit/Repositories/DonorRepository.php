@@ -16,6 +16,10 @@ final class DonorRepository extends AbstractRepository {
 
 	/**
 	 * Находит сущность по id.
+	 *
+	 * @param   int  $id  Идентификатор.
+	 *
+	 * @return ?Donor Значение типа Donor или null.
 	 */
 	public function findOneById(int $id): ?Donor {
 		/** @var Donor|null $entity */
@@ -26,6 +30,10 @@ final class DonorRepository extends AbstractRepository {
 
 	/**
 	 * Находит сущность по имени.
+	 *
+	 * @param   string  $name  Имя записи.
+	 *
+	 * @return ?Donor Значение типа Donor или null.
 	 */
 	public function findByName(string $name): ?Donor {
 		/** @var Donor|null $entity */
@@ -36,6 +44,11 @@ final class DonorRepository extends AbstractRepository {
 
 	/**
 	 * Проверяет, занято ли имя.
+	 *
+	 * @param   string  $name      Имя записи.
+	 * @param   ?int    $exceptId  Целое число.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function isNameTaken(string $name, ?int $exceptId = NULL): bool {
 		$select = $this->select()->where('name', $name);
@@ -48,7 +61,9 @@ final class DonorRepository extends AbstractRepository {
 	}
 
 	/**
-	 * @return list<Donor>
+	 * Активные доноры со схемой списка.
+	 *
+	 * @return array
 	 */
 	public function findActiveWithSchema(): array {
 		/** @var list<Donor> $all */
@@ -69,7 +84,9 @@ final class DonorRepository extends AbstractRepository {
 	}
 
 	/**
-	 * @return list<Donor>
+	 * Возвращает всех доноров в порядке сортировки списка.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function findAllOrdered(): array {
 		/** @var list<Donor> */
@@ -78,6 +95,10 @@ final class DonorRepository extends AbstractRepository {
 
 	/**
 	 * Удаляет сущность (и связанные записи при необходимости).
+	 *
+	 * @param   object  $entity  Сущность новости.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function deleteEntity(object $entity): bool {
 		if ($entity instanceof Donor) {

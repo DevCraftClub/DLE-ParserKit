@@ -12,21 +12,29 @@ use DevCraft\Core\Support\DleDataService;
 final class NewsFormFieldCatalog {
 
 	/**
-	 * @return list<array{value:string,label:string}>
+	 * Возвращает варианты поля поиска для формы заполнения.
+	 *
+	 * @return array Массив результата.
 	 */
 	public static function searchOptions(): array {
 		return self::withXfields(TRUE);
 	}
 
 	/**
-	 * @return list<array{value:string,label:string}>
+	 * Опции параметра для формы.
+	 *
+	 * @return array
 	 */
 	public static function paramOptions(): array {
 		return self::withXfields(FALSE);
 	}
 
 	/**
-	 * Публичный метод `normalizeSearchSource`.
+	 * Нормализует источник `{search}`.
+	 *
+	 * @param   ?string  $source  Код источника.
+	 *
+	 * @return string
 	 */
 	public static function normalizeSearchSource(?string $source): string {
 		$source = trim((string) $source);
@@ -35,21 +43,33 @@ final class NewsFormFieldCatalog {
 	}
 
 	/**
-	 * Публичный метод `isSearchSource`.
+	 * Источник — поисковая фраза.
+	 *
+	 * @param   string  $source  Код источника.
+	 *
+	 * @return bool
 	 */
 	public static function isSearchSource(string $source): bool {
 		return self::hasValue(self::searchOptions(), $source);
 	}
 
 	/**
-	 * Публичный метод `isParamSource`.
+	 * Источник — параметр запроса.
+	 *
+	 * @param   string  $source  Код источника.
+	 *
+	 * @return bool
 	 */
 	public static function isParamSource(string $source): bool {
 		return self::hasValue(self::paramOptions(), $source);
 	}
 
 	/**
-	 * Публичный метод `label`.
+	 * Подпись поля для UI.
+	 *
+	 * @param   string  $source  Код источника.
+	 *
+	 * @return string
 	 */
 	public static function label(string $source): string {
 		foreach (self::paramOptions() as $row) {
@@ -62,9 +82,11 @@ final class NewsFormFieldCatalog {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $row
+	 * Нормализует один параметр запроса.
 	 *
-	 * @return array{name:string,value:string,mode:string,source:string}|null
+	 * @param   array  $row  Строка данных.
+	 *
+	 * @return ?array
 	 */
 	public static function normalizeParam(array $row): ?array {
 		$name = trim((string) ($row['name'] ?? ''));
@@ -95,10 +117,13 @@ final class NewsFormFieldCatalog {
 	}
 
 	/**
-	 * @param   list<array<string, mixed>>  $params
-	 * @param   array<string, mixed>        $fields
+	 * Параметры, уходящие в HTTP-запрос.
 	 *
-	 * @return list<array{name:string,value:string}>
+	 * @param   array  $params
+	 * @param   array  $fields  Список полей.
+	 * @param   bool   $fromNews
+	 *
+	 * @return array
 	 */
 	public static function paramsForRequest(array $params, array $fields, bool $fromNews): array {
 		$out = [];
@@ -130,7 +155,12 @@ final class NewsFormFieldCatalog {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $fields
+	 * Значение из набора полей по пути.
+	 *
+	 * @param   string  $source  Код источника.
+	 * @param   array   $fields  Список полей.
+	 *
+	 * @return string
 	 */
 	public static function valueFromFields(string $source, array $fields): string {
 		if (!self::isParamSource($source)) {
@@ -150,7 +180,9 @@ final class NewsFormFieldCatalog {
 	}
 
 	/**
-	 * @return list<array{value:string,label:string}>
+	 * Встроенный фиксированный User-Agent.
+	 *
+	 * @return array
 	 */
 	private static function builtin(): array {
 		return [
@@ -165,7 +197,11 @@ final class NewsFormFieldCatalog {
 	}
 
 	/**
-	 * @return list<array{value:string,label:string}>
+	 * Контекст с подмешанными доп. полями.
+	 *
+	 * @param   bool  $textOnly
+	 *
+	 * @return array
 	 */
 	private static function withXfields(bool $textOnly): array {
 		$fields = self::builtin();
@@ -205,7 +241,12 @@ final class NewsFormFieldCatalog {
 	}
 
 	/**
-	 * @param   list<array{value:string,label:string}>  $options
+	 * Поле схемы содержит значение.
+	 *
+	 * @param   array   $options  Опции HTTP/опроса.
+	 * @param   string  $source  Код источника.
+	 *
+	 * @return bool
 	 */
 	private static function hasValue(array $options, string $source): bool {
 		foreach ($options as $row) {

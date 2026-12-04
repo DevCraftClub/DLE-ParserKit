@@ -11,6 +11,10 @@ final class UserAgentConfigHelper {
 
 	/**
 	 * Одно случайное непустое значение из multi/строки.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public static function pickOne(mixed $value): string {
 		if (is_array($value)) {
@@ -35,7 +39,12 @@ final class UserAgentConfigHelper {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
+	 * Дописывает суффикс UA из настроек, если включено.
+	 *
+	 * @param   string  $ua  Строка User-Agent.
+	 * @param   array   $config  Конфиг модуля или провайдера.
+	 *
+	 * @return string
 	 */
 	public static function applyDefaultSuffix(string $ua, array $config): string {
 		$ua = trim($ua);
@@ -58,10 +67,12 @@ final class UserAgentConfigHelper {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
-	 * @param   array<string, mixed>  $overrides
+	 * Параметры запроса к API Ninjas.
 	 *
-	 * @return array<string, string>
+	 * @param   array  $config  Конфиг модуля или провайдера.
+	 * @param   array  $overrides  Переопределения фильтров генерации.
+	 *
+	 * @return array
 	 */
 	public static function ninjasQuery(array $config, array $overrides = []): array {
 		$query = [];
@@ -86,10 +97,12 @@ final class UserAgentConfigHelper {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
-	 * @param   array<string, mixed>  $overrides
+	 * Параметры запроса к APILayer.
 	 *
-	 * @return array<string, string>
+	 * @param   array  $config  Конфиг модуля или провайдера.
+	 * @param   array  $overrides  Переопределения фильтров генерации.
+	 *
+	 * @return array
 	 */
 	public static function apilayerQuery(array $config, array $overrides = []): array {
 		$query = [];
@@ -156,11 +169,13 @@ final class UserAgentConfigHelper {
 	}
 
 	/**
-	 * @param   mixed                  $multi
-	 * @param   array<string, mixed>   $config
-	 * @param   array<string, string>  $legacyMap  value => config bool key
+	 * Список схем или legacy-совместимый вид.
 	 *
-	 * @return list<string>
+	 * @param   mixed  $multi
+	 * @param   array  $config  Конфиг модуля или провайдера.
+	 * @param   array  $legacyMap
+	 *
+	 * @return array
 	 */
 	private static function listOrLegacy(mixed $multi, array $config, array $legacyMap): array {
 		if (is_array($multi) && $multi !== []) {

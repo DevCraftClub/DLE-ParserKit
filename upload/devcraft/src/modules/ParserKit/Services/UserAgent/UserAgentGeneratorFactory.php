@@ -10,7 +10,11 @@ namespace DevCraft\Modules\ParserKit\Services\UserAgent;
 final class UserAgentGeneratorFactory {
 
 	/**
-	 * @param   array<string, mixed>  $config
+	 * Создаёт генератор User-Agent по настройкам модуля.
+	 *
+	 * @param   array  $config  Ассоциативный массив или список.
+	 *
+	 * @return UserAgentGeneratorInterface Значение типа UserAgentGeneratorInterface.
 	 */
 	public function make(array $config): UserAgentGeneratorInterface {
 		$provider = $this->resolveGenerateProvider($config);
@@ -28,7 +32,9 @@ final class UserAgentGeneratorFactory {
 	/**
 	 * Есть ли ключ у выбранного сервиса (без запасного).
 	 *
-	 * @param   array<string, mixed>  $config
+	 * @param   array  $config  Массив параметров.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function hasKey(array $config): bool {
 		$provider = (string) ($config['ua_provider'] ?? 'api_ninjas');
@@ -43,7 +49,9 @@ final class UserAgentGeneratorFactory {
 	/**
 	 * Можно ли сгенерировать строку через любой настроенный API-ключ.
 	 *
-	 * @param   array<string, mixed>  $config
+	 * @param   array  $config  Массив параметров.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function canGenerate(array $config): bool {
 		return $this->resolveGenerateProvider($config) !== NULL;
@@ -75,7 +83,11 @@ final class UserAgentGeneratorFactory {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
+	 * Код источника UA для провайдера.
+	 *
+	 * @param   array  $config  Конфиг модуля или провайдера.
+	 *
+	 * @return string
 	 */
 	public function providerToUaSource(array $config): string {
 		$provider = $this->resolveGenerateProvider($config) ?? (string) ($config['ua_provider'] ?? 'api_ninjas');
@@ -88,7 +100,12 @@ final class UserAgentGeneratorFactory {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $config
+	 * В конфиге задан ключ выбранного провайдера UA.
+	 *
+	 * @param   array   $config  Конфиг модуля или провайдера.
+	 * @param   string  $provider
+	 *
+	 * @return bool
 	 */
 	private function providerHasKey(array $config, string $provider): bool {
 		if ($provider === 'apilayer') {

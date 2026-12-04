@@ -16,8 +16,13 @@ use Twig\Node\Node;
 final class SplitNode extends Node {
 
 	/**
-	 * @param   array{value: AbstractExpression}  $nodes
-	 * @param   array{by:string,start:int,end:?int,as:?string}  $attributes
+	 * Создаёт узел Twig для тега split.
+	 *
+	 * @param   array  $nodes       Ассоциативный массив или список.
+	 * @param   array  $attributes  Ассоциативный массив или список.
+	 * @param   int    $lineno      Целое число.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function __construct(array $nodes, array $attributes, int $lineno) {
 		parent::__construct($nodes, $attributes, $lineno);
@@ -25,6 +30,10 @@ final class SplitNode extends Node {
 
 	/**
 	 * Компиляция узла Twig в PHP.
+	 *
+	 * @param   Compiler  $compiler  Параметр метода.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function compile(Compiler $compiler): void {
 		$compiler

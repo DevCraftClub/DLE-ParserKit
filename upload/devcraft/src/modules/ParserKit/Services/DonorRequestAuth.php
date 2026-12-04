@@ -54,7 +54,9 @@ final class DonorRequestAuth {
 	/**
 	 * Стабильный id способа входа (round-trip из формы / файла).
 	 *
-	 * @param   array<string, mixed>  $raw
+	 * @param   array  $raw  Сырые входные данные.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function stableMethodId(array $raw): string {
 		$id = $this->clean((string) ($raw['id'] ?? ''));
@@ -176,10 +178,12 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @param   list<string|mixed>  $base
-	 * @param   list<string>        $authHeaders  побеждают при совпадении имени
+	 * Сливает базовые и доп. заголовки без дублей имён.
 	 *
-	 * @return list<string>
+	 * @param   array  $base
+	 * @param   array  $authHeaders
+	 *
+	 * @return array
 	 */
 	private function mergeHeaders(array $base, array $authHeaders): array {
 		$byName = [];
@@ -208,9 +212,12 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $auth
+	 * Строит URL и заголовки по способу входа.
 	 *
-	 * @return array{url:string,headers:list<string>,oauth?:bool}
+	 * @param   array   $auth  Способ входа.
+	 * @param   string  $url  URL.
+	 *
+	 * @return array
 	 */
 	public function decorate(array $auth, string $url): array {
 		$auth = $this->openSecrets($this->normalize($auth));
@@ -251,9 +258,11 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $auth
+	 * Шифрует секретные поля способа входа.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $auth  Способ входа.
+	 *
+	 * @return array
 	 */
 	public function sealSecrets(array $auth): array {
 		foreach (ConfigExchange::SECRET_KEYS as $key) {
@@ -268,9 +277,11 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $auth
+	 * Расшифровывает секретные поля способа входа.
 	 *
-	 * @return array<string, mixed>
+	 * @param   array  $auth  Способ входа.
+	 *
+	 * @return array
 	 */
 	public function openSecrets(array $auth): array {
 		foreach (ConfigExchange::SECRET_KEYS as $key) {
@@ -285,7 +296,12 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @return array{url:string,headers:list<string>}
+	 * План Bearer-авторизации.
+	 *
+	 * @param   string  $url  URL.
+	 * @param   string  $token  Секрет или Bearer-токен.
+	 *
+	 * @return array
 	 */
 	private function bearer(string $url, string $token): array {
 		if($token === '') {
@@ -299,7 +315,13 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @return array{url:string,headers:list<string>}
+	 * План Basic-авторизации.
+	 *
+	 * @param   string  $url  URL.
+	 * @param   string  $username  Имя пользователя.
+	 * @param   string  $password  Пароль.
+	 *
+	 * @return array
 	 */
 	private function basic(string $url, string $username, string $password): array {
 		if($username === '') {
@@ -313,7 +335,13 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @return array{url:string,headers:list<string>}
+	 * План авторизации ключом в query-string.
+	 *
+	 * @param   string  $url  URL.
+	 * @param   string  $name  Имя.
+	 * @param   string  $value  Значение атрибута value.
+	 *
+	 * @return array
 	 */
 	private function query(string $url, string $name, string $value): array {
 		if($name === '' || !preg_match('/^[A-Za-z0-9_.-]+$/', $name)) {
@@ -331,7 +359,13 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @return array{url:string,headers:list<string>}
+	 * План авторизации своим заголовком.
+	 *
+	 * @param   string  $url  URL.
+	 * @param   string  $name  Имя.
+	 * @param   string  $value  Значение атрибута value.
+	 *
+	 * @return array
 	 */
 	private function header(string $url, string $name, string $value): array {
 		if($name === '' || !preg_match('/^[A-Za-z0-9-]+$/', $name)) {
@@ -349,9 +383,12 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @param   array{field_name:string}  $auth
+	 * План авторизации через поле в теле.
 	 *
-	 * @return array{url:string,headers:list<string>}
+	 * @param   string  $url  URL.
+	 * @param   array   $auth  Способ входа.
+	 *
+	 * @return array
 	 */
 	private function bodyPlan(string $url, array $auth): array {
 		if($auth['field_name'] === '') {
@@ -365,9 +402,12 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @param   array{token_url:string,client_id:string,client_secret:string}  $auth
+	 * План OAuth2 (URL + флаг обмена кода).
 	 *
-	 * @return array{url:string,headers:list<string>,oauth:bool}
+	 * @param   string  $url  URL.
+	 * @param   array   $auth  Способ входа.
+	 *
+	 * @return array
 	 */
 	private function oauthPlan(string $url, array $auth): array {
 		$this->assertTokenUrl($auth['token_url']);
@@ -384,8 +424,12 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @param   array{token_url:string,client_id:string,client_secret:string,scope:string}  $auth
-	 * @param   array<string, mixed>  $options
+	 * Получает OAuth2 access token.
+	 *
+	 * @param   array  $auth  Способ входа.
+	 * @param   array  $options  Опции HTTP/опроса.
+	 *
+	 * @return string
 	 */
 	private function fetchAccessToken(array $auth, array $options): string {
 		$fields = [
@@ -411,7 +455,13 @@ final class DonorRequestAuth {
 	}
 
 	/**
-	 * @return array{0:int,1:string}
+	 * POST form-urlencoded с лимитами ProbeService.
+	 *
+	 * @param   string  $url  URL.
+	 * @param   string  $body  Тело запроса или ответа.
+	 * @param   int     $timeout
+	 *
+	 * @return array
 	 */
 	private function postForm(string $url, string $body, int $timeout): array {
 		if(!function_exists('curl_init')) {
@@ -482,6 +532,13 @@ final class DonorRequestAuth {
 		return [$code, $buffer];
 	}
 
+	/**
+	 * Проверяет, что URL токена допустим (схема и хост).
+	 *
+	 * @param   string  $url  URL для проверки или запроса.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
 	private function assertTokenUrl(string $url): void {
 		$blocked = (new ProbeService())->urlBlockReason($url);
 
@@ -492,6 +549,15 @@ final class DonorRequestAuth {
 		}
 	}
 
+	/**
+	 * Добавляет пару ключ=значение к query-строке URL.
+	 *
+	 * @param   string  $url    URL для проверки или запроса.
+	 * @param   string  $name   Имя записи.
+	 * @param   string  $value  Значение для преобразования.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function appendQuery(string $url, string $name, string $value): string {
 		$hash = '';
 		$hashPos = strpos($url, '#');
@@ -507,6 +573,13 @@ final class DonorRequestAuth {
 		return $url . $joiner . $pair . $hash;
 	}
 
+	/**
+	 * Очищает строку от опасных и лишних символов.
+	 *
+	 * @param   string  $value  Значение для преобразования.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function clean(string $value): string {
 		return str_replace(["\r", "\n"], '', trim($value));
 	}

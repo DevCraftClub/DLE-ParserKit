@@ -16,6 +16,10 @@ final class BreakNode extends Node {
 
 	/**
 	 * Создаёт экземпляр.
+	 *
+	 * @param   int  $lineno  Целое число.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function __construct(int $lineno) {
 		parent::__construct([], [], $lineno);
@@ -23,6 +27,10 @@ final class BreakNode extends Node {
 
 	/**
 	 * Компиляция узла Twig в PHP.
+	 *
+	 * @param   Compiler  $compiler  Параметр метода.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function compile(Compiler $compiler): void {
 		$compiler

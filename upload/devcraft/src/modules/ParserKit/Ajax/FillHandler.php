@@ -23,6 +23,10 @@ final class FillHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Точка входа: разбор запроса и ответ.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ResponseInterface HTTP/JSON-ответ для AJAX.
 	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		$gateEvent = $this->sessionFillEvent($request);
@@ -162,6 +166,13 @@ final class FillHandler implements AjaxHandlerInterface {
 		return JsonResponse::fail(__('Ошибка'), __('Неизвестный метод'), 'bad_method', 400);
 	}
 
+	/**
+	 * Формирует безопасный текст ошибки для ответа заполнения.
+	 *
+	 * @param   \Throwable  $e  Параметр метода.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function publicFillError(\Throwable $e): string {
 		$msg = trim($e->getMessage());
 
@@ -206,7 +217,11 @@ final class FillHandler implements AjaxHandlerInterface {
 	}
 
 	/**
-	 * @param   string|null  $gateEvent  Уже разобранное событие из fill_gate
+	 * Проверяет, можно ли заполнять новость текущим пользователем.
+	 *
+	 * @param   ?string  $gateEvent  Строковое значение.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	private function canFillNews(?string $gateEvent): bool {
 		global $member_id, $user_group;
@@ -232,7 +247,10 @@ final class FillHandler implements AjaxHandlerInterface {
 
 	/**
 	 * Событие формы новости по fill_gate из сессии.
-	 * Только массив {event, user_id, exp}; строковый legacy отклоняется.
+	 *
+	 * @param   AjaxRequest  $request  AJAX-запрос.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	private function sessionFillEvent(AjaxRequest $request): ?string {
 		global $member_id;

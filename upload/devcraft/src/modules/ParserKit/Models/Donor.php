@@ -62,6 +62,8 @@ class Donor extends AbstractEntity {
 
 	/**
 	 * Создаёт экземпляр.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
@@ -100,7 +102,11 @@ class Donor extends AbstractEntity {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $pool
+	 * Заменяет набор способов входа донора.
+	 *
+	 * @param   array  $pool  Массив параметров.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function replaceAuthPool(array $pool): void {
 		$auth            = new DonorRequestAuth();
@@ -109,7 +115,9 @@ class Donor extends AbstractEntity {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * Первый включённый способ входа донора.
+	 *
+	 * @return array
 	 */
 	public function getAuth(): array {
 		foreach ($this->authPool()['methods'] as $method) {
@@ -122,7 +130,11 @@ class Donor extends AbstractEntity {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $auth
+	 * Заменяет единственный способ входа (legacy).
+	 *
+	 * @param   array  $auth  Данные авторизации.
+	 *
+	 * @return void Ничего не возвращает.
 	 */
 	public function setAuth(array $auth): void {
 		$this->replaceAuthPool($auth);
@@ -130,6 +142,10 @@ class Donor extends AbstractEntity {
 
 	/**
 	 * Схема запроса с данным префиксом.
+	 *
+	 * @param   string  $prefix  Префикс имени поля.
+	 *
+	 * @return ?RequestSchema Значение типа RequestSchema или null.
 	 */
 	public function schemaByPrefix(string $prefix): ?RequestSchema {
 		foreach ($this->requestSchemas as $schema) {
@@ -143,6 +159,8 @@ class Donor extends AbstractEntity {
 
 	/**
 	 * Есть ли схема списка (query).
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function hasSchema(): bool {
 		foreach ($this->requestSchemas as $schema) {
@@ -156,6 +174,8 @@ class Donor extends AbstractEntity {
 
 	/**
 	 * Есть ли схема карточки (single).
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function hasCardSchema(): bool {
 		return $this->schemaByPrefix(RequestSchema::PREFIX_SINGLE) !== NULL;
@@ -163,6 +183,10 @@ class Donor extends AbstractEntity {
 
 	/**
 	 * Значение колонки для списков и фильтров.
+	 *
+	 * @param   string  $name  Имя записи.
+	 *
+	 * @return mixed Значение типа mixed.
 	 */
 	public function getColumnVal(string $name): mixed {
 		return match ($name) {

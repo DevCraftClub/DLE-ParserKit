@@ -30,13 +30,17 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 	/**
 	 * Код драйвера донора.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public function code(): string {
 		return 'feed';
 	}
 
 	/**
-	 * Метаданные драйвера для UI.
+	 * Возвращает метаданные драйвера донора.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function meta(): array {
 		return [
@@ -48,13 +52,27 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 	/**
 	 * Опрос URL донора.
+	 *
+	 * @param   string  $url      URL для проверки или запроса.
+	 * @param   array   $options  Дополнительные опции.
+	 *
+	 * @return ProbeResult Значение типа ProbeResult.
 	 */
 	public function probe(string $url, array $options): ProbeResult {
 		return $this->probeService->fetch($url, $options);
 	}
 
 	/**
-	 * @param   list<string>  $terminalPaths
+	 * Обнаруживает пути полей в теле ответа.
+	 *
+	 * @param   ProbeResult  $probe  Результат опроса.
+	 * @param   ?string      $listNode
+	 * @param   array        $terminalPaths
+	 * @param   ?array       $previousFields
+	 * @param   string       $schemaMerge
+	 * @param   string       $pathPrefix
+	 *
+	 * @return SchemaSnapshot
 	 */
 	public function discoverSchema(
 		ProbeResult $probe,
@@ -175,7 +193,9 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	/**
 	 * Корень карточки: объект ответа, без узла списка.
 	 *
-	 * @return array<string, mixed>|null
+	 * @param   ProbeResult  $probe  Результат пробного опроса.
+	 *
+	 * @return ?array Значение типа array или null.
 	 */
 	public function cardRoot(ProbeResult $probe): ?array {
 		if (!$probe->isSuccess()) {
@@ -236,9 +256,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, string>  $flat
+	 * Добавляет префикс к плоским путям записи.
 	 *
-	 * @return array<string, string>
+	 * @param   array   $flat  Плоский словарь.
+	 * @param   string  $head
+	 *
+	 * @return array
 	 */
 	public function prefixFlat(array $flat, string $head): array {
 		$out = [];
@@ -253,7 +276,10 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	/**
 	 * Корень карточки с тем же префиксом, что у записи списка.
 	 *
-	 * @return array<string, mixed>|null
+	 * @param   ProbeResult  $probe     Результат пробного опроса.
+	 * @param   ?string      $listNode  Путь к списку записей.
+	 *
+	 * @return ?array Значение типа array или null.
 	 */
 	public function treeFromRoot(ProbeResult $probe, ?string $listNode = NULL): ?array {
 		if (!$probe->isSuccess()) {
@@ -282,16 +308,23 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $data
+	 * Плоский словарь путей из дерева записи.
 	 *
-	 * @return array<string, string>
+	 * @param   array  $data  Массив данных.
+	 *
+	 * @return array
 	 */
 	public function flattenRecord(array $data): array {
 		return $this->flatten($data);
 	}
 
 	/**
-	 * @return array<string, mixed>|null
+	 * Дерево первой записи списка.
+	 *
+	 * @param   ProbeResult  $probe  Результат опроса.
+	 * @param   ?string      $listNode
+	 *
+	 * @return ?array
 	 */
 	public function extractFirstItemTree(ProbeResult $probe, ?string $listNode = NULL): ?array {
 		$items = $this->extractItemTrees($probe, $listNode, 1);
@@ -302,7 +335,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	/**
 	 * Строки списка для примера. Не больше $maxItems.
 	 *
-	 * @return list<array<string, mixed>>
+	 * @param   ProbeResult  $probe     Результат пробного опроса.
+	 * @param   ?string      $listNode  Путь к списку записей.
+	 * @param   int          $maxItems  Максимум записей в выборке.
+	 *
+	 * @return array Массив результата.
 	 */
 	public function extractItemTrees(ProbeResult $probe, ?string $listNode = NULL, int $maxItems = 100): array {
 		if (!$probe->isSuccess()) {
@@ -381,6 +418,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 
 	/**
 	 * Карточка: корень ответа + префикс пути ключа (single / kp / …).
+	 *
+	 * @param   ProbeResult  $probe            Результат пробного опроса.
+	 * @param   string       $primaryKeyPath   Путь к первичному ключу.
+	 * @param   string       $primaryKeyValue  Значение первичного ключа.
+	 *
+	 * @return Record Значение типа Record.
 	 */
 	private function fetchCardRecord(ProbeResult $probe, string $primaryKeyPath, string $primaryKeyValue): Record {
 		$root = $this->cardRoot($probe);
@@ -399,6 +442,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		return new Record($primaryKeyValue, $fields);
 	}
 
+	/**
+	 * Возвращает первый сегмент пути.
+	 *
+	 * @param   string  $path  Путь в данных или файловой системе.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function pathHead(string $path): string {
 		$dot = strpos($path, '.');
 
@@ -406,9 +456,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>|null  $decoded
+	 * Разбирает сырое тело ответа (JSON/XML/…).
 	 *
-	 * @return array<string, mixed>
+	 * @param   string  $body  Тело запроса или ответа.
+	 * @param   string  $format  Формат тела.
+	 * @param   ?array  $decoded  Уже разобранный JSON.
+	 *
+	 * @return array
 	 */
 	private function parseBody(string $body, string $format, ?array $decoded = NULL): array {
 		return match ($format) {
@@ -418,9 +472,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>|null  $decoded
+	 * Разбирает JSON-тело.
 	 *
-	 * @return array<string, mixed>
+	 * @param   string  $body  Тело запроса или ответа.
+	 * @param   ?array  $decoded  Уже разобранный JSON.
+	 *
+	 * @return array
 	 */
 	private function parseJson(string $body, ?array $decoded = NULL): array {
 		if ($decoded === NULL) {
@@ -441,7 +498,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	private const int MAX_XML_NODES = 5000;
 
 	/**
-	 * @return array<string, mixed>
+	 * Разбирает XML-тело ответа в массив без сетевых сущностей.
+	 *
+	 * @param   string  $body  Тело ответа или запроса.
+	 *
+	 * @return array Массив результата.
 	 */
 	private function parseXml(string $body): array {
 		$prev  = libxml_use_internal_errors(TRUE);
@@ -460,6 +521,15 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		return ['__format' => 'xml', '__root' => $this->xmlToArray($xml, 0, $nodes)];
 	}
 
+	/**
+	 * Преобразует XML-узел в ассоциативный массив.
+	 *
+	 * @param   SimpleXMLElement  $xml      Параметр метода.
+	 * @param   int               $depth    Целое число.
+	 * @param   int               $&$nodes  Целое число.
+	 *
+	 * @return mixed Значение типа mixed.
+	 */
 	private function xmlToArray(SimpleXMLElement $xml, int $depth = 0, int &$nodes = 0): mixed {
 		if ($depth > self::MAX_XML_DEPTH || $nodes >= self::MAX_XML_NODES) {
 			return [];
@@ -511,9 +581,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $parsed
+	 * Кандидаты узла списка в ответе.
 	 *
-	 * @return list<string>
+	 * @param   array  $parsed
+	 *
+	 * @return array
 	 */
 	private function detectListNodeCandidates(array $parsed): array {
 		if (($parsed['__format'] ?? '') === 'json') {
@@ -537,7 +609,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @return list<string>
+	 * Кандидаты списков в JSON.
+	 *
+	 * @param   mixed  $root  Корень дерева.
+	 *
+	 * @return array
 	 */
 	private function jsonListCandidates(mixed $root): array {
 		if (!is_array($root)) {
@@ -564,9 +640,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $root
+	 * Обход ключей массива с ограничением глубины.
 	 *
-	 * @return list<string>
+	 * @param   array  $root  Корень дерева.
+	 * @param   int    $depth  Глубина вложенности.
+	 *
+	 * @return array
 	 */
 	private function scanArrayKeys(array $root, int $depth = 0): array {
 		if ($depth > 3) {
@@ -596,7 +675,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $parsed
+	 * Узел списка по умолчанию для ответа.
+	 *
+	 * @param   array  $parsed
+	 *
+	 * @return string
 	 */
 	private function defaultListNode(array $parsed): string {
 		$candidates = $this->detectListNodeCandidates($parsed);
@@ -611,9 +694,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $parsed
+	 * Извлекает элементы списка из разобранного тела.
 	 *
-	 * @return list<array<string, mixed>>
+	 * @param   array   $parsed
+	 * @param   string  $listNode
+	 * @param   int     $maxItems
+	 *
+	 * @return array
 	 */
 	private function extractItems(array $parsed, string $listNode, int $maxItems): array {
 		return iterator_to_array($this->eachListItem($parsed, $listNode, $maxItems), FALSE);
@@ -666,7 +753,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @return list<array<string, mixed>>
+	 * Извлекает элементы из JSON.
+	 *
+	 * @param   mixed   $root  Корень дерева.
+	 * @param   string  $listNode
+	 * @param   int     $maxItems
+	 *
+	 * @return array
 	 */
 	private function extractJsonItems(mixed $root, string $listNode, int $maxItems): array {
 		$out = [];
@@ -685,7 +778,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @return \Generator<int, array<string, mixed>>
+	 * Обходит элементы JSON-списка.
+	 *
+	 * @param   mixed   $root  Корень дерева.
+	 * @param   string  $listNode
+	 *
+	 * @return \Generator
 	 */
 	private function eachJsonItem(mixed $root, string $listNode): \Generator {
 		if (!is_array($root)) {
@@ -730,7 +828,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $root
+	 * Значение по пути в дереве.
+	 *
+	 * @param   array   $root  Корень дерева.
+	 * @param   string  $path  Путь в дереве ответа.
+	 *
+	 * @return mixed
 	 */
 	private function resolvePath(array $root, string $path): mixed {
 		if ($path === '') {
@@ -755,7 +858,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $root
+	 * Задан ли узел списка в схеме.
+	 *
+	 * @param   array   $root  Корень дерева.
+	 * @param   string  $node  Узел Twig или дерева.
+	 *
+	 * @return bool
 	 */
 	private function hasListNode(array $root, string $node): bool {
 		if (isset($root[$node])) {
@@ -778,9 +886,12 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $root
+	 * Итоговый путь узла списка.
 	 *
-	 * @return list<array<string, mixed>>
+	 * @param   array   $root  Корень дерева.
+	 * @param   string  $node  Узел Twig или дерева.
+	 *
+	 * @return array
 	 */
 	private function resolveListNode(array $root, string $node): array {
 		if (str_contains($node, '.')) {
@@ -869,7 +980,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<mixed>  $node
+	 * Узел — папка списка без собственного значения.
+	 *
+	 * @param   array  $node  Узел Twig или дерева.
+	 *
+	 * @return bool
 	 */
 	private function isListFolder(array $node): bool {
 		foreach ($node as $key => $value) {
@@ -886,9 +1001,11 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   array<mixed>  $node
+	 * Наборы полей карточки из ответа.
 	 *
-	 * @return array<string, list<array<string, mixed>>>
+	 * @param   array  $node  Узел Twig или дерева.
+	 *
+	 * @return array
 	 */
 	private function cardSets(array $node): array {
 		$sets = [];
@@ -918,6 +1035,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		return $sets;
 	}
 
+	/**
+	 * Строит имя записи каталога из сегмента пути.
+	 *
+	 * @param   string  $node  Узел XML или DOM.
+	 *
+	 * @return string Строковый результат.
+	 */
 	private function folderRecordName(string $node): string {
 		$base = $node;
 
@@ -1063,10 +1187,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   list<array<string, string>>  $maps
-	 * @param   array<string, string>        $sources
+	 * Карты листьев по префиксам схем.
 	 *
-	 * @return array{0:list<array<string, string>>,1:array<string, string>}
+	 * @param   array   $maps
+	 * @param   array   $sources
+	 * @param   string  $head
+	 *
+	 * @return array
 	 */
 	private function prefixLeafMaps(array $maps, array $sources, string $head): array {
 		$prefixedMaps = [];
@@ -1091,14 +1218,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 	}
 
 	/**
-	 * @param   list<mixed>  $list
+	 * Упорядочивает кандидатов пути списка: непустые сначала, корень в конце.
+	 *
+	 * @param   array  $candidates  Массив параметров.
+	 *
+	 * @return array Массив результата.
 	 */
 
-	/**
-	 * @param   list<string>  $candidates
-	 *
-	 * @return list<string>
-	 */
 	private function orderCandidates(array $candidates): array {
 		$candidates = array_values(array_unique($candidates));
 		$nonEmpty   = array_values(array_filter($candidates, static fn (string $c): bool => $c !== ''));
@@ -1107,6 +1233,13 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		return $hasRoot ? array_merge($nonEmpty, ['']) : $nonEmpty;
 	}
 
+	/**
+	 * Проверяет, что список состоит только из скаляров.
+	 *
+	 * @param   array  $list  Список значений.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function isScalarList(array $list): bool {
 		foreach ($list as $item) {
 			if (is_array($item)) {

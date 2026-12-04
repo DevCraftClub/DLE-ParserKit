@@ -33,13 +33,9 @@ final class FieldMapper {
 	private static ?array $postXfieldsMemo = null;
 
 	/**
-	 * Ошибка важнее пустого разбора. Файловый адрес не пишется сразу:
-	 * пустая форма ждёт загрузку, занятая другим значением — спор.
-	 */
-	/**
-	 * Описание доп. полей новости: файл уже кэшируется в Core; здесь — без повторного чтения в одном запросе.
+	 * Возвращает описание доп. полей новости один раз за запрос (с запасной копией при сбое).
 	 *
-	 * @return array<string, array<string, mixed>>
+	 * @return array Массив результата.
 	 */
 	public static function postXfieldsOnce(): array {
 		if (self::$postXfieldsMemo !== null) {
@@ -58,7 +54,14 @@ final class FieldMapper {
 	}
 
 	/**
-	 * Публичный метод `classify`.
+	 * Классифицирует результат заполнения поля (запись / спор / ошибка).
+	 *
+	 * @param   string   $current  Текущее значение в форме.
+	 * @param   string   $proposed  Предлагаемое значение.
+	 * @param   ?string  $error  Ошибка.
+	 * @param   bool     $remoteFile  Нужна ли загрузка удалённого файла.
+	 *
+	 * @return string
 	 */
 	public static function classify(string $current, string $proposed, ?string $error, bool $remoteFile): string {
 		if($error !== NULL && $error !== '') {
@@ -85,8 +88,14 @@ final class FieldMapper {
 	}
 
 	/**
-	 * @param   array<string, mixed>   $twigContext
-	 * @param   array<string, string>  $formSnapshot
+	 * Подставляет авторизацию в уже собранный адрес и опции.
+	 *
+	 * @param   FillTemplate  $template  Шаблон заполнения.
+	 * @param   array         $twigContext  Контекст для Twig.
+	 * @param   array         $formSnapshot  Снимок полей формы.
+	 * @param   bool          $confirmOverwrite  Подтверждена ли перезапись.
+	 *
+	 * @return NewsDraft
 	 */
 	public function apply(
 		FillTemplate $template,
@@ -164,8 +173,16 @@ final class FieldMapper {
 	}
 
 	/**
-	 * @param   array<string, string>        $flatFields
-	 * @param   list<array<string, mixed>>   $schemaFields
+	 * Накладывает запись донора на карту полей.
+	 *
+	 * @param   FillTemplate  $template  Шаблон заполнения.
+	 * @param   Record        $record
+	 * @param   array         $schemaFields
+	 * @param   array         $formSnapshot  Снимок полей формы.
+	 * @param   bool          $confirmOverwrite  Подтверждена ли перезапись.
+	 * @param   ?array        $nestedData
+	 *
+	 * @return NewsDraft
 	 */
 	public function applyRecord(
 		FillTemplate $template,
@@ -181,7 +198,12 @@ final class FieldMapper {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $xfields
+	 * Подпись цели карты для отчёта заполнения.
+	 *
+	 * @param   string  $target  Цель карты полей.
+	 * @param   array   $xfields  Описание доп. полей новости.
+	 *
+	 * @return string
 	 */
 	private function labelFor(string $target, array $xfields): string {
 		$known = [
@@ -218,10 +240,13 @@ final class FieldMapper {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $twigContext
-	 * @param   bool                  $prepare  true — прогнать stringsForTwig; false — контекст уже готов
+	 * Рендерит Twig-выражение карты поля.
 	 *
-	 * @return array{0:string,1:?string}
+	 * @param   string  $expr  Twig-выражение.
+	 * @param   array   $twigContext  Контекст для Twig.
+	 * @param   bool    $prepare
+	 *
+	 * @return array
 	 */
 	public function renderExpr(string $expr, array $twigContext, bool $prepare = true): array {
 		$expr = trim($expr);
@@ -252,7 +277,11 @@ final class FieldMapper {
 	/**
 	 * Текст новости — HTML по allowlist; обычные поля — без тегов.
 	 *
-	 * @param   array<string, mixed>  $xfields
+	 * @param   string  $target   Строковое значение.
+	 * @param   string  $value    Значение для преобразования.
+	 * @param   array   $xfields  Массив параметров.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function sanitizeProposed(string $target, string $value, array $xfields): string {
 		if($this->allowsHtml($target, $xfields)) {
@@ -269,7 +298,10 @@ final class FieldMapper {
 
 	/**
 	 * Пересобирает теги: чужие атрибуты (on*, formaction, style…) сбрасываются.
-	 * У &lt;a&gt; остаётся только проверенный href.
+	 *
+	 * @param   string  $html  Строковое значение.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function scrubHtmlAttributes(string $html): string {
 		return preg_replace_callback(
@@ -304,6 +336,10 @@ final class FieldMapper {
 
 	/**
 	 * Достаёт и проверяет href из сырой строки атрибутов тега.
+	 *
+	 * @param   string  $attrChunk  Строковое значение.
+	 *
+	 * @return ?string Значение типа string или null.
 	 */
 	private function extractSafeHref(string $attrChunk): ?string {
 		if(preg_match('/\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/iu', $attrChunk, $hm) !== 1) {
@@ -330,7 +366,12 @@ final class FieldMapper {
 	}
 
 	/**
-	 * @param   array<string, mixed>  $xfields
+	 * Разрешён ли HTML в целевом поле.
+	 *
+	 * @param   string  $target  Цель карты полей.
+	 * @param   array   $xfields  Описание доп. полей новости.
+	 *
+	 * @return bool
 	 */
 	private function allowsHtml(string $target, array $xfields): bool {
 		if(in_array($target, ['short_story', 'full_story', 'descr'], true)) {
@@ -354,6 +395,10 @@ final class FieldMapper {
 
 	/**
 	 * Имена с @, # или дефисом Twig не читает через точку. В разбор уходит скобка, текст выражения не меняется.
+	 *
+	 * @param   string  $expr  Строковое значение.
+	 *
+	 * @return string Строковый результат.
 	 */
 	private function quoteUnsafePathSegments(string $expr): string {
 		$length = strlen($expr);
@@ -443,6 +488,14 @@ final class FieldMapper {
 		return $out;
 	}
 
+	/**
+	 * Проверяет, допустим ли символ в пути JSON/XML.
+	 *
+	 * @param   string  $expr    Строковое значение.
+	 * @param   int     $offset  Целое число.
+	 *
+	 * @return bool true при успехе или выполнении условия, иначе false.
+	 */
 	private function isPathChar(string $expr, int $offset): bool {
 		if($offset < 0 || $offset >= strlen($expr)) {
 			return false;
@@ -452,6 +505,13 @@ final class FieldMapper {
 		return preg_match('/\G[\p{L}\p{N}_@#:\-]/u', $expr, $m, 0, $offset) === 1;
 	}
 
+	/**
+	 * Готовит словарь строк для подстановки в Twig.
+	 *
+	 * @param   mixed  $value  Значение для преобразования.
+	 *
+	 * @return mixed Значение типа mixed.
+	 */
 	private function stringsForTwig(mixed $value): mixed {
 		if($value instanceof \DateTimeInterface) {
 			return $value->format($value->format('H:i:s') === '00:00:00'? 'Y-m-d' : 'Y-m-d H:i:s');
@@ -472,8 +532,12 @@ final class FieldMapper {
 
 	/**
 	 * Twig |formatDate: разобрать строку даты и вывести в нужном виде.
-	 * Формат вывода по умолчанию — $config['timestamp_active'] (как у новостей DLE).
-	 * Второй аргумент — явный формат исходной строки (createFromFormat), если авторазбор не подходит.
+	 *
+	 * @param   mixed    $value       Значение для преобразования.
+	 * @param   ?string  $format      Строковое значение.
+	 * @param   ?string  $fromFormat  Строковое значение.
+	 *
+	 * @return string Строковый результат.
 	 */
 	public static function twigFormatDate(mixed $value, ?string $format = NULL, ?string $fromFormat = NULL): string {
 		if($value instanceof DateTimeInterface) {
@@ -517,7 +581,11 @@ final class FieldMapper {
 		return $dt->format($out);
 	}
 
-	/** Формат даты новостей DLE: $config['timestamp_active']. */
+	/**
+	 * Возвращает формат даты новостей DLE из конфигурации.
+	 *
+	 * @return string Строковый результат.
+	 */
 	public static function defaultDateFormat(): string {
 		global $config;
 
@@ -531,7 +599,11 @@ final class FieldMapper {
 	}
 
 	/**
-	 * Публичный метод `flattenPrintedList`.
+	 * Плоская строка из вложенного списка для вывода.
+	 *
+	 * @param   array  $value  Значение атрибута value.
+	 *
+	 * @return string
 	 */
 	public static function flattenPrintedList(array $value): string {
 		$parts = [];
@@ -553,6 +625,13 @@ final class FieldMapper {
 		return implode(', ', $parts);
 	}
 
+	/**
+	 * Создаёт и настраивает окружение Twig модуля.
+	 *
+	 * @param   ArrayLoader  $loader  Параметр метода.
+	 *
+	 * @return Environment Экземпляр Environment.
+	 */
 	private function twigEnvironment(ArrayLoader $loader): Environment {
 		if($this->twig === NULL) {
 			// Без автоэкранирования: описание донора часто с <br>/<p> для TinyMCE.
@@ -574,24 +653,39 @@ final class FieldMapper {
 			$twig->addTokenParser(new BreakTokenParser());
 			$twig->addFilter(new TwigFilter('formatDate', [self::class, 'twigFormatDate']));
 			$twig->addRuntimeLoader(new class implements RuntimeLoaderInterface {
-				/**
-				 * Публичный метод `load`.
-				 */
-				public function load(string $class): ?object {
+	/**
+	 * Загружает конфигурацию / данные.
+	 *
+	 * @param   string  $class
+	 *
+	 * @return ?object
+	 */
+	public function load(string $class): ?object {
 					if($class !== EscaperRuntime::class) {
 						return NULL;
 					}
 
 					return new class(new EscaperRuntime()) {
-						/**
-						 * Создаёт экземпляр.
-						 */
-						public function __construct(private readonly EscaperRuntime $inner) {}
+	/**
+	 * Создаёт экземпляр класса.
+	 *
+	 * @param   private readonly EscaperRuntime  $inner  Параметр метода.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
+	public function __construct(private readonly EscaperRuntime $inner) {}
 
-						/**
-						 * Публичный метод `escape`.
-						 */
-						public function escape(mixed $string, string $strategy = 'html', ?string $charset = NULL, bool $autoescape = false) {
+	/**
+	 * Экранирует строку для безопасного вывода.
+	 *
+	 * @param   mixed    $string      Параметр метода.
+	 * @param   string   $strategy    Строковое значение.
+	 * @param   ?string  $charset     Строковое значение.
+	 * @param   bool     $autoescape  Логический флаг.
+	 *
+	 * @return void Ничего не возвращает.
+	 */
+	public function escape(mixed $string, string $strategy = 'html', ?string $charset = NULL, bool $autoescape = false) {
 							if(is_array($string)) {
 								$string = FieldMapper::flattenPrintedList($string);
 							}
