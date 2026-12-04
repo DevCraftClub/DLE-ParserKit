@@ -106,4 +106,4 @@
 	<button type="button" class="button alert mt-2" id="parserkit-ua-delete-btn">{{ 'Удалить выбранные'|trans }}</button>
 </div>
 
-<script type="application/json" id="parserkit-ua-initial-json">{{ items|default([])|json_encode|raw }}</script>
+<script type="application/json" id="parserkit-ua-initial-json">{{ items|default([])|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }}</script>

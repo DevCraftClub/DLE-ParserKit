@@ -4491,9 +4491,8 @@
 		bindTemplateFieldWatchers();
 
 		function plainFieldText(html) {
-			var box = document.createElement('div');
-			box.innerHTML = html || '';
-			return String(box.textContent || '').replace(/\s+/g, ' ').trim();
+			var doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+			return String(doc.body.textContent || '').replace(/\s+/g, ' ').trim();
 		}
 
 		function searchFromDonor() {

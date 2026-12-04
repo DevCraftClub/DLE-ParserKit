@@ -235,9 +235,25 @@ final class ProbeService {
 		}
 	}
 
+	/** @var list<string> */
+	private const array EXTRA_BLOCKED_V4 = ['100.64.0.0/10', '192.0.0.0/24', '198.18.0.0/15'];
+
+	/** @var list<string> */
+	private const array EXTRA_BLOCKED_V6 = ['64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32', 'fec0::/10'];
+
 	private function isBlockedIp(string $ip): bool {
 		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-			return !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4|FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE);
+			if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4|FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE)) {
+				return TRUE;
+			}
+
+			foreach (self::EXTRA_BLOCKED_V4 as $cidr) {
+				if ($this->ipInCidr($ip, $cidr)) {
+					return TRUE;
+				}
+			}
+
+			return FALSE;
 		}
 
 		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
@@ -247,16 +263,88 @@ final class ProbeService {
 				return $this->isBlockedIp($mapped);
 			}
 
+			$embedded = $this->ipv4FromNat64Or6to4($ip);
+
+			if ($embedded !== NULL && $this->isBlockedIp($embedded)) {
+				return TRUE;
+			}
+
 			$lower = strtolower($ip);
 
 			if ($lower === '::1' || str_starts_with($lower, 'fc') || str_starts_with($lower, 'fd') || str_starts_with($lower, 'fe80')) {
 				return TRUE;
 			}
 
+			foreach (self::EXTRA_BLOCKED_V6 as $cidr) {
+				if ($this->ipInCidr($ip, $cidr)) {
+					return TRUE;
+				}
+			}
+
 			return !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6|FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE);
 		}
 
 		return TRUE;
+	}
+
+	/**
+	 * NAT64 / 6to4 → вложенный IPv4 или null.
+	 */
+	private function ipv4FromNat64Or6to4(string $ip): ?string {
+		$bin = @inet_pton(strtolower(trim($ip)));
+
+		if ($bin === false || strlen($bin) !== 16) {
+			return NULL;
+		}
+
+		// 2002::/16 — 6to4, IPv4 в байтах 2–5
+		if ($bin[0] === "\x20" && $bin[1] === "\x02") {
+			$v4 = ord($bin[2]) . '.' . ord($bin[3]) . '.' . ord($bin[4]) . '.' . ord($bin[5]);
+
+			return filter_var($v4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: NULL;
+		}
+
+		// 64:ff9b::/96 — NAT64, IPv4 в последних 4 байтах
+		if (substr($bin, 0, 12) === "\x00\x64\xff\x9b\x00\x00\x00\x00\x00\x00\x00\x00") {
+			$v4 = ord($bin[12]) . '.' . ord($bin[13]) . '.' . ord($bin[14]) . '.' . ord($bin[15]);
+
+			return filter_var($v4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: NULL;
+		}
+
+		return NULL;
+	}
+
+	private function ipInCidr(string $ip, string $cidr): bool {
+		[$subnet, $bits] = array_pad(explode('/', $cidr, 2), 2, '');
+		$bitsInt         = (int) $bits;
+		$ipBin           = @inet_pton($ip);
+		$netBin          = @inet_pton($subnet);
+
+		if ($ipBin === false || $netBin === false || strlen($ipBin) !== strlen($netBin) || $bitsInt < 0) {
+			return FALSE;
+		}
+
+		$len = strlen($ipBin);
+		$max = $len * 8;
+
+		if ($bitsInt > $max) {
+			return FALSE;
+		}
+
+		$bytes = intdiv($bitsInt, 8);
+		$rem   = $bitsInt % 8;
+
+		if ($bytes > 0 && substr($ipBin, 0, $bytes) !== substr($netBin, 0, $bytes)) {
+			return FALSE;
+		}
+
+		if ($rem === 0) {
+			return TRUE;
+		}
+
+		$mask = (~((1 << (8 - $rem)) - 1)) & 0xff;
+
+		return (ord($ipBin[$bytes]) & $mask) === (ord($netBin[$bytes]) & $mask);
 	}
 
 	/**

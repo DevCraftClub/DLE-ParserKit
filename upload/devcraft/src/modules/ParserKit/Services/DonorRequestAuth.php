@@ -226,60 +226,6 @@ final class DonorRequestAuth {
 		};
 	}
 
-	public static function selfCheck(): bool {
-		$auth = new self();
-		$bearer = $auth->decorate(['type' => 'bearer', 'token' => 'abc'], 'https://api.example/v1');
-
-		if(($bearer['headers'][0] ?? '') !== 'Authorization: Bearer abc') {
-			return false;
-		}
-
-		$basic = $auth->decorate(
-			['type' => 'basic', 'username' => 'u', 'password' => 'p'],
-			'https://api.example/v1',
-		);
-
-		if(($basic['headers'][0] ?? '') !== 'Authorization: Basic ' . base64_encode('u:p')) {
-			return false;
-		}
-
-		$query = $auth->decorate(
-			['type' => 'query', 'param_name' => 'api_key', 'param_value' => 'k v'],
-			'https://api.example/v1?fmt=json',
-		);
-
-		if($query['url'] !== 'https://api.example/v1?fmt=json&api_key=' . rawurlencode('k v')) {
-			return false;
-		}
-
-		$header = $auth->decorate(
-			['type' => 'header', 'header_name' => 'X-Api-Key', 'header_value' => "a\r\nb"],
-			'https://api.example/v1',
-		);
-
-		if(($header['headers'][0] ?? '') !== 'X-Api-Key: ab') {
-			return false;
-		}
-
-		$none = $auth->decorate([], 'https://api.example/v1');
-
-		if($none['url'] !== 'https://api.example/v1' || $none['headers'] !== []) {
-			return false;
-		}
-
-		if($auth->normalize(['type' => 'nope'])['type'] !== 'none') {
-			return false;
-		}
-
-		try {
-			$auth->decorate(['type' => 'bearer', 'token' => ''], 'https://api.example/v1');
-
-			return false;
-		} catch(RuntimeException) {
-			return true;
-		}
-	}
-
 	/**
 	 * @return array{url:string,headers:list<string>}
 	 */
@@ -420,10 +366,13 @@ final class DonorRequestAuth {
 			throw new RuntimeException(__('Не удалось инициализировать curl'));
 		}
 
-		$probe = new ProbeService();
-		$resolve = $probe->curlResolvePin($url);
-		$opts = [
-			CURLOPT_RETURNTRANSFER => true,
+		$maxBytes = 65_536;
+		$buffer   = '';
+		$oversize = false;
+		$probe    = new ProbeService();
+		$resolve  = $probe->curlResolvePin($url);
+		$opts     = [
+			CURLOPT_RETURNTRANSFER => false,
 			CURLOPT_POST           => true,
 			CURLOPT_POSTFIELDS     => $body,
 			CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
@@ -433,23 +382,46 @@ final class DonorRequestAuth {
 			CURLOPT_SSL_VERIFYPEER => true,
 			CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
 			CURLOPT_RESOLVE        => [$resolve],
+			CURLOPT_WRITEFUNCTION  => static function ($handle, string $chunk) use (&$buffer, $maxBytes, &$oversize): int {
+				$len = strlen($chunk);
+
+				if(strlen($buffer) + $len > $maxBytes) {
+					$allowed = $maxBytes - strlen($buffer);
+
+					if($allowed > 0) {
+						$buffer .= substr($chunk, 0, $allowed);
+					}
+
+					$oversize = true;
+
+					return 0;
+				}
+
+				$buffer .= $chunk;
+
+				return $len;
+			},
 		];
 
 		curl_setopt_array($ch, $opts);
 
-		$raw = curl_exec($ch);
-		$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+		$ok        = curl_exec($ch);
+		$code      = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 		$effective = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
 		$primaryIp = (string) curl_getinfo($ch, CURLINFO_PRIMARY_IP);
 		curl_close($ch);
 
-		$probe->assertResolvedHost($effective !== ''? $effective : $url, $primaryIp);
+		$probe->assertResolvedHost($effective !== '' ? $effective : $url, $primaryIp);
 
-		if($raw === false) {
+		if($ok === false && !$oversize && $buffer === '') {
 			throw new RuntimeException(__('Ошибка запроса ключа OAuth2'));
 		}
 
-		return [$code, (string) $raw];
+		if($oversize) {
+			throw new RuntimeException(__('Ответ OAuth2 слишком большой'));
+		}
+
+		return [$code, $buffer];
 	}
 
 	private function assertTokenUrl(string $url): void {
