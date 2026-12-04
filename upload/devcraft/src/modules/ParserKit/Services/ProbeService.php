@@ -20,23 +20,23 @@ final class ProbeService {
 	public function fetch(string $url, array $options): ProbeResult {
 		$blocked = $this->urlBlockReason($url);
 
-		if($blocked !== NULL) {
+		if ($blocked !== NULL) {
 			return new ProbeResult(
 				status: 'error',
 				error : $blocked,
 			);
 		}
 
-		$timeout   = max(1, (int) ($options['timeout_sec'] ?? 30));
-		$maxBytes  = max(1024, (int) ($options['max_bytes'] ?? 2097152));
+		$timeout   = max(1, min(60, (int) ($options['timeout_sec'] ?? 30)));
+		$maxBytes  = max(1024, min(16_777_216, (int) ($options['max_bytes'] ?? 2_097_152)));
 		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/210.1.0'));
-		$started   = hrtime(true);
+		$started   = hrtime(TRUE);
 
 		try {
-			$body = $this->download($url, $timeout, $maxBytes, $userAgent, $options);
-			$elapsed = (int) round((hrtime(true) - $started) / 1_000_000);
+			$body    = $this->download($url, $timeout, $maxBytes, $userAgent, $options);
+			$elapsed = (int) round((hrtime(TRUE) - $started) / 1_000_000);
 
-			if($body === '') {
+			if ($body === '') {
 				return new ProbeResult(
 					status    : 'error',
 					error     : __('Пустой ответ сервера'),
@@ -47,7 +47,7 @@ final class ProbeService {
 			[$format, $decoded] = $this->inspectBody($body);
 			$rpcError = $this->jsonRpcErrorMessage($decoded);
 
-			if($rpcError !== NULL) {
+			if ($rpcError !== NULL) {
 				return new ProbeResult(
 					status    : 'error',
 					format    : 'json',
@@ -65,8 +65,8 @@ final class ProbeService {
 				elapsed_ms: $elapsed,
 				decoded   : $decoded,
 			);
-		} catch(\Throwable $e) {
-			$elapsed = (int) round((hrtime(true) - $started) / 1_000_000);
+		} catch (\Throwable $e) {
+			$elapsed = (int) round((hrtime(TRUE) - $started) / 1_000_000);
 
 			return new ProbeResult(
 				status    : 'error',
@@ -83,13 +83,13 @@ final class ProbeService {
 	public function publicError(\Throwable $e): string {
 		$code = (int) $e->getCode();
 
-		if($code >= 400 && $code < 600) {
+		if ($code >= 400 && $code < 600) {
 			return __('Сервер ответил ошибкой. Код: ') . $code;
 		}
 
 		$msg = trim($e->getMessage());
 
-		if($msg === '') {
+		if ($msg === '') {
 			return __('Запрос не выполнен');
 		}
 
@@ -106,22 +106,22 @@ final class ProbeService {
 			__('Нужен curl для безопасных запросов к донору'),
 		];
 
-		foreach($known as $needle) {
-			if($msg === $needle || str_starts_with($msg, $needle)) {
+		foreach ($known as $needle) {
+			if ($msg === $needle || str_starts_with($msg, $needle)) {
 				return $this->clip($msg);
 			}
 		}
 
 		// Без куска тела ответа / текста RPC — только общая фраза (+ код, если есть).
-		if(str_starts_with($msg, __('Сервер ответил ошибкой'))) {
-			if(preg_match('/Код:\s*(\d+)/u', $msg, $match) === 1) {
+		if (str_starts_with($msg, __('Сервер ответил ошибкой'))) {
+			if (preg_match('/Код:\s*(\d+)/u', $msg, $match) === 1) {
 				return __('Сервер ответил ошибкой. Код: ') . $match[1];
 			}
 
 			return __('Сервер ответил ошибкой');
 		}
 
-		if(str_starts_with($msg, __('Удалённый API вернул ошибку'))) {
+		if (str_starts_with($msg, __('Удалённый API вернул ошибку'))) {
 			return __('Удалённый API вернул ошибку');
 		}
 
@@ -129,51 +129,51 @@ final class ProbeService {
 	}
 
 	private function isValidUrl(string $url): bool {
-		if(!filter_var($url, FILTER_VALIDATE_URL)) {
-			return false;
+		if (!filter_var($url, FILTER_VALIDATE_URL)) {
+			return FALSE;
 		}
 
 		$scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
 
-		return in_array($scheme, ['http', 'https'], true);
+		return in_array($scheme, ['http', 'https'], TRUE);
 	}
 
 	/**
 	 * NULL — адрес допустим; иначе короткий текст ошибки.
 	 */
 	public function urlBlockReason(string $url): ?string {
-		if(!$this->isValidUrl($url)) {
+		if (!$this->isValidUrl($url)) {
 			return __('URL должен быть абсолютным http(s)');
 		}
 
 		$host = $this->normalizeHost((string) parse_url($url, PHP_URL_HOST));
 
-		if($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local')) {
+		if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local')) {
 			return __('Адрес указывает на закрытую сеть');
 		}
 
-		if(filter_var($host, FILTER_VALIDATE_IP)) {
-			return $this->isBlockedIp($host)? __('Адрес указывает на закрытую сеть') : NULL;
+		if (filter_var($host, FILTER_VALIDATE_IP)) {
+			return $this->isBlockedIp($host) ? __('Адрес указывает на закрытую сеть') : NULL;
 		}
 
 		$records = $this->dnsRecords($host);
 
 		// Пустой/сбойный DNS не блокируем здесь — итоговый IP после запроса (assertResolvedHost).
-		if($records === NULL || $records === []) {
+		if ($records === NULL || $records === []) {
 			return NULL;
 		}
 
 		// Блокируем только если нет ни одного публичного IP (AAAA ::ffff:… не должна рушить A).
-		$hasPublic = false;
+		$hasPublic = FALSE;
 
-		foreach($records as $ip) {
-			if(!$this->isBlockedIp($ip)) {
-				$hasPublic = true;
+		foreach ($records as $ip) {
+			if (!$this->isBlockedIp($ip)) {
+				$hasPublic = TRUE;
 				break;
 			}
 		}
 
-		return $hasPublic? NULL : __('Адрес указывает на закрытую сеть');
+		return $hasPublic ? NULL : __('Адрес указывает на закрытую сеть');
 	}
 
 	/**
@@ -182,15 +182,15 @@ final class ProbeService {
 	private function dnsRecords(string $host): ?array {
 		$key = strtolower($host);
 
-		if(array_key_exists($key, $this->dnsCache)) {
+		if (array_key_exists($key, $this->dnsCache)) {
 			return $this->dnsCache[$key];
 		}
 
-		$failed = false;
-		set_error_handler(static function() use (&$failed): bool {
-			$failed = true;
+		$failed = FALSE;
+		set_error_handler(static function () use (&$failed): bool {
+			$failed = TRUE;
 
-			return true;
+			return TRUE;
 		});
 
 		try {
@@ -199,20 +199,20 @@ final class ProbeService {
 			restore_error_handler();
 		}
 
-		if($failed || $records === false) {
+		if ($failed || $records === FALSE) {
 			return $this->dnsCache[$key] = NULL;
 		}
 
-		if(!is_array($records)) {
+		if (!is_array($records)) {
 			return $this->dnsCache[$key] = [];
 		}
 
 		$out = [];
 
-		foreach($records as $row) {
+		foreach ($records as $row) {
 			$ip = (string) ($row['ip'] ?? $row['ipv6'] ?? '');
 
-			if($ip !== '') {
+			if ($ip !== '') {
 				$out[] = $ip;
 			}
 		}
@@ -226,37 +226,37 @@ final class ProbeService {
 	public function assertResolvedHost(string $url, string $primaryIp = ''): void {
 		$blocked = $this->urlBlockReason($url);
 
-		if($blocked !== NULL) {
+		if ($blocked !== NULL) {
 			throw new \RuntimeException($blocked);
 		}
 
-		if($primaryIp !== '' && $this->isBlockedIp($primaryIp)) {
+		if ($primaryIp !== '' && $this->isBlockedIp($primaryIp)) {
 			throw new \RuntimeException(__('Адрес указывает на закрытую сеть'));
 		}
 	}
 
 	private function isBlockedIp(string $ip): bool {
-		if(filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-			return !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+			return !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4|FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE);
 		}
 
-		if(filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
 			$mapped = $this->ipv4FromMapped($ip);
 
-			if($mapped !== NULL) {
+			if ($mapped !== NULL) {
 				return $this->isBlockedIp($mapped);
 			}
 
 			$lower = strtolower($ip);
 
-			if($lower === '::1' || str_starts_with($lower, 'fc') || str_starts_with($lower, 'fd') || str_starts_with($lower, 'fe80')) {
-				return true;
+			if ($lower === '::1' || str_starts_with($lower, 'fc') || str_starts_with($lower, 'fd') || str_starts_with($lower, 'fe80')) {
+				return TRUE;
 			}
 
-			return !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+			return !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6|FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE);
 		}
 
-		return true;
+		return TRUE;
 	}
 
 	/**
@@ -265,16 +265,16 @@ final class ProbeService {
 	private function ipv4FromMapped(string $ip): ?string {
 		$lower = strtolower(trim($ip));
 
-		if(preg_match('/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/', $lower, $m) === 1) {
-			return filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)?: NULL;
+		if (preg_match('/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/', $lower, $m) === 1) {
+			return filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? : NULL;
 		}
 
-		if(preg_match('/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/', $lower, $m) === 1) {
+		if (preg_match('/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/', $lower, $m) === 1) {
 			$hi = hexdec($m[1]);
 			$lo = hexdec($m[2]);
-			$v4 = (($hi >> 8) & 0xff) . '.' . ($hi & 0xff) . '.' . (($lo >> 8) & 0xff) . '.' . ($lo & 0xff);
+			$v4 = (($hi >> 8)&0xff) . '.' . ($hi&0xff) . '.' . (($lo >> 8)&0xff) . '.' . ($lo&0xff);
 
-			return filter_var($v4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)?: NULL;
+			return filter_var($v4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? : NULL;
 		}
 
 		return NULL;
@@ -286,16 +286,16 @@ final class ProbeService {
 	public function fetchBody(string $url, array $options): string {
 		$blocked = $this->urlBlockReason($url);
 
-		if($blocked !== NULL) {
+		if ($blocked !== NULL) {
 			throw new \RuntimeException($blocked);
 		}
 
-		$timeout   = max(1, (int) ($options['timeout_sec'] ?? 30));
-		$maxBytes  = max(1024, (int) ($options['max_bytes'] ?? 2097152));
+		$timeout   = max(1, min(60, (int) ($options['timeout_sec'] ?? 30)));
+		$maxBytes  = max(1024, min(16_777_216, (int) ($options['max_bytes'] ?? 2_097_152)));
 		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/210.1.0'));
-		$body      = $this->download($url, $timeout, $maxBytes, $userAgent, $options, true);
+		$body      = $this->download($url, $timeout, $maxBytes, $userAgent, $options, TRUE);
 
-		if($body === '') {
+		if ($body === '') {
 			throw new \RuntimeException(__('Пустой ответ сервера'));
 		}
 
@@ -305,17 +305,17 @@ final class ProbeService {
 	/**
 	 * @param   array<string, mixed>  $options
 	 */
-	private function download(string $url, int $timeout, int $maxBytes, string $userAgent, array $options, bool $rejectOversize = false): string {
+	private function download(string $url, int $timeout, int $maxBytes, string $userAgent, array $options, bool $rejectOversize = FALSE): string {
 		$method = strtoupper(trim((string) ($options['http_method'] ?? 'GET')));
 
-		if(!in_array($method, ['GET', 'POST'], true)) {
+		if (!in_array($method, ['GET', 'POST'], TRUE)) {
 			$method = 'GET';
 		}
 
-		$body = $method === 'POST' && is_string($options['request_body'] ?? NULL)? $options['request_body'] : NULL;
+		$body    = $method === 'POST' && is_string($options['request_body'] ?? NULL) ? $options['request_body'] : NULL;
 		$headers = $this->headerLines($options, $method, $body);
 
-		if(!function_exists('curl_init')) {
+		if (!function_exists('curl_init')) {
 			throw new \RuntimeException(__('Нужен curl для безопасных запросов к донору'));
 		}
 
@@ -328,25 +328,25 @@ final class ProbeService {
 	 * @return list<string>
 	 */
 	private function headerLines(array $options, string $method = 'GET', ?string $body = NULL): array {
-		$out = [];
-		$hasContentType = false;
+		$out            = [];
+		$hasContentType = FALSE;
 
-		foreach((array) ($options['http_headers'] ?? []) as $line) {
+		foreach ((array) ($options['http_headers'] ?? []) as $line) {
 			$line = str_replace(["\r", "\n"], '', trim((string) $line));
 
-			if($line === '') {
+			if ($line === '') {
 				continue;
 			}
 
-			if(stripos($line, 'Content-Type:') === 0) {
-				$hasContentType = true;
+			if (stripos($line, 'Content-Type:') === 0) {
+				$hasContentType = TRUE;
 			}
 
 			$out[] = $line;
 		}
 
 		// POST без Content-Type: JSON-тело (в т.ч. скаляр) → application/json.
-		if($method === 'POST' && $body !== NULL && $body !== '' && !$hasContentType) {
+		if ($method === 'POST' && $body !== NULL && $body !== '' && !$hasContentType) {
 			$out[] = $this->looksLikeJson($body)
 				? 'Content-Type: application/json'
 				: 'Content-Type: application/x-www-form-urlencoded';
@@ -356,7 +356,7 @@ final class ProbeService {
 	}
 
 	private function looksLikeJson(string $body): bool {
-		if(function_exists('json_validate')) {
+		if (function_exists('json_validate')) {
 			return json_validate($body);
 		}
 
@@ -373,26 +373,26 @@ final class ProbeService {
 	private function inspectBody(string $body): array {
 		$trim = ltrim($body);
 
-		if($trim === '') {
+		if ($trim === '') {
 			return ['unknown', NULL];
 		}
 
-		if($trim[0] === '{' || $trim[0] === '[') {
-			$decoded = json_decode($trim, true);
+		if ($trim[0] === '{' || $trim[0] === '[') {
+			$decoded = json_decode($trim, TRUE);
 
-			if(json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+			if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
 				return ['json', $decoded];
 			}
 
 			return ['unknown', NULL];
 		}
 
-		if(str_starts_with($trim, '<')) {
-			if(stripos($trim, '<feed') !== false) {
+		if (str_starts_with($trim, '<')) {
+			if (stripos($trim, '<feed') !== FALSE) {
 				return ['atom', NULL];
 			}
 
-			if(stripos($trim, '<rss') !== false) {
+			if (stripos($trim, '<rss') !== FALSE) {
 				return ['rss', NULL];
 			}
 
@@ -408,25 +408,25 @@ final class ProbeService {
 	 * @param   array<string, mixed>|null  $decoded
 	 */
 	private function jsonRpcErrorMessage(?array $decoded): ?string {
-		if(!is_array($decoded) || !array_key_exists('jsonrpc', $decoded)) {
+		if (!is_array($decoded) || !array_key_exists('jsonrpc', $decoded)) {
 			return NULL;
 		}
 
 		$error = $decoded['error'] ?? NULL;
 
-		if(!is_array($error)) {
+		if (!is_array($error)) {
 			return NULL;
 		}
 
 		$message = $error['message'] ?? NULL;
-		$code = $error['code'] ?? NULL;
-		$parts = [__('Удалённый API вернул ошибку')];
+		$code    = $error['code'] ?? NULL;
+		$parts   = [__('Удалённый API вернул ошибку')];
 
-		if(is_string($message) && trim($message) !== '') {
+		if (is_string($message) && trim($message) !== '') {
 			$parts[] = $this->clip(trim($message));
 		}
 
-		if(is_int($code) || (is_string($code) && $code !== '')) {
+		if (is_int($code) || (is_string($code) && $code !== '')) {
 			$parts[] = '(' . $code . ')';
 		}
 
@@ -442,7 +442,7 @@ final class ProbeService {
 	private function normalizeHost(string $host): string {
 		$host = strtolower(trim($host));
 
-		if(str_starts_with($host, '[') && str_ends_with($host, ']')) {
+		if (str_starts_with($host, '[') && str_ends_with($host, ']')) {
 			$host = substr($host, 1, -1);
 		}
 
@@ -452,21 +452,21 @@ final class ProbeService {
 	public function curlResolvePin(string $url): string {
 		$parts = parse_url($url);
 
-		if(!is_array($parts)) {
+		if (!is_array($parts)) {
 			throw new \RuntimeException(__('URL должен быть абсолютным http(s)'));
 		}
 
-		$host = $this->normalizeHost((string) ($parts['host'] ?? ''));
+		$host   = $this->normalizeHost((string) ($parts['host'] ?? ''));
 		$scheme = strtolower((string) ($parts['scheme'] ?? ''));
 
-		if($host === '' || !in_array($scheme, ['http', 'https'], true)) {
+		if ($host === '' || !in_array($scheme, ['http', 'https'], TRUE)) {
 			throw new \RuntimeException(__('URL должен быть абсолютным http(s)'));
 		}
 
-		$port = (int) ($parts['port'] ?? ($scheme === 'https'? 443 : 80));
+		$port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
 
-		if(filter_var($host, FILTER_VALIDATE_IP)) {
-			if($this->isBlockedIp($host)) {
+		if (filter_var($host, FILTER_VALIDATE_IP)) {
+			if ($this->isBlockedIp($host)) {
 				throw new \RuntimeException(__('Адрес указывает на закрытую сеть'));
 			}
 
@@ -474,30 +474,30 @@ final class ProbeService {
 		} else {
 			$records = $this->dnsRecords($host);
 
-			if($records === NULL || $records === []) {
+			if ($records === NULL || $records === []) {
 				$fallback = gethostbynamel($host);
-				$records  = is_array($fallback)? $fallback : [];
+				$records  = is_array($fallback) ? $fallback : [];
 			}
 
 			$ip = NULL;
 
-			foreach($records as $candidate) {
+			foreach ($records as $candidate) {
 				$candidate = (string) $candidate;
 
-				if($candidate !== '' && !$this->isBlockedIp($candidate)) {
+				if ($candidate !== '' && !$this->isBlockedIp($candidate)) {
 					$ip = $candidate;
 
 					break;
 				}
 			}
 
-			if($ip === NULL) {
+			if ($ip === NULL) {
 				throw new \RuntimeException(__('Адрес указывает на закрытую сеть'));
 			}
 		}
 
-		$addr = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)? '[' . $ip . ']' : $ip;
-		$resolveHost = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)? '[' . $host . ']' : $host;
+		$addr        = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? '[' . $ip . ']' : $ip;
+		$resolveHost = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? '[' . $host . ']' : $host;
 
 		return $resolveHost . ':' . $port . ':' . $addr;
 	}
@@ -506,61 +506,61 @@ final class ProbeService {
 	 * @param   list<string>  $headers
 	 */
 	private function downloadCurl(
-		string $url,
-		int $timeout,
-		int $maxBytes,
-		string $userAgent,
-		array $headers = [],
-		bool $rejectOversize = false,
-		string $method = 'GET',
+		string  $url,
+		int     $timeout,
+		int     $maxBytes,
+		string  $userAgent,
+		array   $headers = [],
+		bool    $rejectOversize = FALSE,
+		string  $method = 'GET',
 		?string $body = NULL,
 	): string {
 		$currentUrl = $url;
 		$hopHeaders = $headers;
-		$buffer = '';
+		$buffer     = '';
 
-		for($hop = 0; $hop <= 3; $hop++) {
+		for ($hop = 0; $hop <= 3; $hop++) {
 			$blocked = $this->urlBlockReason($currentUrl);
 
-			if($blocked !== NULL) {
+			if ($blocked !== NULL) {
 				throw new \RuntimeException($blocked);
 			}
 
 			$resolve = $this->curlResolvePin($currentUrl);
-			$ch = curl_init($currentUrl);
+			$ch      = curl_init($currentUrl);
 
-			if($ch === false) {
+			if ($ch === FALSE) {
 				throw new \RuntimeException(__('Не удалось инициализировать curl'));
 			}
 
-			$buffer = '';
-			$oversize = false;
+			$buffer     = '';
+			$oversize   = FALSE;
 			$redirectTo = NULL;
-			$hopMethod = $hop === 0? $method : 'GET';
-			$hopBody = $hop === 0? $body : NULL;
+			$hopMethod  = $hop === 0 ? $method : 'GET';
+			$hopBody    = $hop === 0 ? $body : NULL;
 
 			$opts = [
-				CURLOPT_RETURNTRANSFER  => false,
-				CURLOPT_FOLLOWLOCATION  => false,
-				CURLOPT_TIMEOUT         => $timeout,
-				CURLOPT_CONNECTTIMEOUT  => min(10, $timeout),
-				CURLOPT_USERAGENT       => $userAgent,
-				CURLOPT_HTTPHEADER      => $hopHeaders,
-				CURLOPT_SSL_VERIFYPEER  => true,
-				CURLOPT_CUSTOMREQUEST   => $hopMethod,
-				CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-				CURLOPT_RESOLVE         => [$resolve],
-				CURLOPT_WRITEFUNCTION   => static function($handle, string $chunk) use (&$buffer, $maxBytes, &$oversize): int {
+				CURLOPT_RETURNTRANSFER => FALSE,
+				CURLOPT_FOLLOWLOCATION => FALSE,
+				CURLOPT_TIMEOUT        => $timeout,
+				CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
+				CURLOPT_USERAGENT      => $userAgent,
+				CURLOPT_HTTPHEADER     => $hopHeaders,
+				CURLOPT_SSL_VERIFYPEER => TRUE,
+				CURLOPT_CUSTOMREQUEST  => $hopMethod,
+				CURLOPT_PROTOCOLS      => CURLPROTO_HTTP|CURLPROTO_HTTPS,
+				CURLOPT_RESOLVE        => [$resolve],
+				CURLOPT_WRITEFUNCTION  => static function ($handle, string $chunk) use (&$buffer, $maxBytes, &$oversize): int {
 					$len = strlen($chunk);
 
-					if(strlen($buffer) + $len > $maxBytes) {
+					if (strlen($buffer) + $len > $maxBytes) {
 						$allowed = $maxBytes - strlen($buffer);
 
-						if($allowed > 0) {
+						if ($allowed > 0) {
 							$buffer .= substr($chunk, 0, $allowed);
 						}
 
-						$oversize = true;
+						$oversize = TRUE;
 
 						return 0;
 					}
@@ -569,8 +569,8 @@ final class ProbeService {
 
 					return $len;
 				},
-				CURLOPT_HEADERFUNCTION  => static function($handle, string $headerLine) use (&$redirectTo): int {
-					if(preg_match('/^Location:\s*(.+)$/i', $headerLine, $match) === 1) {
+				CURLOPT_HEADERFUNCTION => static function ($handle, string $headerLine) use (&$redirectTo): int {
+					if (preg_match('/^Location:\s*(.+)$/i', $headerLine, $match) === 1) {
 						$redirectTo = trim($match[1]);
 					}
 
@@ -578,37 +578,37 @@ final class ProbeService {
 				},
 			];
 
-			if($hopMethod === 'POST') {
+			if ($hopMethod === 'POST') {
 				$opts[CURLOPT_POSTFIELDS] = $hopBody ?? '';
 			}
 
 			curl_setopt_array($ch, $opts);
 
-			$ok = curl_exec($ch);
-			$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+			$ok        = curl_exec($ch);
+			$code      = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 			$effective = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
 			$primaryIp = (string) curl_getinfo($ch, CURLINFO_PRIMARY_IP);
 			curl_close($ch);
 
-			$this->assertResolvedHost($effective !== ''? $effective : $currentUrl, $primaryIp);
+			$this->assertResolvedHost($effective !== '' ? $effective : $currentUrl, $primaryIp);
 
-			if($oversize) {
-				throw new \RuntimeException($rejectOversize? __('Файл больше допустимого размера') : __('Ответ сервера слишком большой'));
+			if ($oversize) {
+				throw new \RuntimeException($rejectOversize ? __('Файл больше допустимого размера') : __('Ответ сервера слишком большой'));
 			}
 
-			if($ok === false) {
+			if ($ok === FALSE) {
 				throw new \RuntimeException(__('Ошибка HTTP-запроса'));
 			}
 
-			if($code >= 300 && $code < 400 && $redirectTo !== NULL && $redirectTo !== '') {
-				$nextUrl = $this->absolutizeRedirect($effective !== ''? $effective : $currentUrl, $redirectTo);
-				$hopHeaders = $this->headersForRedirect($hopHeaders, $effective !== ''? $effective : $currentUrl, $nextUrl);
+			if ($code >= 300 && $code < 400 && $redirectTo !== NULL && $redirectTo !== '') {
+				$nextUrl    = $this->absolutizeRedirect($effective !== '' ? $effective : $currentUrl, $redirectTo);
+				$hopHeaders = $this->headersForRedirect($hopHeaders, $effective !== '' ? $effective : $currentUrl, $nextUrl);
 				$currentUrl = $nextUrl;
 
 				continue;
 			}
 
-			if($code >= 400) {
+			if ($code >= 400) {
 				throw new \RuntimeException($this->httpFailure($code, $buffer), $code);
 			}
 
@@ -626,23 +626,23 @@ final class ProbeService {
 	 * @return list<string>
 	 */
 	public function headersForRedirect(array $headers, string $fromUrl, string $toUrl): array {
-		if($this->sameOrigin($fromUrl, $toUrl)) {
+		if ($this->sameOrigin($fromUrl, $toUrl)) {
 			return $headers;
 		}
 
 		$safe = ['accept', 'accept-language', 'content-type'];
-		$out = [];
+		$out  = [];
 
-		foreach($headers as $line) {
-			$line = trim((string) $line);
+		foreach ($headers as $line) {
+			$line = trim($line);
 
-			if($line === '' || !str_contains($line, ':')) {
+			if ($line === '' || !str_contains($line, ':')) {
 				continue;
 			}
 
-			$name = strtolower(trim(strstr($line, ':', true) ?: ''));
+			$name = strtolower(trim(strstr($line, ':', TRUE) ? : ''));
 
-			if(in_array($name, $safe, true)) {
+			if (in_array($name, $safe, TRUE)) {
 				$out[] = $line;
 			}
 		}
@@ -654,90 +654,90 @@ final class ProbeService {
 		$pa = parse_url($a);
 		$pb = parse_url($b);
 
-		if(!is_array($pa) || !is_array($pb)) {
-			return false;
+		if (!is_array($pa) || !is_array($pb)) {
+			return FALSE;
 		}
 
 		$schemeA = strtolower((string) ($pa['scheme'] ?? ''));
 		$schemeB = strtolower((string) ($pb['scheme'] ?? ''));
-		$hostA = strtolower((string) ($pa['host'] ?? ''));
-		$hostB = strtolower((string) ($pb['host'] ?? ''));
-		$portA = (int) ($pa['port'] ?? ($schemeA === 'https'? 443 : 80));
-		$portB = (int) ($pb['port'] ?? ($schemeB === 'https'? 443 : 80));
+		$hostA   = strtolower((string) ($pa['host'] ?? ''));
+		$hostB   = strtolower((string) ($pb['host'] ?? ''));
+		$portA   = (int) ($pa['port'] ?? ($schemeA === 'https' ? 443 : 80));
+		$portB   = (int) ($pb['port'] ?? ($schemeB === 'https' ? 443 : 80));
 
 		return $schemeA !== '' && $schemeA === $schemeB && $hostA !== '' && $hostA === $hostB && $portA === $portB;
 	}
 
 	public function absolutizeRedirect(string $currentUrl, string $location): string {
-		if(preg_match('#^https?://#i', $location) === 1) {
+		if (preg_match('#^https?://#i', $location) === 1) {
 			return $location;
 		}
 
 		$parts = parse_url($currentUrl);
 
-		if(!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+		if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
 			return $location;
 		}
 
 		$origin = $parts['scheme'] . '://' . $parts['host']
-			. (isset($parts['port'])? ':' . $parts['port'] : '');
+		          . (isset($parts['port']) ? ':' . $parts['port'] : '');
 
-		if(str_starts_with($location, '//')) {
+		if (str_starts_with($location, '//')) {
 			return $parts['scheme'] . ':' . $location;
 		}
 
-		if(str_starts_with($location, '/')) {
+		if (str_starts_with($location, '/')) {
 			return $origin . $location;
 		}
 
 		$basePath = (string) ($parts['path'] ?? '/');
-		$dir = str_contains($basePath, '/')? substr($basePath, 0, (int) strrpos($basePath, '/') + 1) : '/';
+		$dir      = str_contains($basePath, '/') ? substr($basePath, 0, (int) strrpos($basePath, '/') + 1) : '/';
 
 		return $origin . $dir . $location;
 	}
 
 	private function httpFailure(int $code, string $body): string {
-		$detail = $this->responseDetail($body);
+		$detail  = $this->responseDetail($body);
 		$message = __('Сервер ответил ошибкой. Код: ') . $code;
 
-		return $detail !== ''? $message . '. ' . $detail : $message;
+		return $detail !== '' ? $message . '. ' . $detail : $message;
 	}
 
 	private function responseDetail(string $body): string {
 		$trim = trim($body);
 
-		if($trim === '') {
+		if ($trim === '') {
 			return '';
 		}
 
-		$json = json_decode($trim, true);
+		$json = json_decode($trim, TRUE);
 
-		if(is_array($json)) {
-			foreach(['message', 'error', 'error_description', 'detail'] as $key) {
+		if (is_array($json)) {
+			foreach (['message', 'error', 'error_description', 'detail'] as $key) {
 				$value = $json[$key] ?? NULL;
 
-				if(is_string($value) && trim($value) !== '') {
+				if (is_string($value) && trim($value) !== '') {
 					return $this->clip(trim($value));
 				}
 
-				if(is_array($value)) {
+				if (is_array($value)) {
 					$nested = $value['message'] ?? $value['error'] ?? '';
 
-					if(is_string($nested) && trim($nested) !== '') {
+					if (is_string($nested) && trim($nested) !== '') {
 						return $this->clip(trim($nested));
 					}
 				}
 			}
 		}
 
-		$plain = trim(html_entity_decode(strip_tags($trim), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+		$plain = trim(html_entity_decode(strip_tags($trim), ENT_QUOTES|ENT_HTML5, 'UTF-8'));
 		$plain = preg_replace('/\s+/u', ' ', $plain);
 
 		return $this->clip(trim((string) $plain));
 	}
 
 	private function clip(string $text): string {
-		if($text === '' || mb_strlen($text) <= 300) {
+		if ($text === '' || mb_strlen($text) <= 300) {
 			return $text;
 		}
 
