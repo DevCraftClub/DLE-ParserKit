@@ -121,6 +121,6 @@ return FormSchemaBuilder::create('parserkit')
 			->description(__('И для крона, и для «Сгенерировать N» на странице пула (верхняя граница N).'))
 			->default(20)
 		->text('ua_cron_token', __('Секрет URL крона'))
-			->description(__('Пустой — внешний URL крона не принимают. Готовый URL смотрите на странице User-Agents.'))
+			->description(__('Пустой — внешний вызов не принимают. Передавайте в теле POST (token) или заголовке X-ParserKit-Cron, не в адресе. Готовый URL — на странице User-Agents.'))
 			->default('')
 	->build();

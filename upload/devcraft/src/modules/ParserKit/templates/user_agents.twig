@@ -36,7 +36,7 @@
 		<div class="remark mb-4">
 			<label>{{ 'URL для внешнего крона'|trans }}</label>
 			<input type="text" data-role="input" readonly class="w-100" value="{{ cron_url|e('html_attr') }}">
-			<small class="text-muted">{{ 'Пример crontab: раз в сутки — curl -fsS «URL»'|trans }}</small>
+			<small class="text-muted">{{ 'Секрет не в адресе. Пример: curl -fsS -X POST -H «X-ParserKit-Cron: СЕКРЕТ» «URL» (или поле token в теле POST). Авто-cron DLE лучше держать выключенным.'|trans }}</small>
 		</div>
 	{% else %}
 		<div class="remark warning mb-4">{{ 'Задайте секрет URL крона в настройках модуля, если нужен внешний вызов.'|trans }}</div>

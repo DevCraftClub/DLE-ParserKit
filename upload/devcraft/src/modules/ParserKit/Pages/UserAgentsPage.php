@@ -25,11 +25,11 @@ final class UserAgentsPage extends AbstractPage {
 		$cronUrl = '';
 
 		if ($token !== '') {
+			// Секрет не в query: передавайте POST token или заголовок X-ParserKit-Cron.
 			$cronUrl = '/devcraft/ajax.php?' . http_build_query([
 					'controller' => 'public',
 					'mod'        => $mod,
 					'method'     => 'ua_rotate',
-					'token'      => $token,
 				]);
 		}
 
@@ -43,6 +43,7 @@ final class UserAgentsPage extends AbstractPage {
 				'ua_rotate_last_at'      => (string) ($config['ua_rotate_last_at'] ?? ''),
 				'ua_rotate_last_message' => (string) ($config['ua_rotate_last_message'] ?? ''),
 				'cron_url'               => $cronUrl,
+				'cron_token_set'         => $token !== '',
 				'settings_url'           => '?mod=' . $mod . '&action=settings',
 			],
 		];

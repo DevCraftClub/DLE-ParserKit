@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DevCraft\Modules\ParserKit\Services;
 
-use DevCraft\Core\Support\DleDataService;
 use DLEPlugins;
 use Throwable;
 
@@ -94,17 +93,8 @@ final class RemoteFileIngest {
 	 * @return array{ok:bool,value:string,error:string}
 	 */
 	public function storeField(string $target, string $value, array $options): array {
-		try {
-			$xfields = DleDataService::postXfields();
-		} catch (Throwable) {
-			$xfields = [];
-		}
-
-		if (!is_array($xfields)) {
-			$xfields = [];
-		}
-
-		$name = str_starts_with($target, 'xfields.') ? substr($target, 8) : $target;
+		$xfields = FieldMapper::postXfieldsOnce();
+		$name    = str_starts_with($target, 'xfields.') ? substr($target, 8) : $target;
 		$meta = $xfields[$name] ?? NULL;
 		$type = is_array($meta) ? (string) ($meta['type'] ?? $meta['typefield'] ?? '') : '';
 

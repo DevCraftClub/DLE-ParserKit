@@ -40,6 +40,20 @@ final class DonorProbeCoordinator {
 	}
 
 	/**
+	 * @param   array<string, mixed>  $formFields
+	 */
+	private function fetchCacheKey(Donor $donor, RequestSchema $schema, string $phrase, array $formFields): string {
+		$payload = [
+			'd' => $donor->id(),
+			's' => $schema->id(),
+			'p' => $phrase,
+			'f' => $formFields,
+		];
+
+		return hash('sha256', (string) json_encode($payload, JSON_UNESCAPED_UNICODE));
+	}
+
+	/**
 	 * Опрос одной схемы запроса кругом способов входа.
 	 * 401, 403 и ошибка выдачи ключа пишутся на способ. Лишний запрос без входа не уходит.
 	 *
@@ -48,6 +62,49 @@ final class DonorProbeCoordinator {
 	 * @return array{probe:ProbeResult,request:array{url:string,method:string,headers:list<string>,body:mixed}}
 	 */
 	public function fetchSchema(Donor $donor, RequestSchema $schema, string $phrase, array $formFields = []): array {
+		$cacheKey = $this->fetchCacheKey($donor, $schema, $phrase, $formFields);
+		$cached   = DonorFetchCache::get($cacheKey);
+
+		if ($cached !== NULL) {
+			$probeData = $cached['probe'] ?? [];
+			$request   = $cached['request'] ?? ['url' => '', 'method' => 'GET', 'headers' => [], 'body' => NULL];
+
+			return [
+				'probe'   => new ProbeResult(
+					status: (string) ($probeData['status'] ?? 'error'),
+					format: (string) ($probeData['format'] ?? 'unknown'),
+					body: (string) ($probeData['body'] ?? ''),
+					error: isset($probeData['error']) ? (string) $probeData['error'] : NULL,
+					elapsed_ms: (int) ($probeData['elapsed_ms'] ?? 0),
+					http_code: (int) ($probeData['http_code'] ?? 0),
+					decoded: is_array($probeData['decoded'] ?? NULL) ? $probeData['decoded'] : NULL,
+				),
+				'request' => [
+					'url'     => (string) ($request['url'] ?? ''),
+					'method'  => (string) ($request['method'] ?? 'GET'),
+					'headers' => array_values(array_map('strval', $request['headers'] ?? [])),
+					'body'    => $request['body'] ?? NULL,
+				],
+			];
+		}
+
+		$host = (string) (parse_url($donor->url, PHP_URL_HOST) ?? '');
+
+		if (!DonorFetchCache::allowHost($host)) {
+			return [
+				'probe'   => new ProbeResult(
+					status: 'error',
+					error: __('Слишком много запросов к этому донору за минуту. Подождите и повторите.'),
+				),
+				'request' => [
+					'url'     => $donor->url,
+					'method'  => 'GET',
+					'headers' => [],
+					'body'    => NULL,
+				],
+			];
+		}
+
 		$auth    = new DonorRequestAuth();
 		$builder = new DonorRequestBuilder();
 		$pool    = $donor->authPool();
@@ -102,6 +159,19 @@ final class DonorProbeCoordinator {
 				}
 
 				$donor->replaceAuthPool(['random' => $pool['random'], 'methods' => $methods]);
+
+				DonorFetchCache::put($cacheKey, [
+					'probe'   => [
+						'status'     => $probe->status,
+						'format'     => $probe->format,
+						'body'       => $probe->body,
+						'error'      => $probe->error,
+						'elapsed_ms' => $probe->elapsed_ms,
+						'http_code'  => $probe->http_code,
+						'decoded'    => $probe->decoded,
+					],
+					'request' => $req,
+				]);
 
 				return ['probe' => $probe, 'request' => $req];
 			}

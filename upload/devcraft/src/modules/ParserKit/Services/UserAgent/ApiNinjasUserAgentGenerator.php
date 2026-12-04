@@ -61,8 +61,8 @@ final class ApiNinjasUserAgentGenerator implements UserAgentGeneratorInterface {
 			curl_setopt_array($ch, [
 				CURLOPT_RETURNTRANSFER => TRUE,
 				CURLOPT_HTTPHEADER     => $headers,
-				CURLOPT_TIMEOUT        => 20,
-				CURLOPT_CONNECTTIMEOUT => 10,
+				CURLOPT_TIMEOUT        => 8,
+				CURLOPT_CONNECTTIMEOUT => 3,
 				CURLOPT_SSL_VERIFYPEER => TRUE,
 			]);
 			$raw  = curl_exec($ch);

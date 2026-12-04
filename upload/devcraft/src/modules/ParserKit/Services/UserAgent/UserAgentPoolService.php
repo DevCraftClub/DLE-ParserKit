@@ -21,6 +21,12 @@ final class UserAgentPoolService {
 
 	private bool $migrated = FALSE;
 
+	/** Бюджет времени ротации в наносекундах (null — без лимита). */
+	private ?int $rotateDeadlineNs = NULL;
+
+	/** Максимум секунд на один прогон ротации в фоновом cron / AJAX. */
+	private const int ROTATE_TIME_BUDGET_SEC = 10;
+
 	public function __construct(
 		?LocalUserAgentParser      $parser = NULL,
 		?UserAgentGeneratorFactory $factory = NULL,
@@ -82,6 +88,10 @@ final class UserAgentPoolService {
 
 		try {
 			for ($i = 0; $i < $n; $i++) {
+				if (!$this->withinRotateBudget()) {
+					break;
+				}
+
 				$ua  = UserAgentConfigHelper::applyDefaultSuffix($generator->generate($config), $config);
 				$row = $this->persistGenerated($ua, $source, FALSE);
 
@@ -280,6 +290,10 @@ final class UserAgentPoolService {
 
 		try {
 			foreach ($rows as $row) {
+				if (!$this->withinRotateBudget()) {
+					break;
+				}
+
 				$rowConfig                = $config;
 				$rowConfig['ua_provider'] = $row->ua_source === 'apilayer' ? 'apilayer' : 'api_ninjas';
 
@@ -313,6 +327,23 @@ final class UserAgentPoolService {
 	 * @return array{ok:bool,message:string,count:int}
 	 */
 	public function rotate(): array {
+		$this->rotateDeadlineNs = hrtime(true) + self::ROTATE_TIME_BUDGET_SEC * 1_000_000_000;
+
+		try {
+			return $this->rotateWithinBudget();
+		} finally {
+			$this->rotateDeadlineNs = NULL;
+		}
+	}
+
+	private function withinRotateBudget(): bool {
+		return $this->rotateDeadlineNs === NULL || hrtime(true) <= $this->rotateDeadlineNs;
+	}
+
+	/**
+	 * @return array{ok:bool,message:string,count:int}
+	 */
+	private function rotateWithinBudget(): array {
 		$this->migrateLegacyIfNeeded();
 		$config = $this->moduleConfig();
 
@@ -391,6 +422,11 @@ final class UserAgentPoolService {
 		$count   = $repo->countAll();
 		$parts[] = __('Добавлено строк: ') . $result['added'];
 		$parts[] = __('В пуле сейчас: ') . $count;
+
+		if (!$this->withinRotateBudget() && $result['added'] < $toGenerate) {
+			$parts[] = __('Остановлено по лимиту времени; остаток — в следующем прогоне');
+		}
+
 		$message = implode('. ', $parts);
 		$this->rememberRotate($message);
 

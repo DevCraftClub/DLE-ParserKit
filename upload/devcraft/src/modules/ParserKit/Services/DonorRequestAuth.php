@@ -135,7 +135,7 @@ final class DonorRequestAuth {
 	 * @return array{name:string,value:string}|null
 	 */
 	public function bodyField(array $auth): ?array {
-		$auth = $this->normalize($auth);
+		$auth = $this->openSecrets($this->normalize($auth));
 
 		if($auth['type'] !== 'body' || $auth['field_name'] === '') {
 			return NULL;
@@ -159,7 +159,7 @@ final class DonorRequestAuth {
 		$plan = $this->decorate($auth, $url);
 
 		if(($plan['oauth'] ?? false) === true) {
-			$token = $this->fetchAccessToken($this->normalize($auth), $options);
+			$token = $this->fetchAccessToken($this->openSecrets($this->normalize($auth)), $options);
 			$plan['headers'][] = 'Authorization: Bearer ' . $token;
 		}
 
@@ -213,7 +213,7 @@ final class DonorRequestAuth {
 	 * @return array{url:string,headers:list<string>,oauth?:bool}
 	 */
 	public function decorate(array $auth, string $url): array {
-		$auth = $this->normalize($auth);
+		$auth = $this->openSecrets($this->normalize($auth));
 
 		return match ($auth['type']) {
 			'bearer' => $this->bearer($url, $auth['token']),
@@ -224,6 +224,64 @@ final class DonorRequestAuth {
 			'body'   => $this->bodyPlan($url, $auth),
 			default  => ['url' => $url, 'headers' => []],
 		};
+	}
+
+	/**
+	 * Шифрует секретные поля набора способов входа перед записью в БД.
+	 *
+	 * @param   array{random?:bool,methods?:list<array<string, mixed>>}  $pool
+	 *
+	 * @return array{random:bool,methods:list<array<string, mixed>>}
+	 */
+	public function sealPool(array $pool): array {
+		$methods = [];
+
+		foreach ($pool['methods'] ?? [] as $method) {
+			if (!is_array($method)) {
+				continue;
+			}
+
+			$methods[] = $this->sealSecrets($method);
+		}
+
+		return [
+			'random'  => !empty($pool['random']),
+			'methods' => $methods,
+		];
+	}
+
+	/**
+	 * @param   array<string, mixed>  $auth
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function sealSecrets(array $auth): array {
+		foreach (ConfigExchange::SECRET_KEYS as $key) {
+			if (!isset($auth[$key]) || !is_string($auth[$key])) {
+				continue;
+			}
+
+			$auth[$key] = SecretBox::seal($auth[$key]);
+		}
+
+		return $auth;
+	}
+
+	/**
+	 * @param   array<string, mixed>  $auth
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function openSecrets(array $auth): array {
+		foreach (ConfigExchange::SECRET_KEYS as $key) {
+			if (!isset($auth[$key]) || !is_string($auth[$key]) || $auth[$key] === '') {
+				continue;
+			}
+
+			$auth[$key] = SecretBox::open($auth[$key]);
+		}
+
+		return $auth;
 	}
 
 	/**

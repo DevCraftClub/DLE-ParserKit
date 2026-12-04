@@ -100,7 +100,8 @@ class Donor extends AbstractEntity {
 	 * @param   array<string, mixed>  $pool
 	 */
 	public function replaceAuthPool(array $pool): void {
-		$normalized      = (new DonorRequestAuth())->normalizePool($pool);
+		$auth            = new DonorRequestAuth();
+		$normalized      = $auth->sealPool($auth->normalizePool($pool));
 		$this->auth_json = (string) json_encode($normalized, JSON_UNESCAPED_UNICODE);
 	}
 

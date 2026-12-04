@@ -29,10 +29,34 @@ final class FieldMapper {
 
 	private ?Environment $twig = NULL;
 
+	/** @var array<string, array<string, mixed>>|null C4: один раз за запрос */
+	private static ?array $postXfieldsMemo = null;
+
 	/**
 	 * Ошибка важнее пустого разбора. Файловый адрес не пишется сразу:
 	 * пустая форма ждёт загрузку, занятая другим значением — спор.
 	 */
+	/**
+	 * Описание доп. полей новости: файл уже кэшируется в Core; здесь — без повторного чтения в одном запросе.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function postXfieldsOnce(): array {
+		if (self::$postXfieldsMemo !== null) {
+			return self::$postXfieldsMemo;
+		}
+
+		try {
+			$xfields = DleDataService::postXfields();
+		} catch (Throwable) {
+			$xfields = [];
+		}
+
+		self::$postXfieldsMemo = is_array($xfields) ? $xfields : [];
+
+		return self::$postXfieldsMemo;
+	}
+
 	public static function classify(string $current, string $proposed, ?string $error, bool $remoteFile): string {
 		if($error !== NULL && $error !== '') {
 			return 'error';
@@ -74,15 +98,7 @@ final class FieldMapper {
 		$rows = [];
 		$conflicts = false;
 
-		try {
-			$xfields = DleDataService::postXfields();
-		} catch(Throwable) {
-			$xfields = [];
-		}
-
-		if(!is_array($xfields)) {
-			$xfields = [];
-		}
+		$xfields = self::postXfieldsOnce();
 
 		$twigReady = $this->stringsForTwig($twigContext);
 		$twigReady['_pk_xfields'] = $xfields;

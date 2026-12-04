@@ -28,7 +28,6 @@ final class SettingsPage extends AbstractPage implements SettingsPageInterface {
 					'controller' => 'public',
 					'mod'        => $mod,
 					'method'     => 'ua_rotate',
-					'token'      => $token,
 				]);
 		}
 
