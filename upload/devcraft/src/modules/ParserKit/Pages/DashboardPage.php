@@ -16,6 +16,9 @@ use DevCraft\Modules\ParserKit\ParserKitIdentity;
  */
 final class DashboardPage extends AbstractPage {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$registry  = Application::instance()->registry();
 		$plugin    = $registry->forMod(ParserKitIdentity::mod());

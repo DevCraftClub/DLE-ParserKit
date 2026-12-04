@@ -25,20 +25,32 @@ final class NewsFormFieldCatalog {
 		return self::withXfields(FALSE);
 	}
 
+	/**
+	 * Публичный метод `normalizeSearchSource`.
+	 */
 	public static function normalizeSearchSource(?string $source): string {
 		$source = trim((string) $source);
 
 		return self::isSearchSource($source) ? $source : 'title';
 	}
 
+	/**
+	 * Публичный метод `isSearchSource`.
+	 */
 	public static function isSearchSource(string $source): bool {
 		return self::hasValue(self::searchOptions(), $source);
 	}
 
+	/**
+	 * Публичный метод `isParamSource`.
+	 */
 	public static function isParamSource(string $source): bool {
 		return self::hasValue(self::paramOptions(), $source);
 	}
 
+	/**
+	 * Публичный метод `label`.
+	 */
 	public static function label(string $source): string {
 		foreach (self::paramOptions() as $row) {
 			if ($row['value'] === $source) {

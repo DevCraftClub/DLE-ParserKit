@@ -25,6 +25,9 @@ final class DiscoveredField {
 		'object',
 	];
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		public readonly string  $path,
 		public readonly string  $label,
@@ -78,6 +81,9 @@ final class DiscoveredField {
 		);
 	}
 
+	/**
+	 * Публичный метод `isValidAlias`.
+	 */
 	public static function isValidAlias(string $alias): bool {
 		return $alias === '' || (bool) preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias);
 	}
@@ -209,6 +215,9 @@ final class DiscoveredField {
 		return $raw;
 	}
 
+	/**
+	 * Публичный метод `normalizeDataType`.
+	 */
 	public static function normalizeDataType(string $type, string $role = self::ROLE_LEAF): string {
 		$type = strtolower(trim($type));
 
@@ -219,6 +228,9 @@ final class DiscoveredField {
 		return in_array($type, self::DATA_TYPES, TRUE) ? $type : 'string';
 	}
 
+	/**
+	 * Публичный метод `heuristicDataType`.
+	 */
 	public static function heuristicDataType(?string $sample, string $role, bool $isListGroup = FALSE): string {
 		if ($role === self::ROLE_GROUP) {
 			return $isListGroup ? 'list' : 'object';

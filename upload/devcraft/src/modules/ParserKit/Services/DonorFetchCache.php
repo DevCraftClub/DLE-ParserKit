@@ -9,6 +9,10 @@ use Throwable;
 
 /**
  * Краткий кэш ответа донора и лимит запросов на хост (P11).
+ *
+ * @package    DevCraft\Modules\ParserKit
+ * @since      210.1.1
+ * @subpackage Services
  */
 final class DonorFetchCache {
 

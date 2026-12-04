@@ -103,6 +103,9 @@ class UserAgent extends AbstractEntity {
 		return implode(' ', $parts);
 	}
 
+	/**
+	 * Значение колонки для списков и фильтров.
+	 */
 	public function getColumnVal(string $name): mixed {
 		return match ($name) {
 			'id'                => $this->id(),

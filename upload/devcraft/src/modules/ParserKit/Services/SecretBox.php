@@ -11,6 +11,10 @@ use RuntimeException;
  *
  * Ключ выводится из SECURE_AUTH_KEY DLE. Старые открытые значения
  * читаются как есть и шифруются при следующем сохранении.
+ *
+ * @package    DevCraft\Modules\ParserKit
+ * @since      210.1.1
+ * @subpackage Services
  */
 final class SecretBox {
 

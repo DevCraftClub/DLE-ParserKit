@@ -16,6 +16,9 @@ use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentPoolService;
  */
 final class UserAgentsHandler implements AjaxHandlerInterface {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		return match ($request->method) {
 			'ua_list'       => $this->list(),

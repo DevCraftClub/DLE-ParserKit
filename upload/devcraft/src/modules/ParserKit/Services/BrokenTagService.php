@@ -14,6 +14,9 @@ use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
  */
 final class BrokenTagService {
 
+	/**
+	 * Пересчитывает сломанные ссылки у донора.
+	 */
 	public function refreshForDonor(Donor $donor): void {
 		/** @var FillTemplateRepository $repo */
 		$repo = Application::instance()->database()->repository(FillTemplate::class);
@@ -28,6 +31,9 @@ final class BrokenTagService {
 		}
 	}
 
+	/**
+	 * Пересчитывает сломанные ссылки шаблона.
+	 */
 	public function refreshTemplate(FillTemplate $template, Donor $donor): bool {
 		$broken                    = $this->hasBrokenTags($template, $donor->getSchemaFields());
 		$template->has_broken_tags = $broken;
@@ -77,10 +83,16 @@ final class BrokenTagService {
 		return array_values(array_unique($broken));
 	}
 
+	/**
+	 * Сломан ли путь первичного ключа.
+	 */
 	public function isPrimaryKeyBroken(FillTemplate $template, array $schemaFieldsOrPaths): bool {
 		return FALSE;
 	}
 
+	/**
+	 * Имена сломанных полей в шаблоне.
+	 */
 	public function listBrokenNames(FillTemplate $template, array $schemaFieldsOrPaths): array {
 		$valid  = $this->validNames($schemaFieldsOrPaths);
 		$broken = [];

@@ -57,6 +57,9 @@ final class FieldMapper {
 		return self::$postXfieldsMemo;
 	}
 
+	/**
+	 * Публичный метод `classify`.
+	 */
 	public static function classify(string $current, string $proposed, ?string $error, bool $remoteFile): string {
 		if($error !== NULL && $error !== '') {
 			return 'error';
@@ -527,6 +530,9 @@ final class FieldMapper {
 		return $fromConfig !== ''? $fromConfig : 'j-m-Y, H:i';
 	}
 
+	/**
+	 * Публичный метод `flattenPrintedList`.
+	 */
 	public static function flattenPrintedList(array $value): string {
 		$parts = [];
 
@@ -568,14 +574,23 @@ final class FieldMapper {
 			$twig->addTokenParser(new BreakTokenParser());
 			$twig->addFilter(new TwigFilter('formatDate', [self::class, 'twigFormatDate']));
 			$twig->addRuntimeLoader(new class implements RuntimeLoaderInterface {
+				/**
+				 * Публичный метод `load`.
+				 */
 				public function load(string $class): ?object {
 					if($class !== EscaperRuntime::class) {
 						return NULL;
 					}
 
 					return new class(new EscaperRuntime()) {
+						/**
+						 * Создаёт экземпляр.
+						 */
 						public function __construct(private readonly EscaperRuntime $inner) {}
 
+						/**
+						 * Публичный метод `escape`.
+						 */
 						public function escape(mixed $string, string $strategy = 'html', ?string $charset = NULL, bool $autoescape = false) {
 							if(is_array($string)) {
 								$string = FieldMapper::flattenPrintedList($string);

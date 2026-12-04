@@ -26,6 +26,9 @@ use InvalidArgumentException;
  */
 final class TemplateHandler implements AjaxHandlerInterface {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		/** @var FillTemplateRepository $repo */
 		$repo = Application::instance()->database()->repository(FillTemplate::class);

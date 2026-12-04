@@ -21,6 +21,9 @@ use Throwable;
  */
 final class EditDonorPage extends AbstractPage {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$id = (int) ($_GET['id'] ?? 0);
 		/** @var DonorRepository $repo */

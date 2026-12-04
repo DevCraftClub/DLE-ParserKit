@@ -14,6 +14,9 @@ use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentPoolService;
  */
 final class UserAgentsPage extends AbstractPage {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('User-Agents'));
 

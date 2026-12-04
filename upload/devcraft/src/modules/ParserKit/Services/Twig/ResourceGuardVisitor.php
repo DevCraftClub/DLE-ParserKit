@@ -23,6 +23,9 @@ final class ResourceGuardVisitor implements NodeVisitorInterface {
 
 	private int $loopDepth = 0;
 
+	/**
+	 * Публичный метод `enterNode`.
+	 */
 	public function enterNode(Node $node, Environment $env): Node {
 		if($node instanceof RangeBinary) {
 			$left  = $node->getNode('left');
@@ -54,6 +57,9 @@ final class ResourceGuardVisitor implements NodeVisitorInterface {
 		return $node;
 	}
 
+	/**
+	 * Публичный метод `leaveNode`.
+	 */
 	public function leaveNode(Node $node, Environment $env): ?Node {
 		if($node instanceof ForNode) {
 			--$this->loopDepth;
@@ -62,6 +68,9 @@ final class ResourceGuardVisitor implements NodeVisitorInterface {
 		return $node;
 	}
 
+	/**
+	 * Публичный метод `getPriority`.
+	 */
 	public function getPriority(): int {
 		return 0;
 	}

@@ -49,6 +49,9 @@ class FillTemplate extends AbstractEntity {
 	#[Column(type: 'boolean', default: TRUE)]
 	public bool $active = TRUE;
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
 	}
@@ -95,6 +98,9 @@ class FillTemplate extends AbstractEntity {
 		return array_values(array_filter($parts, static fn (string $v): bool => $v !== ''));
 	}
 
+	/**
+	 * Значение колонки для списков и фильтров.
+	 */
 	public function getColumnVal(string $name): mixed {
 		return match ($name) {
 			'id'                 => $this->id(),

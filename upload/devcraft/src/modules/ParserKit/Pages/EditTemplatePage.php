@@ -21,6 +21,9 @@ use DevCraft\Modules\ParserKit\Services\PrimaryKeyHintService;
  */
 final class EditTemplatePage extends AbstractPage {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$id          = (int) ($_GET['id'] ?? 0);
 		$donorPreset = (int) ($_GET['donor_id'] ?? 0);

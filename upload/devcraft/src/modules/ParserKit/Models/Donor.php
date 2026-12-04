@@ -60,6 +60,9 @@ class Donor extends AbstractEntity {
 	)]
 	public array $requestSchemas = [];
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
 	}
@@ -125,6 +128,9 @@ class Donor extends AbstractEntity {
 		$this->replaceAuthPool($auth);
 	}
 
+	/**
+	 * Схема запроса с данным префиксом.
+	 */
 	public function schemaByPrefix(string $prefix): ?RequestSchema {
 		foreach ($this->requestSchemas as $schema) {
 			if ($schema instanceof RequestSchema && $schema->prefix === $prefix) {
@@ -135,6 +141,9 @@ class Donor extends AbstractEntity {
 		return NULL;
 	}
 
+	/**
+	 * Есть ли схема списка (query).
+	 */
 	public function hasSchema(): bool {
 		foreach ($this->requestSchemas as $schema) {
 			if ($schema instanceof RequestSchema && $schema->fieldSchemaReady()) {
@@ -145,10 +154,16 @@ class Donor extends AbstractEntity {
 		return FALSE;
 	}
 
+	/**
+	 * Есть ли схема карточки (single).
+	 */
 	public function hasCardSchema(): bool {
 		return $this->schemaByPrefix(RequestSchema::PREFIX_SINGLE) !== NULL;
 	}
 
+	/**
+	 * Значение колонки для списков и фильтров.
+	 */
 	public function getColumnVal(string $name): mixed {
 		return match ($name) {
 			'id'                => $this->id(),

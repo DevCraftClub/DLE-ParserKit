@@ -13,6 +13,9 @@ use Twig\TokenParser\AbstractTokenParser;
  */
 final class SplitTokenParser extends AbstractTokenParser {
 
+	/**
+	 * Разбор токена Twig.
+	 */
 	public function parse(Token $token): Node {
 		$lineno     = $token->getLine();
 		$stream     = $this->parser->getStream();
@@ -78,6 +81,9 @@ final class SplitTokenParser extends AbstractTokenParser {
 		return new SplitNode($nodes, $attributes, $lineno);
 	}
 
+	/**
+	 * Имя тега Twig.
+	 */
 	public function getTag(): string {
 		return 'split';
 	}

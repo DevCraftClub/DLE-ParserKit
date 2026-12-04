@@ -16,6 +16,9 @@ use DevCraft\Modules\ParserKit\Services\Dto\ProbeResult;
  */
 final class DonorProbeCoordinator {
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		private readonly ProbeService $probeService = new ProbeService(),
 	) {}

@@ -14,6 +14,9 @@ use DevCraft\Modules\ParserKit\Models\RequestSchema;
  */
 final class DonorRepository extends AbstractRepository {
 
+	/**
+	 * Находит сущность по id.
+	 */
 	public function findOneById(int $id): ?Donor {
 		/** @var Donor|null $entity */
 		$entity = $this->select()->where('id', $id)->fetchOne();
@@ -21,6 +24,9 @@ final class DonorRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	/**
+	 * Находит сущность по имени.
+	 */
 	public function findByName(string $name): ?Donor {
 		/** @var Donor|null $entity */
 		$entity = $this->select()->where('name', $name)->fetchOne();
@@ -28,6 +34,9 @@ final class DonorRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	/**
+	 * Проверяет, занято ли имя.
+	 */
 	public function isNameTaken(string $name, ?int $exceptId = NULL): bool {
 		$select = $this->select()->where('name', $name);
 
@@ -67,6 +76,9 @@ final class DonorRepository extends AbstractRepository {
 		return $this->select()->orderBy('name')->fetchAll();
 	}
 
+	/**
+	 * Удаляет сущность (и связанные записи при необходимости).
+	 */
 	public function deleteEntity(object $entity): bool {
 		if ($entity instanceof Donor) {
 			/** @var RequestSchemaRepository $schemas */

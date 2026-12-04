@@ -11,6 +11,9 @@ use DevCraft\Core\Abstracts\AbstractPage;
  */
 final class ChangelogPage extends AbstractPage {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('Журнал изменений'));
 

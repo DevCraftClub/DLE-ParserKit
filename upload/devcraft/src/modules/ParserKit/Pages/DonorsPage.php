@@ -16,6 +16,9 @@ use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
  */
 final class DonorsPage extends AbstractPage {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('Доноры'));
 

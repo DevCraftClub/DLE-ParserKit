@@ -19,16 +19,25 @@ use SimpleXMLElement;
  */
 final class FeedDonorDriver implements DonorDriverInterface {
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		private readonly ProbeService           $probeService = new ProbeService(),
 		private readonly SchemaDiscoveryService $schemaDiscovery = new SchemaDiscoveryService(),
 		private readonly PrimaryKeyHintService  $primaryKeyHints = new PrimaryKeyHintService(),
 	) {}
 
+	/**
+	 * Код драйвера донора.
+	 */
 	public function code(): string {
 		return 'feed';
 	}
 
+	/**
+	 * Метаданные драйвера для UI.
+	 */
 	public function meta(): array {
 		return [
 			'name'    => 'feed',
@@ -37,6 +46,9 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		];
 	}
 
+	/**
+	 * Опрос URL донора.
+	 */
 	public function probe(string $url, array $options): ProbeResult {
 		return $this->probeService->fetch($url, $options);
 	}
@@ -99,6 +111,9 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		);
 	}
 
+	/**
+	 * Список записей из ответа.
+	 */
 	public function listRecords(
 		ProbeResult $probe,
 		array       $schemaFields,
@@ -308,6 +323,9 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		return $out;
 	}
 
+	/**
+	 * Одна запись по ключу.
+	 */
 	public function fetchRecord(
 		ProbeResult $probe,
 		array       $schemaFields,

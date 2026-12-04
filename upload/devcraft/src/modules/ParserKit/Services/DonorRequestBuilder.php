@@ -20,6 +20,9 @@ final class DonorRequestBuilder {
 
 	private const string KEY_PLACEHOLDER    = '{key}';
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		private readonly DonorUrlBuilder $urlBuilder = new DonorUrlBuilder(),
 		private readonly DonorUserAgent  $userAgentResolver = new DonorUserAgent(),

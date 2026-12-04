@@ -21,6 +21,9 @@ use DevCraft\Modules\ParserKit\Services\ProbeService;
  */
 final class FillHandler implements AjaxHandlerInterface {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		$gateEvent = $this->sessionFillEvent($request);
 

@@ -13,12 +13,18 @@ use Twig\TokenParser\AbstractTokenParser;
  */
 final class BreakTokenParser extends AbstractTokenParser {
 
+	/**
+	 * Разбор токена Twig.
+	 */
 	public function parse(Token $token): Node {
 		$this->parser->getStream()->expect(Token::BLOCK_END_TYPE);
 
 		return new BreakNode($token->getLine());
 	}
 
+	/**
+	 * Имя тега Twig.
+	 */
 	public function getTag(): string {
 		return 'break';
 	}

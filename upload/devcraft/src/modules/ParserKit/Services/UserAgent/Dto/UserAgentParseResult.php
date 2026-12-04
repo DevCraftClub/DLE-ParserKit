@@ -9,6 +9,9 @@ namespace DevCraft\Modules\ParserKit\Services\UserAgent\Dto;
  */
 final class UserAgentParseResult {
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		public readonly string $raw,
 		public readonly bool $valid,

@@ -172,6 +172,9 @@ final class RemoteFileIngest {
 		];
 	}
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		private readonly ProbeService $probe = new ProbeService(),
 	) {}

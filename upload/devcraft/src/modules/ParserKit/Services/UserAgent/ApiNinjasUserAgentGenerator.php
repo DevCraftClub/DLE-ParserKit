@@ -9,6 +9,9 @@ namespace DevCraft\Modules\ParserKit\Services\UserAgent;
  */
 final class ApiNinjasUserAgentGenerator implements UserAgentGeneratorInterface {
 
+	/**
+	 * Публичный метод `generate`.
+	 */
 	public function generate(array $config, array $overrides = []): string {
 		$key = trim((string) ($config['ua_api_key_ninjas'] ?? ''));
 

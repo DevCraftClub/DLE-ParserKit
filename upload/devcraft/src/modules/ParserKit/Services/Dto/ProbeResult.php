@@ -22,6 +22,9 @@ final class ProbeResult {
 		public readonly ?array $decoded = NULL,
 	) {}
 
+	/**
+	 * Публичный метод `isSuccess`.
+	 */
 	public function isSuccess(): bool {
 		return $this->status === 'success';
 	}

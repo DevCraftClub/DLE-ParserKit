@@ -345,6 +345,9 @@ final class ConfigExchange {
 		return $name;
 	}
 
+	/**
+	 * Имя файла выгрузки настроек.
+	 */
 	public function downloadName(string $title, string $suffix): string {
 		$raw = preg_replace('/[^\p{L}\p{N}_-]+/u', '-', trim($title)) ?? '';
 		$raw = trim((string) $raw, '-');
@@ -586,6 +589,9 @@ final class ConfigExchange {
 		$template->field_graph = (string) json_encode(is_array($graph) ? $graph : [], JSON_UNESCAPED_UNICODE);
 	}
 
+	/**
+	 * Публичный метод `donorNameOf`.
+	 */
 	public function donorNameOf(array $file): string {
 		return trim((string) ($file['donor_name'] ?? ''));
 	}

@@ -13,6 +13,9 @@ use donatj\UserAgent\UserAgentParser;
  */
 final class LocalUserAgentParser {
 
+	/**
+	 * Разбор токена Twig.
+	 */
 	public function parse(string $ua): UserAgentParseResult {
 		$raw = trim($ua);
 

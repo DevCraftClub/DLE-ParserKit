@@ -116,10 +116,16 @@ class RequestSchema extends AbstractEntity {
 	)]
 	public ?Donor $donor = NULL;
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct() {
 		$this->createdAt = new DateTimeImmutable();
 	}
 
+	/**
+	 * Проверяет допустимость префикса схемы.
+	 */
 	public static function checkPrefix(string $prefix, bool $reservedAllowed = FALSE): void {
 		if ($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
 			throw new InvalidArgumentException(__('Префикс схемы запроса: латиница, цифры и знак подчёркивания, начинается с буквы или подчёркивания.'));
@@ -130,10 +136,16 @@ class RequestSchema extends AbstractEntity {
 		}
 	}
 
+	/**
+	 * Префикс нельзя менять после сохранения.
+	 */
 	public function prefixLocked(): bool {
 		return $this->id() > 0;
 	}
 
+	/**
+	 * Схема возвращает много записей.
+	 */
 	public function isMany(): bool {
 		return $this->cardinality === self::MANY;
 	}
@@ -191,6 +203,9 @@ class RequestSchema extends AbstractEntity {
 		$this->schema_json = (string) json_encode(array_values($normalized), JSON_UNESCAPED_UNICODE);
 	}
 
+	/**
+	 * Схема полей уже собрана опросом.
+	 */
 	public function fieldSchemaReady(): bool {
 		return $this->schemaFields() !== [];
 	}
@@ -313,6 +328,9 @@ class RequestSchema extends AbstractEntity {
 		$this->sample_record_json = (string) json_encode($tree, JSON_UNESCAPED_UNICODE);
 	}
 
+	/**
+	 * Сбрасывает снимок опроса.
+	 */
 	public function clearProbe(): void {
 		$this->schema_json        = '[]';
 		$this->list_node          = NULL;

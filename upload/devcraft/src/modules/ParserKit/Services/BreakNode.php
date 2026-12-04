@@ -14,10 +14,16 @@ use Twig\Node\Node;
 #[YieldReady]
 final class BreakNode extends Node {
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(int $lineno) {
 		parent::__construct([], [], $lineno);
 	}
 
+	/**
+	 * Компиляция узла Twig в PHP.
+	 */
 	public function compile(Compiler $compiler): void {
 		$compiler
 			->addDebugInfo($this)

@@ -23,6 +23,9 @@ final class SplitNode extends Node {
 		parent::__construct($nodes, $attributes, $lineno);
 	}
 
+	/**
+	 * Компиляция узла Twig в PHP.
+	 */
 	public function compile(Compiler $compiler): void {
 		$compiler
 			->addDebugInfo($this)

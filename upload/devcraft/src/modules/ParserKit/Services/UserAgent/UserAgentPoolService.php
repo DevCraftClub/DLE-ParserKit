@@ -27,6 +27,9 @@ final class UserAgentPoolService {
 	/** Максимум секунд на один прогон ротации в фоновом cron / AJAX. */
 	private const int ROTATE_TIME_BUDGET_SEC = 10;
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		?LocalUserAgentParser      $parser = NULL,
 		?UserAgentGeneratorFactory $factory = NULL,
@@ -58,6 +61,9 @@ final class UserAgentPoolService {
 		return $out;
 	}
 
+	/**
+	 * Публичный метод `count`.
+	 */
 	public function count(): int {
 		$this->migrateLegacyIfNeeded();
 
@@ -259,6 +265,9 @@ final class UserAgentPoolService {
 		return $this->repo()->deleteByIds($ids);
 	}
 
+	/**
+	 * Публичный метод `pickRandomString`.
+	 */
 	public function pickRandomString(): ?string {
 		$this->migrateLegacyIfNeeded();
 		$row = $this->repo()->pickRandom();

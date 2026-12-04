@@ -537,6 +537,9 @@ final class ProbeService {
 		return rtrim($host, '.');
 	}
 
+	/**
+	 * Публичный метод `curlResolvePin`.
+	 */
 	public function curlResolvePin(string $url): string {
 		$parts = parse_url($url);
 
@@ -756,6 +759,9 @@ final class ProbeService {
 		return $schemeA !== '' && $schemeA === $schemeB && $hostA !== '' && $hostA === $hostB && $portA === $portB;
 	}
 
+	/**
+	 * Публичный метод `absolutizeRedirect`.
+	 */
 	public function absolutizeRedirect(string $currentUrl, string $location): string {
 		if (preg_match('#^https?://#i', $location) === 1) {
 			return $location;

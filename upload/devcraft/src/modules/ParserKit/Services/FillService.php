@@ -25,6 +25,9 @@ final class FillService {
 	/** Сколько схем (список + карточки) максимум тянуть за одно заполнение. */
 	private const MAX_APPLY_PREFIXES = 5;
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		private readonly DonorProbeCoordinator $coordinator = new DonorProbeCoordinator(),
 		private readonly DonorRequestBuilder   $requestBuilder = new DonorRequestBuilder(),
@@ -211,6 +214,9 @@ final class FillService {
 		return $out;
 	}
 
+	/**
+	 * Одна запись по ключу.
+	 */
 	public function fetchRecord(
 		Donor        $donor,
 		FillTemplate $template,

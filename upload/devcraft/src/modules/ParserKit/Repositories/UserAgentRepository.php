@@ -12,6 +12,9 @@ use DevCraft\Modules\ParserKit\Models\UserAgent;
  */
 final class UserAgentRepository extends AbstractRepository {
 
+	/**
+	 * Находит сущность по id.
+	 */
 	public function findOneById(int $id): ?UserAgent {
 		/** @var UserAgent|null $entity */
 		$entity = $this->select()->where('id', $id)->fetchOne();
@@ -19,6 +22,9 @@ final class UserAgentRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	/**
+	 * Ищет запись пула по строке UA.
+	 */
 	public function findByAdditionalInfo(string $ua): ?UserAgent {
 		$ua = trim($ua);
 
@@ -32,6 +38,9 @@ final class UserAgentRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	/**
+	 * Число записей в пуле.
+	 */
 	public function countAll(): int {
 		return (int) $this->select()->count();
 	}
@@ -59,6 +68,9 @@ final class UserAgentRepository extends AbstractRepository {
 			->fetchAll();
 	}
 
+	/**
+	 * Очищает пул.
+	 */
 	public function deleteAll(): void {
 		foreach($this->findAllNewestFirst(100000) as $row) {
 			$this->deleteEntity($row);
@@ -91,6 +103,9 @@ final class UserAgentRepository extends AbstractRepository {
 		return $deleted;
 	}
 
+	/**
+	 * Случайная запись пула.
+	 */
 	public function pickRandom(): ?UserAgent {
 		$count = $this->countAll();
 

@@ -14,6 +14,9 @@ use DevCraft\Modules\ParserKit\ParserKitIdentity;
  */
 final class SettingsPage extends AbstractPage implements SettingsPageInterface {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('Настройки'));
 
@@ -43,6 +46,9 @@ final class SettingsPage extends AbstractPage implements SettingsPageInterface {
 		];
 	}
 
+	/**
+	 * Доп. данные для формы настроек.
+	 */
 	public function supplementFormData(): array {
 		return [];
 	}

@@ -32,6 +32,9 @@ use InvalidArgumentException;
  */
 final class DonorHandler implements AjaxHandlerInterface {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(AjaxRequest $request): ResponseInterface {
 		/** @var DonorRepository $repo */
 		$repo = Application::instance()->database()->repository(Donor::class);

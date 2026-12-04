@@ -12,6 +12,9 @@ use DevCraft\Modules\ParserKit\Models\FillTemplate;
  */
 final class FillTemplateRepository extends AbstractRepository {
 
+	/**
+	 * Находит сущность по id.
+	 */
 	public function findOneById(int $id): ?FillTemplate {
 		/** @var FillTemplate|null $entity */
 		$entity = $this->select()->where('id', $id)->fetchOne();
@@ -19,6 +22,9 @@ final class FillTemplateRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	/**
+	 * Находит шаблон по донору и имени.
+	 */
 	public function findByDonorAndName(int $donorId, string $name): ?FillTemplate {
 		/** @var FillTemplate|null $entity */
 		$entity = $this->select()
@@ -29,6 +35,9 @@ final class FillTemplateRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	/**
+	 * Проверяет, занято ли имя.
+	 */
 	public function isNameTaken(int $donorId, string $name, ?int $exceptId = NULL): bool {
 		$select = $this->select()
 			->where('donor_id', $donorId)
@@ -64,6 +73,9 @@ final class FillTemplateRepository extends AbstractRepository {
 			->fetchAll();
 	}
 
+	/**
+	 * Считает шаблоны со сломанными ссылками на поля.
+	 */
 	public function countBrokenTags(): int {
 		return $this->select()->where('has_broken_tags', true)->count();
 	}

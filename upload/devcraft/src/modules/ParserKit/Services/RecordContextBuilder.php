@@ -9,6 +9,9 @@ namespace DevCraft\Modules\ParserKit\Services;
  */
 final class RecordContextBuilder {
 
+	/**
+	 * Создаёт экземпляр.
+	 */
 	public function __construct(
 		private readonly SchemaValueCaster $caster = new SchemaValueCaster(),
 	) {}

@@ -14,6 +14,9 @@ use DevCraft\Modules\ParserKit\Models\RequestSchema;
  */
 final class RequestSchemaLegacyCopy {
 
+	/**
+	 * Публичный метод `copyIfNeeded`.
+	 */
 	public static function copyIfNeeded(): void {
 		if(!defined('PREFIX') || !preg_match('/^[A-Za-z0-9_]+$/', (string) PREFIX)) {
 			return;

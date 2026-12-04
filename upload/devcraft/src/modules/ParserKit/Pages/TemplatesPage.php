@@ -17,6 +17,9 @@ use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
  */
 final class TemplatesPage extends AbstractPage {
 
+	/**
+	 * Точка входа: разбор запроса и ответ.
+	 */
 	public function handle(): array {
 		$this->addBreadcrumb(__('Шаблоны'));
 

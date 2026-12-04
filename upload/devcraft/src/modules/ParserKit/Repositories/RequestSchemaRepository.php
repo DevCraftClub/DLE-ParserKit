@@ -12,6 +12,9 @@ use DevCraft\Modules\ParserKit\Models\RequestSchema;
  */
 final class RequestSchemaRepository extends AbstractRepository {
 
+	/**
+	 * Находит сущность по id.
+	 */
 	public function findOneById(int $id): ?RequestSchema {
 		/** @var RequestSchema|null $entity */
 		$entity = $this->select()->where('id', $id)->fetchOne();
@@ -19,6 +22,9 @@ final class RequestSchemaRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	/**
+	 * Находит схему по донору и префиксу.
+	 */
 	public function findByDonorAndPrefix(int $donorId, string $prefix): ?RequestSchema {
 		/** @var RequestSchema|null $entity */
 		$entity = $this->select()
@@ -40,6 +46,9 @@ final class RequestSchemaRepository extends AbstractRepository {
 			->fetchAll();
 	}
 
+	/**
+	 * Проверяет, занят ли префикс у донора.
+	 */
 	public function prefixTaken(int $donorId, string $prefix, ?int $exceptId = NULL): bool {
 		$select = $this->select()
 			->where('donor_id', $donorId)

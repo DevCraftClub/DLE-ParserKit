@@ -15,6 +15,9 @@ final class DonorDriverRegistry {
 	/** @var array<string, DonorDriverInterface>|null */
 	private static ?array $drivers = NULL;
 
+	/**
+	 * Читает закэшированный ответ донора.
+	 */
 	public static function get(string $code): DonorDriverInterface {
 		$all = self::all();
 

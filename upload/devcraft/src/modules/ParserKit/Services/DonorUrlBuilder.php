@@ -80,10 +80,16 @@ final class DonorUrlBuilder {
 		return rtrim($base, '/') . '/' . ltrim($endpoint, '/');
 	}
 
+	/**
+	 * Публичный метод `needsRecordKey`.
+	 */
 	public function needsRecordKey(string $recordUrl): bool {
 		return str_contains($recordUrl, self::SEARCH_PLACEHOLDER) || str_contains($recordUrl, self::KEY_PLACEHOLDER);
 	}
 
+	/**
+	 * Публичный метод `buildRecordUrl`.
+	 */
 	public function buildRecordUrl(string $recordUrl, string $key): string {
 		return str_replace(self::KEY_PLACEHOLDER, rawurlencode($key), $recordUrl);
 	}
