@@ -11,6 +11,7 @@ use DevCraft\Modules\ParserKit\Services\Dto\Record;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Throwable;
+use DevCraft\Modules\ParserKit\Services\Twig\ResourceGuardVisitor;
 use Twig\Environment;
 use Twig\Extension\SandboxExtension;
 use Twig\Loader\ArrayLoader;
@@ -23,6 +24,8 @@ use Twig\TwigFilter;
  * Применение field_graph к полям новости DLE через Twig-песочницу.
  */
 final class FieldMapper {
+
+	private const int MAX_OUTPUT = 262_144;
 
 	private ?Environment $twig = NULL;
 
@@ -209,9 +212,14 @@ final class FieldMapper {
 		}
 
 		try {
-			$loader = new ArrayLoader(['expr' => $this->quoteUnsafePathSegments($expr)]);
+			$loader  = new ArrayLoader(['expr' => $this->quoteUnsafePathSegments($expr)]);
 			$context = $prepare? $this->stringsForTwig($twigContext) : $twigContext;
-			$value = trim($this->twigEnvironment($loader)->render('expr', $context));
+			$value   = trim($this->twigEnvironment($loader)->render('expr', $context));
+
+			if(strlen($value) > self::MAX_OUTPUT) {
+				return ['', __('Вывод выражения слишком большой')];
+			}
+
 			$value = str_replace(['{new_line}', '{nl}', '{br}'], "\n", $value);
 			// Битый HTML от доноров: закрывающий br не бывает — это перевод строки.
 			$value = preg_replace('#</br\s*>#i', '<br>', $value) ?? $value;
@@ -539,6 +547,7 @@ final class FieldMapper {
 				[],
 			);
 			$twig->addExtension(new SandboxExtension($policy, true));
+			$twig->addNodeVisitor(new ResourceGuardVisitor());
 			$twig->addTokenParser(new SplitTokenParser());
 			$twig->addTokenParser(new BreakTokenParser());
 			$twig->addFilter(new TwigFilter('formatDate', [self::class, 'twigFormatDate']));
