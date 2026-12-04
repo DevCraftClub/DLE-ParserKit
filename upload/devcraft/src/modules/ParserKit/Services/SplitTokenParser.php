@@ -59,8 +59,7 @@ final class SplitTokenParser extends AbstractTokenParser {
 			}
 
 			throw new \Twig\Error\SyntaxError(
-				// TODO: use __() fn
-				sprintf('Неизвестный атрибут split «%s»', $name),
+				__('Неизвестный атрибут split «{name}»', ['{name}' => $name]),
 				$stream->getCurrent()->getLine(),
 				$stream->getSourceContext(),
 			);

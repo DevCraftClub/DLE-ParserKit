@@ -122,12 +122,11 @@ class RequestSchema extends AbstractEntity {
 
 	public static function checkPrefix(string $prefix, bool $reservedAllowed = FALSE): void {
 		if ($prefix === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $prefix)) {
-			// TODO: where are translation fn?
-			throw new InvalidArgumentException('Префикс схемы запроса: латиница, цифры и знак подчёркивания, начинается с буквы или подчёркивания.');
+			throw new InvalidArgumentException(__('Префикс схемы запроса: латиница, цифры и знак подчёркивания, начинается с буквы или подчёркивания.'));
 		}
 
 		if (!$reservedAllowed && ($prefix === self::PREFIX_QUERY || $prefix === self::PREFIX_SINGLE)) {
-			throw new InvalidArgumentException('Префиксы query и single закреплены за списком и одиночной записью.');
+			throw new InvalidArgumentException(__('Префиксы query и single закреплены за списком и одиночной записью.'));
 		}
 	}
 

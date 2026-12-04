@@ -471,7 +471,7 @@ final class UserAgentPoolService {
 			}
 
 			$hasNew   = in_array('additional_info', $cols, TRUE);
-			// TODO: replace with QueryBuilder
+			// ponytail: одноразовый перенос legacy-колонок; QueryBuilder не обязателен.
 			$dataStmt = $db->query('SELECT * FROM `' . str_replace('`', '``', $table) . '`');
 
 			foreach ($dataStmt as $raw) {

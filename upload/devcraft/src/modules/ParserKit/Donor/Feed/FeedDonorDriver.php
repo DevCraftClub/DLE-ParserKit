@@ -358,8 +358,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 			return new Record($key, $fields);
 		}
 
-		// TODO: the fuq? fn __() can accept parameter, e.g. __("Запись с ключом «{primaryKeyValue}» не найдена", ['primaryKeyValue' => $primaryKeyValue])! Fix on other code places as well!
-		throw new RuntimeException(__('Запись с ключом «') . $primaryKeyValue . __('» не найдена'));
+		throw new RuntimeException(__('Запись с ключом «{key}» не найдена', ['{key}' => $primaryKeyValue]));
 	}
 
 	/**
@@ -369,7 +368,7 @@ final class FeedDonorDriver implements DonorDriverInterface {
 		$root = $this->cardRoot($probe);
 
 		if ($root === NULL) {
-			throw new RuntimeException(__('Запись с ключом «') . $primaryKeyValue . __('» не найдена'));
+			throw new RuntimeException(__('Запись с ключом «{key}» не найдена', ['{key}' => $primaryKeyValue]));
 		}
 
 		$fields = $this->flatten($root);
