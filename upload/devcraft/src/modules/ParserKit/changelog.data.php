@@ -23,6 +23,7 @@ return [
 		])
 		->fixed([
 			__('OAuth: потолок размера ответа; доп. блокировки SSRF; безопасный разбор DOM; `JSON_HEX_*` у User-Agents'),
+			__('Форма новости: ответы fill печатают `_dc_debug` в консоль (как DevCraft.Ajax)'),
 		])
 		->build(),
 	ChangelogBuilder::create('210.1.0')

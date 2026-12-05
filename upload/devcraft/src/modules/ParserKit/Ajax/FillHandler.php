@@ -6,6 +6,7 @@ namespace DevCraft\Modules\ParserKit\Ajax;
 
 use DevCraft\Core\Application;
 use DevCraft\Core\Http\AjaxRequest;
+use DevCraft\Core\Http\Attribute\AccessRole;
 use DevCraft\Core\Http\JsonResponse;
 use DevCraft\Core\Interfaces\AjaxHandlerInterface;
 use DevCraft\Core\Interfaces\ResponseInterface;
@@ -19,6 +20,7 @@ use DevCraft\Modules\ParserKit\Services\ProbeService;
 /**
  * Заполнение формы новости (права add/edit news, не админ модуля).
  */
+#[AccessRole(AccessRole::PUBLIC)]
 final class FillHandler implements AjaxHandlerInterface {
 
 	/**

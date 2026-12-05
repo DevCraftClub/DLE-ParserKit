@@ -79,7 +79,13 @@
 				if (!response.ok && (!parsed || parsed.success !== false)) {
 					throw new Error('Ошибка сервера ' + response.status);
 				}
-				return parsed || {};
+				parsed = parsed || {};
+				if (window.DevCraft && DevCraft.Debug && typeof DevCraft.Debug.consumeAjax === 'function') {
+					DevCraft.Debug.consumeAjax(parsed);
+				} else if (window.DevCraftDebug && typeof DevCraftDebug.consume === 'function') {
+					DevCraftDebug.consume(parsed);
+				}
+				return parsed;
 			});
 		}).catch(function (err) {
 			if (err && err.name === 'AbortError') {

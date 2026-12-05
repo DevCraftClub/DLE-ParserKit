@@ -37,9 +37,21 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 	$_SESSION['parserkit_fill_gates'] = $gates;
 	unset($_SESSION['parserkit_fill_event']);
 	$ajaxBase = '/devcraft/ajax.php';
+	$homeUrl  = '';
 
 	if (!empty($GLOBALS['config']['http_home_url'])) {
-		$ajaxBase = rtrim((string) $GLOBALS['config']['http_home_url'], '/') . '/devcraft/ajax.php';
+		$homeUrl  = rtrim((string) $GLOBALS['config']['http_home_url'], '/');
+		$ajaxBase = $homeUrl . '/devcraft/ajax.php';
+	}
+
+	$debugJs = ($homeUrl !== '' ? $homeUrl : '') . '/devcraft/src/templates/core/assets/js/debug.js';
+
+	if (class_exists(\DevCraft\Modules\Admin\DebugToolbar\ToolbarService::class)) {
+		try {
+			$debugJs = \DevCraft\Modules\Admin\DebugToolbar\ToolbarService::debugJsUrl();
+		} catch (\Throwable) {
+			// оставляем запасной путь выше
+		}
 	}
 
 	ob_start();
@@ -47,7 +59,8 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
 	<div class="form-group parserkit-news-panel" id="parserkit-news-panel"
 	     data-pk-event="<?= htmlspecialchars($event, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?>"
 	     data-pk-gate="<?= htmlspecialchars($gate, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?>"
-	     data-pk-ajax="<?= htmlspecialchars($ajaxBase, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?>">
+	     data-pk-ajax="<?= htmlspecialchars($ajaxBase, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?>"
+	     data-pk-debug-js="<?= htmlspecialchars($debugJs, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?>">
 		<label class="control-label col-sm-2">ParserKit</label>
 		<div class="col-sm-10">
 			<div class="well well-sm" style="position:relative;">
@@ -191,6 +204,92 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
           return payload;
         }
 
+        var debugJsUrl = (panel.getAttribute('data-pk-debug-js') || '').trim();
+        var debugJsWait = null;
+
+        function consumeDcDebug(payload) {
+          if (window.DevCraft && DevCraft.Debug && typeof DevCraft.Debug.consumeAjax === 'function') {
+            DevCraft.Debug.consumeAjax(payload);
+            return true;
+          }
+          if (window.DevCraftDebug && typeof DevCraftDebug.consume === 'function') {
+            DevCraftDebug.consume(payload);
+            return true;
+          }
+          return false;
+        }
+
+        /** Запасной вывод, если debug.js ещё не на странице. */
+        function fallbackDcDebug(payload) {
+          var bag = payload && payload._dc_debug;
+          if (!bag || typeof bag !== 'object') {
+            return;
+          }
+          var label = bag.label || 'ParserKit AJAX';
+          console.groupCollapsed(label);
+          if (bag.pipeline_ms) {
+            console.log('pipeline_ms', bag.pipeline_ms);
+          }
+          if (bag.request_ms != null) {
+            console.log('request_ms', bag.request_ms);
+          }
+          if (bag.sql_ms != null) {
+            console.log('sql_ms', bag.sql_ms);
+          }
+          if (bag.total_count != null) {
+            console.log('sql_count', bag.total_count);
+          }
+          if (bag.sections) {
+            console.log('sections', bag.sections);
+          }
+          console.groupEnd();
+        }
+
+        function hasDcDebugApi() {
+          return !!(window.DevCraftDebug && typeof DevCraftDebug.consume === 'function')
+            || !!(window.DevCraft && DevCraft.Debug && typeof DevCraft.Debug.consumeAjax === 'function');
+        }
+
+        function ensureDebugJs() {
+          if (hasDcDebugApi()) {
+            return Promise.resolve();
+          }
+          if (!debugJsUrl) {
+            return Promise.resolve();
+          }
+          if (document.querySelector('script[data-dc-debug-js]')) {
+            return debugJsWait || Promise.resolve();
+          }
+          if (debugJsWait) {
+            return debugJsWait;
+          }
+          debugJsWait = new Promise(function (resolve) {
+            var s = document.createElement('script');
+            s.src = debugJsUrl;
+            s.async = true;
+            s.setAttribute('data-dc-debug-js', '1');
+            s.onload = function () { resolve(); };
+            s.onerror = function () { resolve(); };
+            document.head.appendChild(s);
+          });
+          return debugJsWait;
+        }
+
+        /** Печать `_dc_debug` (debug.js с панели или подгрузка / запасной вывод). */
+        function emitDcDebug(payload) {
+          if (!payload || !payload._dc_debug) {
+            return;
+          }
+          if (consumeDcDebug(payload)) {
+            return;
+          }
+          ensureDebugJs().then(function () {
+            if (!consumeDcDebug(payload)) {
+              fallbackDcDebug(payload);
+            }
+          });
+        }
+
         function post(method, data) {
           // Админская форма новости: admin + явный mod=parserkit (не зависит от body.dataset.mod)
           setBusy(true);
@@ -204,6 +303,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
               data: JSON.stringify(withGate(data)),
             }).toString(),
           }).then(function (r) { return r.json(); }).then(function (payload) {
+            emitDcDebug(payload);
             if (payload && payload.success === false) {
               var msg = (payload.error && payload.error.message) || 'Ошибка';
               // Нет прав на секцию модуля — пробуем public (сессия участника сайта)
@@ -229,6 +329,7 @@ function parserkitNewsFormHtml(string $context = 'admin'): string {
               data: JSON.stringify(withGate(data)),
             }).toString(),
           }).then(function (r) { return r.json(); }).then(function (payload) {
+            emitDcDebug(payload);
             if (payload && payload.success === false) {
               throw new Error((payload.error && payload.error.message) || 'Ошибка');
             }
