@@ -75,10 +75,9 @@ echo <<<HTML
 	</file>
 	<file name="engine/modules/cron.php">
 		<operation action="before">
+			<!-- Только два unset в конце cron: set_vars встречается ещё в начале файла; код Уведомлений встаёт после unset и ломает якорь с set_vars. -->
 			<searchcode><![CDATA[	unset($cron_data['locked']);
-	unset($cron_data['successtime']);
-	
-	set_vars( "cron", $cron_data );]]></searchcode>
+	unset($cron_data['successtime']);]]></searchcode>
 			<replacecode><![CDATA[	// DevCraft ParserKit: start
 	include_once (DLEPlugins::Check(ROOT_DIR . '/devcraft/src/modules/ParserKit/Controller/hooks.php'));
 	if (function_exists('parserkitUaRunCron')) { parserkitUaRunCron(); }
