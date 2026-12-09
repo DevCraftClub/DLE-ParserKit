@@ -80,6 +80,10 @@ final class ProxyPoolService {
 	 * @throws RuntimeException Пул пуст.
 	 */
 	public function pickNext(): Proxy {
+		// DevCraft ParserKitExtended: start
+		// якорь: перед выбором из пула можно обновить записи с провайдера (Webshare)
+		// DevCraft ParserKitExtended: end
+
 		$active = $this->repo()->findActiveOrdered();
 
 		if ($active === []) {

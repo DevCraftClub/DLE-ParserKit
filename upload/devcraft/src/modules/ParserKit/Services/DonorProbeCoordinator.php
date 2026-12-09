@@ -151,6 +151,7 @@ final class DonorProbeCoordinator {
 			$options['http_method']  = $built['method'];
 			$options['http_headers'] = $built['headers'];
 			$options['request_body'] = $built['body'];
+			$options['proxy']        = $built['proxy'] ?? ['mode' => 'off', 'fixed_id' => NULL];
 
 			try {
 				$applied = $auth->apply($method, $built['url'], $options);

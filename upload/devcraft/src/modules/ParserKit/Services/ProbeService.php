@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DevCraft\Modules\ParserKit\Services;
 
 use DevCraft\Modules\ParserKit\Services\Dto\ProbeResult;
+use DevCraft\Modules\ParserKit\Services\Proxy\ProxyCurlOptions;
 
 /**
  * HTTP-загрузка URL донора с лимитами из настроек модуля.
@@ -461,12 +462,13 @@ final class ProbeService {
 
 		$body    = $method === 'POST' && is_string($options['request_body'] ?? NULL) ? $options['request_body'] : NULL;
 		$headers = $this->headerLines($options, $method, $body);
+		$proxy   = is_array($options['proxy'] ?? NULL) ? $options['proxy'] : ['mode' => 'off'];
 
 		if (!function_exists('curl_init')) {
 			throw new \RuntimeException(__('Нужен curl для безопасных запросов к донору'));
 		}
 
-		return $this->downloadCurl($url, $timeout, $maxBytes, $userAgent, $headers, $rejectOversize, $method, $body);
+		return $this->downloadCurl($url, $timeout, $maxBytes, $userAgent, $headers, $rejectOversize, $method, $body, $proxy);
 	}
 
 	/**
@@ -695,11 +697,13 @@ final class ProbeService {
 		bool    $rejectOversize = FALSE,
 		string  $method = 'GET',
 		?string $body = NULL,
+		array   $proxy = ['mode' => 'off'],
 	): string {
 		$currentUrl   = $url;
 		$hopHeaders   = $headers;
 		$buffer       = '';
 		$deadlineNs   = hrtime(true) + max(1, $timeout) * 1_000_000_000;
+		$proxyOpts    = (new ProxyCurlOptions())->forMode($proxy);
 
 		for ($hop = 0; $hop <= 3; $hop++) {
 			$remainingSec = (int) max(1, (int) ceil(($deadlineNs - hrtime(true)) / 1_000_000_000));
@@ -769,6 +773,16 @@ final class ProbeService {
 			if ($hopMethod === 'POST') {
 				$opts[CURLOPT_POSTFIELDS] = $hopBody ?? '';
 			}
+
+			if ($proxyOpts !== []) {
+				foreach ($proxyOpts as $optKey => $optVal) {
+					$opts[$optKey] = $optVal;
+				}
+			}
+
+			// DevCraft ParserKitExtended: start
+			// якорь: доп. CURLOPT прокси / провайдер перед curl_setopt_array
+			// DevCraft ParserKitExtended: end
 
 			curl_setopt_array($ch, $opts);
 
