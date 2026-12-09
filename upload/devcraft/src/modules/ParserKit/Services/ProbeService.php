@@ -36,7 +36,7 @@ final class ProbeService {
 
 		$timeout   = max(1, min(60, (int) ($options['timeout_sec'] ?? 30)));
 		$maxBytes  = max(1024, min(16_777_216, (int) ($options['max_bytes'] ?? 2_097_152)));
-		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/210.1.1'));
+		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/210.2.0'));
 		$started   = hrtime(TRUE);
 
 		try {
@@ -485,7 +485,7 @@ final class ProbeService {
 
 		$timeout   = max(1, min(60, (int) ($options['timeout_sec'] ?? 30)));
 		$maxBytes  = max(1024, min(16_777_216, (int) ($options['max_bytes'] ?? 2_097_152)));
-		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/210.1.1'));
+		$userAgent = trim((string) ($options['user_agent'] ?? 'DLE-ParserKit/210.2.0'));
 		$body      = $this->download($url, $timeout, $maxBytes, $userAgent, $options, TRUE);
 
 		if ($body === '') {

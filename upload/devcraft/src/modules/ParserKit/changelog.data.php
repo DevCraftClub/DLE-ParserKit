@@ -10,6 +10,19 @@ use DevCraft\Builders\ChangelogBuilder;
  * @return list<\DevCraft\Types\Changelog>
  */
 return [
+	ChangelogBuilder::create('210.2.0')
+		->date('2026-12-09')
+		->added([
+			__('Общие настройки запроса на вкладке донора (заголовки, параметры, тело, cookie, прокси) и режимы «общие / свои / дополнить» на схемах'),
+			__('Импорт cookie из вставки Netscape или строки Cookie'),
+			__('Ручной пул прокси и режимы выкл / свой / из пула в исходящем HTTP'),
+			__('Капча: 2captcha (reCAPTCHA v2 и Turnstile), пауза антиспама и окно для ручного токена'),
+			__('Точки расширения под сателлит ParserKit: Extended'),
+		])
+		->changed([
+			__('Версия пакета **210.2.0**'),
+		])
+		->build(),
 	ChangelogBuilder::create('210.1.1')
 		->date('2026-12-04')
 		->added([

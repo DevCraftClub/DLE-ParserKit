@@ -58,7 +58,7 @@ final class DonorUserAgent {
 
 		$fallback = trim((string) ($config['http_user_agent'] ?? ''));
 
-		return $fallback !== ''? $fallback : 'DLE-ParserKit/210.1.1';
+		return $fallback !== ''? $fallback : 'DLE-ParserKit/210.2.0';
 	}
 
 	/**
@@ -77,7 +77,7 @@ final class DonorUserAgent {
 
 		$fallback = trim((string) ($config['http_user_agent'] ?? ''));
 
-		return $fallback !== ''? $fallback : 'DLE-ParserKit/210.1.1';
+		return $fallback !== ''? $fallback : 'DLE-ParserKit/210.2.0';
 	}
 
 	/**
