@@ -16,6 +16,7 @@ use DevCraft\Modules\ParserKit\Pages\TemplatesPage;
 use DevCraft\Modules\ParserKit\Pages\EditTemplatePage;
 use DevCraft\Modules\ParserKit\Pages\SettingsPage;
 use DevCraft\Modules\ParserKit\Pages\UserAgentsPage;
+use DevCraft\Modules\ParserKit\Pages\ProxiesPage;
 use DevCraft\Modules\ParserKit\Pages\ChangelogPage;
 use DevCraft\Modules\ParserKit\Ajax\DonorHandler;
 use DevCraft\Modules\ParserKit\Ajax\ProbeHandler;
@@ -23,6 +24,7 @@ use DevCraft\Modules\ParserKit\Ajax\TemplateHandler;
 use DevCraft\Modules\ParserKit\Ajax\SettingsHandler;
 use DevCraft\Modules\ParserKit\Ajax\FillHandler;
 use DevCraft\Modules\ParserKit\Ajax\UserAgentsHandler;
+use DevCraft\Modules\ParserKit\Ajax\ProxiesHandler;
 
 /**
  * Манифест модуля ParserKit.
@@ -42,6 +44,7 @@ return ModuleManifestBuilder::create()
 		AdminLink::page(__('Доноры'), 'donors', DonorsPage::class, 'mif-feed', ParserKitIdentity::mod()),
 		AdminLink::hidden('edit_donor', EditDonorPage::class),
 		AdminLink::page(__('User-Agents'), 'user_agents', UserAgentsPage::class, 'mif-laptop', ParserKitIdentity::mod()),
+		AdminLink::page(__('Прокси'), 'proxies', ProxiesPage::class, 'mif-earth', ParserKitIdentity::mod()),
 		AdminLink::page(__('Шаблоны'), 'templates', TemplatesPage::class, 'mif-files-empty', ParserKitIdentity::mod()),
 		AdminLink::hidden('edit_template', EditTemplatePage::class),
 		AdminLink::page(__('Настройки'), 'settings', SettingsPage::class, 'mif-cog', ParserKitIdentity::mod()),
@@ -81,6 +84,10 @@ return ModuleManifestBuilder::create()
 				'ua_delete'        => UserAgentsHandler::class,
 				'ua_rotate_now'    => UserAgentsHandler::class,
 				'ua_rotate'        => UserAgentsHandler::class,
+				'proxy_list'       => ProxiesHandler::class,
+				'proxy_add'        => ProxiesHandler::class,
+				'proxy_save'       => ProxiesHandler::class,
+				'proxy_delete'     => ProxiesHandler::class,
 			])
 			->publicMethod('fill_donors', FillHandler::class)
 			->publicMethod('fill_templates', FillHandler::class)

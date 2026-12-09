@@ -149,10 +149,15 @@
 										<option value="pool">{{ 'Из пула'|trans }}</option>
 									</select>
 								</div>
-								<div class="cell-md-4" id="parserkit-common-proxy-fixed-wrap">
-									<label>{{ 'Номер записи прокси'|trans }}</label>
-									<input type="number" min="1" id="parserkit-common-proxy-fixed-id" data-role="input" placeholder="id">
-									<small class="text-muted">{{ 'Список прокси появится в следующем шаге; пока можно указать id вручную.'|trans }}</small>
+								<div class="cell-md-6" id="parserkit-common-proxy-fixed-wrap">
+									<label>{{ 'Прокси'|trans }}</label>
+									<select id="parserkit-common-proxy-fixed-id" data-role="select">
+										<option value="">{{ 'Выберите из пула'|trans }}</option>
+										{% for p in shell.proxy_options|default([]) %}
+											<option value="{{ p.id }}">#{{ p.id }} · {{ p.label }}</option>
+										{% endfor %}
+									</select>
+									<small class="text-muted">{{ 'Пул правится в разделе «Прокси».'|trans }}</small>
 								</div>
 							</div>
 						</div>

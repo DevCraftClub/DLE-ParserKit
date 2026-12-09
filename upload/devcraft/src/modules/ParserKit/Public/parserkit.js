@@ -3095,7 +3095,7 @@
 
 		function readRequestContext() {
 			var proxyMode = getMetroSelect(document.getElementById('parserkit-common-proxy-mode'), 'off');
-			var fixedRaw = ((document.getElementById('parserkit-common-proxy-fixed-id') || {}).value || '').trim();
+			var fixedRaw = getMetroSelect(document.getElementById('parserkit-common-proxy-fixed-id'), '');
 			var fixedId = fixedRaw !== '' ? parseInt(fixedRaw, 10) : null;
 			if (!fixedId || fixedId < 1) {
 				fixedId = null;
@@ -3138,10 +3138,10 @@
 			initRequestHeadersRows(ctx.cookies || [], '#parserkit-common-cookies-body', '#parserkit-common-cookie-add');
 			var proxy = ctx.proxy || { mode: 'off', fixed_id: null };
 			setMetroSelect(document.getElementById('parserkit-common-proxy-mode'), proxy.mode || 'off');
-			var fixedEl = document.getElementById('parserkit-common-proxy-fixed-id');
-			if (fixedEl) {
-				fixedEl.value = proxy.fixed_id ? String(proxy.fixed_id) : '';
-			}
+			setMetroSelect(
+				document.getElementById('parserkit-common-proxy-fixed-id'),
+				proxy.fixed_id ? String(proxy.fixed_id) : ''
+			);
 			syncCommonProxyUi();
 		}
 
@@ -5163,12 +5163,146 @@
 		sync();
 	}
 
+	function bindProxiesPage() {
+		var page = document.querySelector('#parserkit-proxies-page');
+		if (!page) {
+			return;
+		}
+
+		function notify(text, ok) {
+			if (window.DevCraft && DevCraft.Metro && typeof DevCraft.Metro.notify === 'function') {
+				DevCraft.Metro.notify({
+					caption: ok === false ? 'Ошибка' : 'Готово',
+					content: text,
+					cls: ok === false ? 'alert' : 'success'
+				});
+				return;
+			}
+			window.alert(text);
+		}
+
+		function renderRows(items) {
+			var body = document.querySelector('#parserkit-proxy-table-body');
+			var countEl = document.querySelector('#parserkit-proxy-count');
+			if (!body) {
+				return;
+			}
+			if (!items || !items.length) {
+				body.innerHTML = '<tr><td colspan="9">Пул пуст</td></tr>';
+				if (countEl) {
+					countEl.textContent = '0';
+				}
+				return;
+			}
+			body.innerHTML = items.map(function (row) {
+				return '<tr data-proxy-id="' + escapeHtml(String(row.id)) + '">' +
+					'<td><input type="checkbox" data-role="checkbox" data-proxy-select value="' + escapeHtml(String(row.id)) + '"></td>' +
+					'<td>' + escapeHtml(String(row.id)) + '</td>' +
+					'<td>' + escapeHtml(row.type || '') + '</td>' +
+					'<td><code>' + escapeHtml(row.host || '') + '</code></td>' +
+					'<td>' + escapeHtml(String(row.port || '')) + '</td>' +
+					'<td class="text-small">' + escapeHtml(row.username || '—') + '</td>' +
+					'<td>' + (row.active ? '✓' : '—') + '</td>' +
+					'<td class="text-small">' + escapeHtml(row.created_at || '') + '</td>' +
+					'<td><button type="button" class="button small" data-proxy-toggle="' + escapeHtml(String(row.id)) +
+						'" data-proxy-active="' + (row.active ? '1' : '0') + '">' +
+						(row.active ? 'Выкл' : 'Вкл') + '</button></td>' +
+					'</tr>';
+			}).join('');
+			if (countEl) {
+				countEl.textContent = String(items.length);
+			}
+			if (window.Metro && typeof Metro.init === 'function') {
+				Metro.init();
+			}
+		}
+
+		function reloadList() {
+			return ajaxPost('proxy_list', {}).then(function (res) {
+				var data = (res && res.data) || {};
+				renderRows(data.items || []);
+			});
+		}
+
+		var addBtn = document.querySelector('#parserkit-proxy-add-btn');
+		if (addBtn) {
+			addBtn.addEventListener('click', function () {
+				ajaxPost('proxy_add', {
+					host: (document.querySelector('#parserkit-proxy-host') || {}).value || '',
+					port: (document.querySelector('#parserkit-proxy-port') || {}).value || '',
+					type: getMetroSelect(document.querySelector('#parserkit-proxy-type'), 'http'),
+					username: (document.querySelector('#parserkit-proxy-user') || {}).value || '',
+					password: (document.querySelector('#parserkit-proxy-pass') || {}).value || '',
+					active: 1
+				}).then(function () {
+					notify('Прокси добавлен', true);
+					['#parserkit-proxy-host', '#parserkit-proxy-user', '#parserkit-proxy-pass'].forEach(function (sel) {
+						var el = document.querySelector(sel);
+						if (el) {
+							el.value = '';
+						}
+					});
+					return reloadList();
+				}).catch(function (err) {
+					notify(ajaxFailText(err), false);
+				});
+			});
+		}
+
+		var delBtn = document.querySelector('#parserkit-proxy-delete-btn');
+		if (delBtn) {
+			delBtn.addEventListener('click', function () {
+				var ids = [];
+				document.querySelectorAll('#parserkit-proxy-table-body [data-proxy-select]:checked').forEach(function (el) {
+					ids.push(parseInt(el.value, 10));
+				});
+				if (!ids.length) {
+					notify('Ничего не выбрано', false);
+					return;
+				}
+				ajaxPost('proxy_delete', { ids: ids }).then(function (res) {
+					var data = (res && res.data) || {};
+					notify('Удалено: ' + (data.deleted || 0), true);
+					return reloadList();
+				}).catch(function (err) {
+					notify(ajaxFailText(err), false);
+				});
+			});
+		}
+
+		var checkAll = document.querySelector('#parserkit-proxy-check-all');
+		if (checkAll) {
+			checkAll.addEventListener('change', function () {
+				var on = !!checkAll.checked;
+				document.querySelectorAll('#parserkit-proxy-table-body [data-proxy-select]').forEach(function (el) {
+					el.checked = on;
+				});
+			});
+		}
+
+		page.addEventListener('click', function (ev) {
+			var btn = ev.target && ev.target.closest ? ev.target.closest('[data-proxy-toggle]') : null;
+			if (!btn) {
+				return;
+			}
+			var id = parseInt(btn.getAttribute('data-proxy-toggle'), 10);
+			var cur = btn.getAttribute('data-proxy-active') === '1';
+			ajaxPost('proxy_save', { id: id, active: cur ? 0 : 1 }).then(function () {
+				notify(cur ? 'Прокси выключен' : 'Прокси включён', true);
+				return reloadList();
+			}).catch(function (err) {
+				notify(ajaxFailText(err), false);
+			});
+		});
+	}
+
 	document.addEventListener('DOMContentLoaded', function () {
 		bindDonorForm();
 		bindTemplateForm();
 		bindListActions();
 		bindNewsFill();
 		bindUserAgentsPage();
+		bindProxiesPage();
 		bindUaProviderSettings();
 	});
 })();

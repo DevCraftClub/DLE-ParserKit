@@ -1,0 +1,83 @@
+<div class="container-fluid" id="parserkit-proxies-page">
+	<div class="d-flex flex-justify-between flex-align-center mb-4">
+		<h4 class="m-0">{{ page_title }}</h4>
+		<a href="{{ settings_url }}" class="button"><span class="mif-cog"></span> {{ 'Настройки'|trans }}</a>
+	</div>
+
+	<div class="remark info mb-4">
+		<p class="m-0">{{ 'Ручной пул прокси для доноров. Подключение по API (Webshare) — в расширении ParserKit: Extended.'|trans }}</p>
+	</div>
+
+	<div class="row mb-4">
+		<div class="cell-md-3">
+			<label>{{ 'Адрес'|trans }}</label>
+			<input type="text" id="parserkit-proxy-host" data-role="input" placeholder="1.2.3.4">
+		</div>
+		<div class="cell-md-2">
+			<label>{{ 'Порт'|trans }}</label>
+			<input type="number" id="parserkit-proxy-port" data-role="input" min="1" max="65535" value="8080">
+		</div>
+		<div class="cell-md-2">
+			<label>{{ 'Тип'|trans }}</label>
+			<select id="parserkit-proxy-type" data-role="select">
+				{% for t in proxy_types %}
+					<option value="{{ t }}">{{ t }}</option>
+				{% endfor %}
+			</select>
+		</div>
+		<div class="cell-md-2">
+			<label>{{ 'Логин'|trans }}</label>
+			<input type="text" id="parserkit-proxy-user" data-role="input" placeholder="{{ 'необязательно'|trans }}">
+		</div>
+		<div class="cell-md-3">
+			<label>{{ 'Пароль'|trans }}</label>
+			<input type="password" id="parserkit-proxy-pass" data-role="input" placeholder="{{ 'необязательно'|trans }}">
+		</div>
+	</div>
+	<div class="mb-4">
+		<button type="button" class="button primary" id="parserkit-proxy-add-btn">{{ 'Добавить в пул'|trans }}</button>
+		<button type="button" class="button alert ml-2" id="parserkit-proxy-delete-btn">{{ 'Удалить выбранные'|trans }}</button>
+		<span class="ml-3"><strong>{{ 'В пуле'|trans }}:</strong> <span id="parserkit-proxy-count">{{ pool_count }}</span></span>
+	</div>
+
+	<div class="table-scrollable">
+		<table class="table striped table-border" id="parserkit-proxy-table">
+			<thead>
+			<tr>
+				<th><input type="checkbox" data-role="checkbox" id="parserkit-proxy-check-all"></th>
+				<th>#</th>
+				<th>{{ 'Тип'|trans }}</th>
+				<th>{{ 'Адрес'|trans }}</th>
+				<th>{{ 'Порт'|trans }}</th>
+				<th>{{ 'Логин'|trans }}</th>
+				<th>{{ 'Активен'|trans }}</th>
+				<th>{{ 'Создано'|trans }}</th>
+				<th>{{ 'Действие'|trans }}</th>
+			</tr>
+			</thead>
+			<tbody id="parserkit-proxy-table-body">
+			{% for row in items %}
+				<tr data-proxy-id="{{ row.id }}">
+					<td><input type="checkbox" data-role="checkbox" data-proxy-select value="{{ row.id }}"></td>
+					<td>{{ row.id }}</td>
+					<td>{{ row.type }}</td>
+					<td><code>{{ row.host }}</code></td>
+					<td>{{ row.port }}</td>
+					<td class="text-small">{{ row.username|default('—') }}</td>
+					<td>{% if row.active %}<span class="mif-checkmark fg-green"></span>{% else %}—{% endif %}</td>
+					<td class="text-small">{{ row.created_at|default('') }}</td>
+					<td>
+						<button type="button" class="button small"
+								data-proxy-toggle="{{ row.id }}"
+								data-proxy-active="{{ row.active ? '1' : '0' }}">
+							{{ row.active ? 'Выкл'|trans : 'Вкл'|trans }}
+						</button>
+					</td>
+				</tr>
+			{% else %}
+				<tr><td colspan="9">{{ 'Пул пуст'|trans }}</td></tr>
+			{% endfor %}
+			</tbody>
+		</table>
+	</div>
+</div>

@@ -14,6 +14,7 @@ use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Services\ConfigExchange;
 use DevCraft\Modules\ParserKit\Services\DonorRequestContext;
 use DevCraft\Modules\ParserKit\Services\NewsFormFieldCatalog;
+use DevCraft\Modules\ParserKit\Services\Proxy\ProxyPoolService;
 use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentGeneratorFactory;
 use Throwable;
 
@@ -65,6 +66,7 @@ final class EditDonorPage extends AbstractPage {
 					'schemas'          => $schemas,
 					'search_fields'    => NewsFormFieldCatalog::searchOptions(),
 					'param_fields'     => NewsFormFieldCatalog::paramOptions(),
+					'proxy_options'    => (new ProxyPoolService())->listRows(200),
 				],
 				'ua_can_generate' => (new UserAgentGeneratorFactory())->canGenerate($config),
 				'list_url'        => '?mod=' . $mod . '&action=donors',
