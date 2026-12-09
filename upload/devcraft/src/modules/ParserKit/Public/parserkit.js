@@ -5320,6 +5320,48 @@
 			});
 		}
 
+		var webshareBtn = document.querySelector('#parserkit-proxy-webshare-btn');
+		if (webshareBtn) {
+			webshareBtn.addEventListener('click', function () {
+				var base = document.body.dataset.ajaxBase || '';
+				var url = new URL(base, window.location.origin);
+				url.searchParams.set('controller', 'admin');
+				url.searchParams.set('mod', 'parserkit_extended');
+				url.searchParams.set('method', 'proxy_webshare_refresh');
+				var hashEl = document.querySelector('input[name="user_hash"]');
+				var hash = hashEl ? hashEl.value : (typeof dle_login_hash !== 'undefined' ? dle_login_hash : '');
+				fetch(url.toString(), {
+					method: 'POST',
+					credentials: 'same-origin',
+					headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+					body: new URLSearchParams({
+						user_hash: hash,
+						data: JSON.stringify({})
+					}).toString()
+				}).then(function (response) {
+					return response.text().then(function (text) {
+						var parsed = null;
+						try {
+							parsed = text ? JSON.parse(text) : null;
+						} catch (e) {
+							throw new Error(response.ok ? 'Ответ сервера не разобран' : ('Ошибка сервера ' + response.status));
+						}
+						if (!parsed || parsed.success === false) {
+							var msg = (parsed && (parsed.message || (parsed.error && parsed.error.message))) || 'Нужен ParserKit: Extended и ключ Webshare';
+							throw new Error(msg);
+						}
+						return parsed;
+					});
+				}).then(function (res) {
+					var data = (res && res.data) || {};
+					notify(data.message || 'Пул обновлён из Webshare', true);
+					return reloadList();
+				}).catch(function (err) {
+					notify(ajaxFailText(err), false);
+				});
+			});
+		}
+
 		var checkAll = document.querySelector('#parserkit-proxy-check-all');
 		if (checkAll) {
 			checkAll.addEventListener('change', function () {

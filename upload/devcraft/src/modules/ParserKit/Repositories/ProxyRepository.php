@@ -19,6 +19,23 @@ final class ProxyRepository extends AbstractRepository {
 		return $entity;
 	}
 
+	public function findOneByHostPort(string $host, int $port, ?string $username = NULL): ?Proxy {
+		$select = $this->select()
+			->where('host', $host)
+			->where('port', $port);
+
+		if ($username === NULL || $username === '') {
+			$select->where('username', NULL);
+		} else {
+			$select->where('username', $username);
+		}
+
+		/** @var Proxy|null $entity */
+		$entity = $select->fetchOne();
+
+		return $entity;
+	}
+
 	public function countAll(): int {
 		return (int) $this->select()->count();
 	}

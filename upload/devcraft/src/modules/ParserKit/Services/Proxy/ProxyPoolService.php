@@ -70,8 +70,52 @@ final class ProxyPoolService {
 		return $this->repo()->deleteByIds($ids);
 	}
 
+	/**
+	 * Удаляет все записи пула (режим refill у провайдера).
+	 */
+	public function deleteAll(): int {
+		$ids = [];
+
+		foreach ($this->repo()->findAllNewestFirst(10000) as $row) {
+			$ids[] = $row->id();
+		}
+
+		return $ids === [] ? 0 : $this->repo()->deleteByIds($ids);
+	}
+
 	public function findOne(int $id): ?Proxy {
 		return $this->repo()->findOneById($id);
+	}
+
+	public function findByHostPort(string $host, int $port, ?string $username = NULL): ?Proxy {
+		return $this->repo()->findOneByHostPort($host, $port, $username);
+	}
+
+	/**
+	 * Добавляет или обновляет прокси по host+port (+логин, если задан).
+	 *
+	 * @param   array<string,mixed>  $data
+	 *
+	 * @return array{row:Proxy,created:bool}
+	 */
+	public function upsertByHostPort(array $data): array {
+		$host     = trim((string) ($data['host'] ?? $data['ip'] ?? ''));
+		$port     = (int) ($data['port'] ?? 0);
+		$username = array_key_exists('username', $data)
+			? (trim((string) $data['username']) !== '' ? trim((string) $data['username']) : NULL)
+			: NULL;
+
+		if ($host === '' || $port < 1 || $port > 65535) {
+			throw new InvalidArgumentException('Укажите адрес и порт прокси');
+		}
+
+		$existing = $this->findByHostPort($host, $port, $username);
+
+		if ($existing === NULL) {
+			return ['row' => $this->add($data), 'created' => TRUE];
+		}
+
+		return ['row' => $this->update($existing->id(), $data), 'created' => FALSE];
 	}
 
 	/**
