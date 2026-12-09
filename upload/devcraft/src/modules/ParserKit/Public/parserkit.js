@@ -2020,9 +2020,9 @@
 		return out;
 	}
 
-	function collectRequestParams() {
+	function collectRequestParams(bodySelector) {
 		var out = [];
-		document.querySelectorAll('#parserkit-request-params-body tr').forEach(function (tr) {
+		document.querySelectorAll((bodySelector || '#parserkit-request-params-body') + ' tr').forEach(function (tr) {
 			var name = (tr.querySelector('[data-param-name]') || {}).value || '';
 			var modeEl = tr.querySelector('[data-param-mode]');
 			var mode = modeEl && modeEl.value === 'dynamic' ? 'dynamic' : 'predefined';
@@ -2039,6 +2039,57 @@
 			out.push({ name: name, mode: 'predefined', value: value, source: '' });
 		});
 		return out;
+	}
+
+	function collectCookies(bodySelector) {
+		var out = [];
+		document.querySelectorAll((bodySelector || '#parserkit-common-cookies-body') + ' tr').forEach(function (tr) {
+			var name = ((tr.querySelector('[data-header-name]') || {}).value || '').trim();
+			var value = (tr.querySelector('[data-header-value]') || {}).value || '';
+			if (name === '') {
+				return;
+			}
+			out.push({ name: name, value: value });
+		});
+		return out;
+	}
+
+	function collectBodyRows(bodySelector) {
+		var out = [];
+		document.querySelectorAll((bodySelector || '#parserkit-body-rows') + ' tr').forEach(function (tr) {
+			var name = ((tr.querySelector('[data-body-name]') || {}).value || '').trim();
+			var type = (tr.querySelector('[data-body-type]') || {}).value || 'string';
+			var value = (tr.querySelector('[data-body-value]') || {}).value || '';
+			if (name === '') {
+				return;
+			}
+			out.push({
+				name: name,
+				type: type,
+				value: type === 'news' ? '' : value,
+				source: type === 'news' ? value : ''
+			});
+		});
+		return out;
+	}
+
+	function mergeCookiePairs(existing, incoming) {
+		var byName = {};
+		(existing || []).forEach(function (row) {
+			if (!row || !(row.name || '').trim()) {
+				return;
+			}
+			byName[row.name.trim()] = { name: row.name.trim(), value: row.value || '' };
+		});
+		(incoming || []).forEach(function (row) {
+			if (!row || !(row.name || '').trim()) {
+				return;
+			}
+			byName[row.name.trim()] = { name: row.name.trim(), value: row.value || '' };
+		});
+		return Object.keys(byName).map(function (key) {
+			return byName[key];
+		});
 	}
 
 	function collectRequestHeaders(bodySelector) {
@@ -2378,8 +2429,8 @@
 		}
 	}
 
-	function initRequestParamsRows(initial) {
-		var body = document.querySelector('#parserkit-request-params-body');
+	function initRequestParamsRows(initial, bodySelector, addSelector) {
+		var body = document.querySelector(bodySelector || '#parserkit-request-params-body');
 		if (!body) {
 			return;
 		}
@@ -2447,11 +2498,58 @@
 			addParamRow(row);
 		});
 
-		var addBtn = document.querySelector('#parserkit-param-add');
+		var addBtn = document.querySelector(addSelector || '#parserkit-param-add');
 		if (addBtn && !addBtn.getAttribute('data-pk-bound')) {
 			addBtn.setAttribute('data-pk-bound', '1');
 			addBtn.addEventListener('click', function () {
 				addParamRow({});
+			});
+		}
+	}
+
+	function initBodyRowsHost(initial, bodySelector, addSelector) {
+		var body = document.querySelector(bodySelector || '#parserkit-body-rows');
+		if (!body) {
+			return;
+		}
+		var types = [
+			['string', 'Строка'],
+			['number', 'Число'],
+			['bool', 'Да или нет'],
+			['news', 'Поле новости'],
+			['json', 'JSON']
+		];
+
+		function addRow(row) {
+			row = row || {};
+			var type = row.type || 'string';
+			var tr = document.createElement('tr');
+			var options = types.map(function (pair) {
+				return '<option value="' + pair[0] + '"' + (pair[0] === type ? ' selected' : '') + '>' + pair[1] + '</option>';
+			}).join('');
+			tr.innerHTML =
+				'<td><input type="text" data-body-name data-role="input" value="' + escapeHtml(row.name || '') + '"></td>' +
+				'<td><select data-body-type>' + options + '</select></td>' +
+				'<td><input type="text" data-body-value data-role="input" value="' + escapeHtml(row.value || row.source || '') + '"></td>' +
+				'<td><button type="button" class="button small alert" data-body-del>&times;</button></td>';
+			body.appendChild(tr);
+			tr.querySelector('[data-body-del]').addEventListener('click', function () {
+				tr.remove();
+			});
+		}
+
+		body.innerHTML = '';
+		(initial || []).forEach(function (row) {
+			if (!row || !(row.name || '').trim()) {
+				return;
+			}
+			addRow(row);
+		});
+		var addBtn = document.querySelector(addSelector || '#parserkit-body-add');
+		if (addBtn && !addBtn.getAttribute('data-pk-bound')) {
+			addBtn.setAttribute('data-pk-bound', '1');
+			addBtn.addEventListener('click', function () {
+				addRow({});
 			});
 		}
 	}
@@ -2654,6 +2752,9 @@
 					key = tab.getAttribute('data-pk-zone');
 				}
 				if (key === '__shell__' || key == null || key === '') {
+					if (ctx && typeof ctx.onShellTab === 'function') {
+						ctx.onShellTab();
+					}
 					return;
 				}
 				if (ctx && typeof ctx.onSchemaTab === 'function') {
@@ -2992,70 +3093,65 @@
 			select.innerHTML = html;
 		}
 
-		function initBodyRows(initial) {
-			var body = document.getElementById('parserkit-body-rows');
-			if (!body) {
-				return;
+		function readRequestContext() {
+			var proxyMode = getMetroSelect(document.getElementById('parserkit-common-proxy-mode'), 'off');
+			var fixedRaw = ((document.getElementById('parserkit-common-proxy-fixed-id') || {}).value || '').trim();
+			var fixedId = fixedRaw !== '' ? parseInt(fixedRaw, 10) : null;
+			if (!fixedId || fixedId < 1) {
+				fixedId = null;
 			}
-			var types = [
-				['string', 'Строка'],
-				['number', 'Число'],
-				['bool', 'Да или нет'],
-				['news', 'Поле новости'],
-				['json', 'JSON']
-			];
-
-			function addRow(row) {
-				row = row || {};
-				var type = row.type || 'string';
-				var tr = document.createElement('tr');
-				var options = types.map(function (pair) {
-					return '<option value="' + pair[0] + '"' + (pair[0] === type ? ' selected' : '') + '>' + pair[1] + '</option>';
-				}).join('');
-				tr.innerHTML =
-					'<td><input type="text" data-body-name data-role="input" value="' + escapeHtml(row.name || '') + '"></td>' +
-					'<td><select data-body-type>' + options + '</select></td>' +
-					'<td><input type="text" data-body-value data-role="input" value="' + escapeHtml(row.value || row.source || '') + '"></td>' +
-					'<td><button type="button" class="button small alert" data-body-del>&times;</button></td>';
-				body.appendChild(tr);
-				tr.querySelector('[data-body-del]').addEventListener('click', function () {
-					tr.remove();
-				});
-			}
-
-			body.innerHTML = '';
-			(initial || []).forEach(function (row) {
-				if (!row || !(row.name || '').trim()) {
-					return;
+			state.requestContext = {
+				headers: collectRequestHeaders('#parserkit-common-headers-body'),
+				params: collectRequestParams('#parserkit-common-params-body').map(function (row) {
+					return {
+						name: row.name,
+						value: row.value || '',
+						source: row.source || ''
+					};
+				}),
+				body: collectBodyRows('#parserkit-common-body-rows'),
+				cookies: collectCookies('#parserkit-common-cookies-body'),
+				proxy: {
+					mode: proxyMode === 'fixed' || proxyMode === 'pool' ? proxyMode : 'off',
+					fixed_id: fixedId
 				}
-				addRow(row);
-			});
-			var addBtn = document.getElementById('parserkit-body-add');
-			if (addBtn && !addBtn.getAttribute('data-pk-bound')) {
-				addBtn.setAttribute('data-pk-bound', '1');
-				addBtn.addEventListener('click', function () {
-					addRow({});
-				});
-			}
+			};
+			return state.requestContext;
 		}
 
-		function collectBody() {
-			var out = [];
-			document.querySelectorAll('#parserkit-body-rows tr').forEach(function (tr) {
-				var name = ((tr.querySelector('[data-body-name]') || {}).value || '').trim();
-				var type = (tr.querySelector('[data-body-type]') || {}).value || 'string';
-				var value = (tr.querySelector('[data-body-value]') || {}).value || '';
-				if (name === '') {
-					return;
-				}
-				out.push({
-					name: name,
-					type: type,
-					value: type === 'news' ? '' : value,
-					source: type === 'news' ? value : ''
-				});
-			});
-			return out;
+		function paintRequestContext() {
+			var ctx = state.requestContext || {};
+			initRequestHeadersRows(ctx.headers || [], '#parserkit-common-headers-body', '#parserkit-common-header-add');
+			initRequestParamsRows(
+				(ctx.params || []).map(function (row) {
+					return {
+						name: row.name,
+						mode: row.source ? 'dynamic' : 'predefined',
+						value: row.value || '',
+						source: row.source || ''
+					};
+				}),
+				'#parserkit-common-params-body',
+				'#parserkit-common-param-add'
+			);
+			initBodyRowsHost(ctx.body || [], '#parserkit-common-body-rows', '#parserkit-common-body-add');
+			initRequestHeadersRows(ctx.cookies || [], '#parserkit-common-cookies-body', '#parserkit-common-cookie-add');
+			var proxy = ctx.proxy || { mode: 'off', fixed_id: null };
+			setMetroSelect(document.getElementById('parserkit-common-proxy-mode'), proxy.mode || 'off');
+			var fixedEl = document.getElementById('parserkit-common-proxy-fixed-id');
+			if (fixedEl) {
+				fixedEl.value = proxy.fixed_id ? String(proxy.fixed_id) : '';
+			}
+			syncCommonProxyUi();
+		}
+
+		function syncCommonProxyUi() {
+			var wrap = document.getElementById('parserkit-common-proxy-fixed-wrap');
+			if (!wrap) {
+				return;
+			}
+			var mode = getMetroSelect(document.getElementById('parserkit-common-proxy-mode'), 'off');
+			wrap.style.display = mode === 'fixed' ? '' : 'none';
 		}
 
 		function flushSchema() {
@@ -3070,6 +3166,7 @@
 			}
 			schema.endpoint = ((document.getElementById('parserkit-schema-endpoint') || {}).value || '').split('{key}').join('{search}');
 			schema.http_method = getMetroSelect(document.getElementById('parserkit-schema-method'), 'GET');
+			schema.context_mode = getMetroSelect(document.getElementById('parserkit-schema-context-mode'), schema.context_mode || 'own');
 			schema.search_default = (document.getElementById('parserkit-schema-search-default') || {}).value || '';
 			schema.list_node = (document.getElementById('parserkit-schema-list-node') || {}).value || '';
 			schema.primary_key_path = getMetroSelect(document.getElementById('parserkit-schema-key'), '');
@@ -3083,7 +3180,7 @@
 			}
 			schema.params = collectRequestParams();
 			schema.headers = collectRequestHeaders();
-			schema.body = collectBody();
+			schema.body = collectBodyRows('#parserkit-body-rows');
 			schema.fields = collectSchemaMeta();
 		}
 
@@ -3113,6 +3210,7 @@
 			}
 			if (endpoint) endpoint.value = schema.endpoint || '';
 			if (method) setMetroSelect(method, schema.http_method || 'GET');
+			setMetroSelect(document.getElementById('parserkit-schema-context-mode'), schema.context_mode || 'own');
 			if (phrase) phrase.value = schema.search_default || '';
 			if (listNode) listNode.value = schema.list_node || '';
 			if (listWrap) listWrap.style.display = schema.cardinality === 'one' ? 'none' : '';
@@ -3130,7 +3228,7 @@
 			}
 			initRequestParamsRows(schema.params || []);
 			initRequestHeadersRows(schema.headers || []);
-			initBodyRows(schema.body || []);
+			initBodyRowsHost(schema.body || []);
 			renderFieldTable(schema.fields || []);
 			paintPath();
 			paintKey();
@@ -3141,11 +3239,16 @@
 			syncDonorZoneTabs({
 				schemas: state.schemas,
 				active: state.active,
+				onShellTab: function () {
+					flushSchema();
+					readRequestContext();
+				},
 				onSchemaTab: function (prefix) {
 					if (!prefix || prefix === state.active) {
 						return;
 					}
 					flushSchema();
+					readRequestContext();
 					showSchema(prefix);
 				}
 			}, focus || state.active);
@@ -3327,6 +3430,7 @@
 		function payload(extra) {
 			flushSchema();
 			readAuth();
+			readRequestContext();
 			var data = formToObject(form);
 			data.auth_pool = state.auth;
 			data.request_context = state.requestContext;
@@ -3342,8 +3446,43 @@
 
 		paintList();
 		paintAuth();
+		paintRequestContext();
 		showSchema(state.active);
 		bindDonorAdvancedUi();
+
+		var proxyModeEl = document.getElementById('parserkit-common-proxy-mode');
+		if (proxyModeEl && !proxyModeEl.getAttribute('data-pk-bound')) {
+			proxyModeEl.setAttribute('data-pk-bound', '1');
+			proxyModeEl.addEventListener('change', syncCommonProxyUi);
+		}
+
+		var cookieParseBtn = document.getElementById('parserkit-cookie-parse');
+		if (cookieParseBtn && !cookieParseBtn.getAttribute('data-pk-bound')) {
+			cookieParseBtn.setAttribute('data-pk-bound', '1');
+			cookieParseBtn.addEventListener('click', function () {
+				var paste = document.getElementById('parserkit-cookie-paste');
+				var text = paste ? String(paste.value || '') : '';
+				ajaxPost('donor_parse_cookies', { text: text }).then(function (res) {
+					var incoming = (res && res.data && res.data.cookies) || [];
+					if (!incoming.length) {
+						showProbeError('Разбор не дал ни одной пары');
+						return;
+					}
+					readRequestContext();
+					state.requestContext.cookies = mergeCookiePairs(state.requestContext.cookies || [], incoming);
+					initRequestHeadersRows(
+						state.requestContext.cookies,
+						'#parserkit-common-cookies-body',
+						'#parserkit-common-cookie-add'
+					);
+					if (paste) {
+						paste.value = '';
+					}
+				}).catch(function (err) {
+					showProbeError(ajaxFailText(err));
+				});
+			});
+		}
 
 		var acc = document.getElementById('parserkit-schema-accordion');
 		if (acc && !acc.getAttribute('data-pk-bound')) {
@@ -3462,6 +3601,7 @@
 								title: title || prefix,
 								endpoint: '',
 								http_method: 'GET',
+								context_mode: 'own',
 								params: [],
 								headers: [],
 								body: [],

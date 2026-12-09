@@ -21,6 +21,7 @@ use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Repositories\FillTemplateRepository;
 use DevCraft\Modules\ParserKit\Repositories\RequestSchemaRepository;
 use DevCraft\Modules\ParserKit\Services\ConfigExchange;
+use DevCraft\Modules\ParserKit\Services\CookieTextParser;
 use DevCraft\Modules\ParserKit\Services\DonorProbeCoordinator;
 use DevCraft\Modules\ParserKit\Services\DonorRequestAuth;
 use DevCraft\Modules\ParserKit\Services\DonorRequestContext;
@@ -83,6 +84,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 			return $this->probeCommit($request, $repo);
 		}
 
+		if ($request->method === 'donor_parse_cookies') {
+			return $this->parseCookies($request);
+		}
+
 		if (array_key_exists('schemas', $request->data)) {
 			return $this->saveShell($request, $repo);
 		}
@@ -93,6 +98,19 @@ final class DonorHandler implements AjaxHandlerInterface {
 			'validation',
 			422,
 		);
+	}
+
+	/**
+	 * Разбор вставленного текста cookie в пары имя→значение.
+	 */
+	private function parseCookies(AjaxRequest $request): ResponseInterface {
+		try {
+			$pairs = (new CookieTextParser())->parse((string) ($request->data['text'] ?? ''));
+		} catch (InvalidArgumentException $e) {
+			return JsonResponse::fail(__('Ошибка'), $e->getMessage(), 'validation', 422);
+		}
+
+		return JsonResponse::ok(['cookies' => $pairs]);
 	}
 
 	/**
