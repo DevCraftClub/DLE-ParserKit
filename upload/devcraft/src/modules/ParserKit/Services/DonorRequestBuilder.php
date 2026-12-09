@@ -34,7 +34,14 @@ final class DonorRequestBuilder {
 	 * @param   array<string, mixed>       $formFields
 	 * @param   array<string, mixed>|null  $authMethod
 	 *
-	 * @return array{url:string,method:string,headers:list<string>,body:?string,user_agent:string}
+	 * @return array{
+	 *     url:string,
+	 *     method:string,
+	 *     headers:list<string>,
+	 *     body:?string,
+	 *     user_agent:string,
+	 *     proxy:array{mode:string,fixed_id:?int}
+	 * }
 	 */
 	public function buildForSchema(
 		Donor         $donor,
@@ -49,15 +56,30 @@ final class DonorRequestBuilder {
 			$method = 'GET';
 		}
 
-		$params = NewsFormFieldCatalog::paramsForRequest($schema->requestParams(), $formFields, $formFields !== []);
+		$context = new DonorRequestContext();
+		$resolved = $context->resolveForSchema(
+			$schema->context_mode !== '' ? $schema->context_mode : DonorRequestContext::MODE_OWN,
+			$donor->requestContext(),
+			$schema->requestHeaders(),
+			$schema->requestParams(),
+			$schema->bodyRows(),
+		);
+
+		$params = NewsFormFieldCatalog::paramsForRequest($resolved['params'], $formFields, $formFields !== []);
 		// {search} кодируется в buildUrl; ранняя подстановка ломает кириллицу в FILTER_VALIDATE_URL.
 		$endpoint = str_replace(self::KEY_PLACEHOLDER, self::SEARCH_PLACEHOLDER, $schema->endpoint ?? '');
 		$base     = $this->urlBuilder->joinBase($donor->url, $endpoint);
 		$url      = $this->urlBuilder->buildUrl($base, $params, $searchPhrase);
-		$headers  = $this->headerLines($schema->requestHeaders(), self::SEARCH_PLACEHOLDER, $searchPhrase);
-		$body     = $method === 'GET' ? NULL : $this->bodyString($schema->bodyRows(), $searchPhrase, $formFields, $authMethod);
-		$config   = DataManager::getConfig(ParserKitIdentity::code());
-		$config   = is_array($config) ? $config : [];
+		$headers  = $this->headerLines($resolved['headers'], self::SEARCH_PLACEHOLDER, $searchPhrase);
+		$cookie   = $context->cookieHeaderValue($resolved['cookies']);
+
+		if ($cookie !== '') {
+			$headers = $this->withHeaderLine($headers, 'Cookie', $cookie);
+		}
+
+		$body   = $method === 'GET' ? NULL : $this->bodyString($resolved['body'], $searchPhrase, $formFields, $authMethod);
+		$config = DataManager::getConfig(ParserKitIdentity::code());
+		$config = is_array($config) ? $config : [];
 
 		return [
 			'url'        => $url,
@@ -65,6 +87,7 @@ final class DonorRequestBuilder {
 			'headers'    => $headers,
 			'body'       => $body,
 			'user_agent' => $this->userAgentResolver->resolve($donor, $config),
+			'proxy'      => $resolved['proxy'],
 		];
 	}
 
@@ -77,21 +100,34 @@ final class DonorRequestBuilder {
 	 * @return bool true при успехе или выполнении условия, иначе false.
 	 */
 	public function needsSearchPhrase(Donor $donor, ?array $requestParams = NULL): bool {
-		$query  = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
-		$params = $requestParams ?? ($query?->requestParams() ?? []);
-		$base   = $donor->url . ($query?->endpoint ?? '');
+		$query = $donor->schemaByPrefix(RequestSchema::PREFIX_QUERY);
+
+		if ($query === NULL) {
+			return FALSE;
+		}
+
+		$context  = new DonorRequestContext();
+		$resolved = $context->resolveForSchema(
+			$query->context_mode !== '' ? $query->context_mode : DonorRequestContext::MODE_OWN,
+			$donor->requestContext(),
+			$query->requestHeaders(),
+			$requestParams ?? $query->requestParams(),
+			$query->bodyRows(),
+		);
+		$params = $resolved['params'];
+		$base   = $donor->url . ($query->endpoint ?? '');
 
 		if ($this->urlBuilder->needsSearchPhrase($params, $base)) {
 			return TRUE;
 		}
 
-		foreach ($query?->requestHeaders() ?? [] as $row) {
+		foreach ($resolved['headers'] as $row) {
 			if (str_contains((string) ($row['value'] ?? ''), self::SEARCH_PLACEHOLDER)) {
 				return TRUE;
 			}
 		}
 
-		foreach ($query?->bodyRows() ?? [] as $row) {
+		foreach ($resolved['body'] as $row) {
 			if (str_contains((string) ($row['value'] ?? ''), self::SEARCH_PLACEHOLDER)) {
 				return TRUE;
 			}
@@ -107,7 +143,7 @@ final class DonorRequestBuilder {
 	 * @param   string  $token  Секрет или Bearer-токен.
 	 * @param   string  $replacement  Подставляемый текст.
 	 *
-	 * @return array
+	 * @return list<string>
 	 */
 	private function headerLines(array $headers, string $token, string $replacement): array {
 		$out = [];
@@ -122,6 +158,41 @@ final class DonorRequestBuilder {
 			$value = $this->substitute((string) ($row['value'] ?? ''), $token, $replacement) ?? '';
 			$name  = str_replace(["\r", "\n"], '', $name);
 			$value = str_replace(["\r", "\n"], '', $value);
+			$out[] = $name . ': ' . $value;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Добавляет или заменяет заголовок по имени (без учёта регистра).
+	 *
+	 * @param   list<string>  $headers
+	 *
+	 * @return list<string>
+	 */
+	private function withHeaderLine(array $headers, string $name, string $value): array {
+		$name  = str_replace(["\r", "\n"], '', $name);
+		$value = str_replace(["\r", "\n"], '', $value);
+		$needle = strtolower($name);
+		$out    = [];
+		$done   = FALSE;
+
+		foreach ($headers as $line) {
+			$pos = strpos($line, ':');
+
+			if ($pos !== FALSE && strtolower(trim(substr($line, 0, $pos))) === $needle) {
+				if (!$done) {
+					$out[] = $name . ': ' . $value;
+					$done  = TRUE;
+				}
+				continue;
+			}
+
+			$out[] = $line;
+		}
+
+		if (!$done) {
 			$out[] = $name . ': ' . $value;
 		}
 
