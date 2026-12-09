@@ -12,6 +12,7 @@ use DevCraft\Modules\ParserKit\Models\RequestSchema;
 use DevCraft\Modules\ParserKit\ParserKitIdentity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Services\ConfigExchange;
+use DevCraft\Modules\ParserKit\Services\DonorRequestContext;
 use DevCraft\Modules\ParserKit\Services\NewsFormFieldCatalog;
 use DevCraft\Modules\ParserKit\Services\UserAgent\UserAgentGeneratorFactory;
 use Throwable;
@@ -58,11 +59,12 @@ final class EditDonorPage extends AbstractPage {
 					'last_probe_error'  => $schemas[0]['probe_error'] ?? '',
 				],
 				'shell'           => [
-					'donor_id'      => $item?->id() ?? 0,
-					'auth'          => $pool,
-					'schemas'       => $schemas,
-					'search_fields' => NewsFormFieldCatalog::searchOptions(),
-					'param_fields'  => NewsFormFieldCatalog::paramOptions(),
+					'donor_id'         => $item?->id() ?? 0,
+					'auth'             => $pool,
+					'request_context'  => $item?->requestContext() ?? (new DonorRequestContext())->empty(),
+					'schemas'          => $schemas,
+					'search_fields'    => NewsFormFieldCatalog::searchOptions(),
+					'param_fields'     => NewsFormFieldCatalog::paramOptions(),
 				],
 				'ua_can_generate' => (new UserAgentGeneratorFactory())->canGenerate($config),
 				'list_url'        => '?mod=' . $mod . '&action=donors',
@@ -115,6 +117,7 @@ final class EditDonorPage extends AbstractPage {
 			'title'                => $schema->title,
 			'endpoint'             => str_replace('{key}', '{search}', $schema->endpoint),
 			'http_method'          => $schema->http_method,
+			'context_mode'         => $schema->context_mode !== '' ? $schema->context_mode : 'own',
 			'params'               => $schema->requestParams(),
 			'headers'              => $schema->requestHeaders(),
 			'body'                 => $schema->bodyRows(),
@@ -147,6 +150,7 @@ final class EditDonorPage extends AbstractPage {
 				'title'                => 'Список',
 				'endpoint'             => '',
 				'http_method'          => 'GET',
+				'context_mode'         => 'own',
 				'params'               => [],
 				'headers'              => [],
 				'body'                 => [],

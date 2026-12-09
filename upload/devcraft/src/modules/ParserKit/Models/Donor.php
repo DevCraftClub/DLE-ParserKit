@@ -12,6 +12,7 @@ use Cycle\Annotated\Annotation\Table\Index;
 use DevCraft\Core\Abstracts\AbstractEntity;
 use DevCraft\Modules\ParserKit\Repositories\DonorRepository;
 use DevCraft\Modules\ParserKit\Services\DonorRequestAuth;
+use DevCraft\Modules\ParserKit\Services\DonorRequestContext;
 use DevCraft\Modules\ParserKit\Services\Dto\DiscoveredField;
 
 /**
@@ -39,6 +40,10 @@ class Donor extends AbstractEntity {
 	/** JSON набора способов входа. */
 	#[Column(type: 'text')]
 	public string $auth_json = '{}';
+
+	/** JSON общего HTTP-контекста (header/query/body/cookies/proxy). */
+	#[Column(type: 'text')]
+	public string $request_context_json = '{}';
 
 	#[Column(type: 'boolean', default: FALSE)]
 	public bool $allow_all_records = FALSE;
@@ -112,6 +117,35 @@ class Donor extends AbstractEntity {
 		$auth            = new DonorRequestAuth();
 		$normalized      = $auth->sealPool($auth->normalizePool($pool));
 		$this->auth_json = (string) json_encode($normalized, JSON_UNESCAPED_UNICODE);
+	}
+
+	/**
+	 * Общий HTTP-контекст донора (shell).
+	 *
+	 * @return array{
+	 *     headers:list<array<string,string>>,
+	 *     params:list<array<string,string>>,
+	 *     body:list<array<string,string>>,
+	 *     cookies:list<array{name:string,value:string}>,
+	 *     proxy:array{mode:string,fixed_id:?int}
+	 * }
+	 */
+	public function requestContext(): array {
+		$decoded = json_decode($this->request_context_json, TRUE);
+
+		return (new DonorRequestContext())->normalize(is_array($decoded) ? $decoded : []);
+	}
+
+	/**
+	 * Заменяет общий HTTP-контекст донора.
+	 *
+	 * @param   array  $context  Сырой контекст с формы/файла.
+	 *
+	 * @return void
+	 */
+	public function replaceRequestContext(array $context): void {
+		$normalized                 = (new DonorRequestContext())->normalize($context);
+		$this->request_context_json = (string) json_encode($normalized, JSON_UNESCAPED_UNICODE);
 	}
 
 	/**
@@ -196,8 +230,9 @@ class Donor extends AbstractEntity {
 			'parse_type'        => $this->parse_type,
 			'user_agent_mode'   => $this->user_agent_mode,
 			'user_agent_custom' => $this->user_agent_custom,
-			'auth_json'         => $this->auth_json,
-			'allow_all_records' => $this->allow_all_records,
+			'auth_json'             => $this->auth_json,
+			'request_context_json'  => $this->request_context_json,
+			'allow_all_records'     => $this->allow_all_records,
 			'active'            => $this->active,
 			default             => parent::getColumnVal($name),
 		};

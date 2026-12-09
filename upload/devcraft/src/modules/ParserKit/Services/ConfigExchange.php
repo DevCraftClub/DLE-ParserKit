@@ -7,6 +7,7 @@ namespace DevCraft\Modules\ParserKit\Services;
 use DevCraft\Modules\ParserKit\Models\Donor;
 use DevCraft\Modules\ParserKit\Models\FillTemplate;
 use DevCraft\Modules\ParserKit\Models\RequestSchema;
+use DevCraft\Modules\ParserKit\Services\DonorRequestContext;
 use InvalidArgumentException;
 
 /**
@@ -51,6 +52,7 @@ final class ConfigExchange {
 			'user_agent_mode'   => $donor->user_agent_mode,
 			'user_agent_custom' => $donor->user_agent_custom ?? '',
 			'auth'              => $this->publicPool($donor->authPool()),
+			'request_context'   => $donor->requestContext(),
 			'schemas'           => array_map(fn (RequestSchema $s): array => $this->schemaToFile($s), $schemas),
 		];
 	}
@@ -88,6 +90,7 @@ final class ConfigExchange {
 			'cardinality'          => $s->cardinality,
 			'endpoint'             => $s->endpoint,
 			'http_method'          => $s->http_method,
+			'context_mode'         => $s->context_mode !== '' ? $s->context_mode : 'own',
 			'request_params'       => $this->publicSchemaRows($s->requestParams()),
 			'request_headers'      => $this->publicSchemaRows($s->requestHeaders()),
 			'body_rows'            => $this->publicSchemaRows($s->bodyRows()),
@@ -265,6 +268,7 @@ final class ConfigExchange {
 		$s->title                = (string) ($row['title'] ?? '');
 		$s->endpoint             = (string) ($row['endpoint'] ?? '');
 		$s->http_method          = (string) ($row['http_method'] ?? 'GET');
+		$s->context_mode         = (new DonorRequestContext())->normalizeMode($row['context_mode'] ?? 'own');
 		$s->search_source        = (string) ($row['search_source'] ?? '');
 		$s->search_schema_prefix = (string) ($row['search_schema_prefix'] ?? '');
 		$s->search_default       = trim((string) ($row['search_default'] ?? '')) !== '' ? $row['search_default'] : NULL;
@@ -435,6 +439,9 @@ final class ConfigExchange {
 
 		$pool = $this->poolFromFile($file, $keepStoredSecrets, $donor->authPool());
 		$donor->replaceAuthPool($pool);
+
+		$context = is_array($file['request_context'] ?? NULL) ? $file['request_context'] : [];
+		$donor->replaceRequestContext($context);
 
 		$schemas               = $this->schemasFromFile($file, $donor);
 		$donor->requestSchemas = $schemas;

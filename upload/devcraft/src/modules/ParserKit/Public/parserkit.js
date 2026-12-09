@@ -2791,7 +2791,19 @@
 		var state = {
 			donorId: shell.donor_id || 0,
 			auth: shell.auth || { random: false, methods: [] },
-			schemas: shell.schemas || [],
+			requestContext: shell.request_context || {
+				headers: [],
+				params: [],
+				body: [],
+				cookies: [],
+				proxy: { mode: 'off', fixed_id: null }
+			},
+			schemas: (shell.schemas || []).map(function (schema) {
+				if (!schema.context_mode) {
+					schema.context_mode = 'own';
+				}
+				return schema;
+			}),
 			searchFields: shell.search_fields || [],
 			active: (shell.schemas && shell.schemas[0] && shell.schemas[0].prefix) || 'query'
 		};
@@ -3317,7 +3329,13 @@
 			readAuth();
 			var data = formToObject(form);
 			data.auth_pool = state.auth;
-			data.schemas = state.schemas;
+			data.request_context = state.requestContext;
+			data.schemas = state.schemas.map(function (schema) {
+				if (!schema.context_mode) {
+					schema.context_mode = 'own';
+				}
+				return schema;
+			});
 			Object.assign(data, extra || {});
 			return data;
 		}

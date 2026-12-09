@@ -23,6 +23,7 @@ use DevCraft\Modules\ParserKit\Repositories\RequestSchemaRepository;
 use DevCraft\Modules\ParserKit\Services\ConfigExchange;
 use DevCraft\Modules\ParserKit\Services\DonorProbeCoordinator;
 use DevCraft\Modules\ParserKit\Services\DonorRequestAuth;
+use DevCraft\Modules\ParserKit\Services\DonorRequestContext;
 use DevCraft\Modules\ParserKit\Services\Dto\ProbeResult;
 use DevCraft\Modules\ParserKit\Services\PrimaryKeyHintService;
 use InvalidArgumentException;
@@ -776,6 +777,10 @@ final class DonorHandler implements AjaxHandlerInterface {
 		}
 
 		$item->replaceAuthPool($pool);
+
+		$context = $request->data['request_context'] ?? [];
+		$item->replaceRequestContext(is_array($context) ? $context : []);
+
 		$repo->saveEntity($item);
 
 		$stored = [];
@@ -913,6 +918,7 @@ final class DonorHandler implements AjaxHandlerInterface {
 		$schema->endpoint             = str_replace('{key}', '{search}', trim((string) ($row['endpoint'] ?? '')));
 		$method                       = strtoupper(trim((string) ($row['http_method'] ?? 'GET')));
 		$schema->http_method          = in_array($method, ['GET', 'POST'], TRUE) ? $method : 'GET';
+		$schema->context_mode         = (new DonorRequestContext())->normalizeMode($row['context_mode'] ?? 'own');
 		$schema->search_source        = trim((string) ($row['search_source'] ?? ''));
 		$schema->search_schema_prefix = trim((string) ($row['search_schema_prefix'] ?? ''));
 		$phrase                       = trim((string) ($row['search_default'] ?? ''));

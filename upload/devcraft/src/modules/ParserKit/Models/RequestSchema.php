@@ -62,6 +62,13 @@ class RequestSchema extends AbstractEntity {
 	#[Column(type: 'string(8)', default: 'GET')]
 	public string $http_method = 'GET';
 
+	/**
+	 * Режим общего контекста: inherit | own | merge.
+	 * Для уже сохранённых схем по умолчанию own.
+	 */
+	#[Column(type: 'string(16)', default: 'own')]
+	public string $context_mode = 'own';
+
 	#[Column(type: 'text')]
 	public string $request_params_json = '[]';
 
