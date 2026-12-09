@@ -63,12 +63,23 @@ final class DonorProbeCoordinator {
 	 *
 	 * @return string
 	 */
-	private function fetchCacheKey(Donor $donor, RequestSchema $schema, string $phrase, array $formFields): string {
+	/**
+	 * @param   array<string, mixed>  $formFields
+	 * @param   array<string, mixed>  $extraOptions
+	 */
+	private function fetchCacheKey(
+		Donor         $donor,
+		RequestSchema $schema,
+		string        $phrase,
+		array         $formFields,
+		array         $extraOptions = [],
+	): string {
 		$payload = [
 			'd' => $donor->id(),
 			's' => $schema->id(),
 			'p' => $phrase,
 			'f' => $formFields,
+			'c' => (string) ($extraOptions['captcha_token'] ?? ''),
 		];
 
 		return hash('sha256', (string) json_encode($payload, JSON_UNESCAPED_UNICODE));
@@ -79,11 +90,18 @@ final class DonorProbeCoordinator {
 	 * 401, 403 и ошибка выдачи ключа пишутся на способ. Лишний запрос без входа не уходит.
 	 *
 	 * @param   array<string, mixed>  $formFields
+	 * @param   array<string, mixed>  $extraOptions  Например captcha_token.
 	 *
 	 * @return array{probe:ProbeResult,request:array{url:string,method:string,headers:list<string>,body:mixed}}
 	 */
-	public function fetchSchema(Donor $donor, RequestSchema $schema, string $phrase, array $formFields = []): array {
-		$cacheKey = $this->fetchCacheKey($donor, $schema, $phrase, $formFields);
+	public function fetchSchema(
+		Donor         $donor,
+		RequestSchema $schema,
+		string        $phrase,
+		array         $formFields = [],
+		array         $extraOptions = [],
+	): array {
+		$cacheKey = $this->fetchCacheKey($donor, $schema, $phrase, $formFields, $extraOptions);
 		$cached   = DonorFetchCache::get($cacheKey);
 
 		if ($cached !== NULL) {
@@ -152,6 +170,10 @@ final class DonorProbeCoordinator {
 			$options['http_headers'] = $built['headers'];
 			$options['request_body'] = $built['body'];
 			$options['proxy']        = $built['proxy'] ?? ['mode' => 'off', 'fixed_id' => NULL];
+
+			if (!empty($extraOptions['captcha_token'])) {
+				$options['captcha_token'] = (string) $extraOptions['captcha_token'];
+			}
 
 			try {
 				$applied = $auth->apply($method, $built['url'], $options);
@@ -243,6 +265,10 @@ final class DonorProbeCoordinator {
 
 		if($trimmed === '') {
 			return $text;
+		}
+
+		if (str_starts_with($trimmed, 'CAPTCHA_MANUAL:')) {
+			return $trimmed;
 		}
 
 		$decoded = json_decode($trimmed, true);

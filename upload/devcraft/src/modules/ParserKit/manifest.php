@@ -99,6 +99,7 @@ return ModuleManifestBuilder::create()
 	)
 	->composerRequired([
 		ComposerTypeBuilder::create('donatj/phpuseragentparser')->minVersion('^1.10')->hardRequired()->build(),
+		ComposerTypeBuilder::create('2captcha/2captcha')->minVersion('^1.0')->hardRequired()->build(),
 	])
 	->assets(ModuleAssetsBuilder::create()
 		->js([

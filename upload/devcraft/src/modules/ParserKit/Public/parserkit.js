@@ -2161,6 +2161,36 @@
 		});
 	}
 
+	function isCaptchaManualError(text) {
+		return String(text || '').indexOf('CAPTCHA_MANUAL:') === 0;
+	}
+
+	function promptCaptchaToken(detail, onOk) {
+		var inputId = 'parserkit-captcha-token-input';
+		var hint = String(detail || '').replace(/^CAPTCHA_MANUAL:/, '');
+		metroDialogCreate({
+			title: 'Капча',
+			content: '<p class="m-0 mb-2">Автоматическое решение не удалось. Вставьте токен решения и повторите опрос.</p>' +
+				'<p class="text-small text-muted">' + escapeHtml(hint) + '</p>' +
+				'<label>Токен</label><textarea id="' + inputId + '" data-role="textarea" class="w-100" rows="3"></textarea>',
+			actions: [
+				{ text: 'Отмена', cls: 'js-dialog-close' },
+				{
+					text: 'Повторить',
+					cls: 'primary js-dialog-close',
+					onclick: function () {
+						var el = document.getElementById(inputId);
+						var val = el ? String(el.value || '').trim() : '';
+						closeRuntimeDialogs();
+						if (val && typeof onOk === 'function') {
+							onOk(val);
+						}
+					}
+				}
+			]
+		});
+	}
+
 	/** Закрыть runtime-диалоги до Ajax-лоадера, чтобы не было двух оверлеев. */
 	function closeRuntimeDialogs() {
 		document.querySelectorAll('body > .dialog').forEach(function (el) {
@@ -2234,12 +2264,32 @@
 				? String(payload.search)
 				: null;
 			var merge = payload.schema_merge || 'keep';
+
+			function onCaptchaFail(text) {
+				if (!isCaptchaManualError(text)) {
+					showProbeError(text);
+					return;
+				}
+				promptCaptchaToken(text, function (token) {
+					payload.captcha_token = token;
+					doProbeDraft(payload);
+				});
+			}
+
 			ajaxPost('donor_probe_draft', payload).then(function (res) {
 				if (!res || res.success === false) {
-					showProbeError(ajaxFailText(res));
+					onCaptchaFail(ajaxFailText(res));
 					return;
 				}
 				var data = (res && res.data) || {};
+				if (data.probe_error && isCaptchaManualError(data.probe_error)) {
+					onCaptchaFail(data.probe_error);
+					return;
+				}
+				if (data.draft && data.draft.error && isCaptchaManualError(data.draft.error)) {
+					onCaptchaFail(data.draft.error);
+					return;
+				}
 				if (data.id && isNew) {
 					var idInput = form.querySelector('[name="id"]');
 					if (idInput) {
@@ -2249,7 +2299,7 @@
 				}
 				openProbeDraftWindow(form, data, isNew, { search: search, schema_merge: merge });
 			}).catch(function (err) {
-				showProbeError(ajaxFailText(err));
+				onCaptchaFail(ajaxFailText(err));
 			});
 		}
 

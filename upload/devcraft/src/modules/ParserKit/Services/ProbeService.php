@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DevCraft\Modules\ParserKit\Services;
 
+use DevCraft\Modules\ParserKit\Services\Captcha\CaptchaGate;
 use DevCraft\Modules\ParserKit\Services\Dto\ProbeResult;
 use DevCraft\Modules\ParserKit\Services\Proxy\ProxyCurlOptions;
 
@@ -39,7 +40,8 @@ final class ProbeService {
 		$started   = hrtime(TRUE);
 
 		try {
-			$body    = $this->download($url, $timeout, $maxBytes, $userAgent, $options);
+			$body = $this->download($url, $timeout, $maxBytes, $userAgent, $options);
+			$body = $this->maybeSolveCaptchaAndRetry($url, $body, $timeout, $maxBytes, $userAgent, $options);
 			$elapsed = (int) round((hrtime(TRUE) - $started) / 1_000_000);
 
 			if ($body === '') {
@@ -135,7 +137,59 @@ final class ProbeService {
 			return __('Удалённый API вернул ошибку');
 		}
 
+		if (str_starts_with($msg, 'CAPTCHA_MANUAL:')) {
+			return $this->clip($msg);
+		}
+
+		if (str_contains($msg, '2captcha') || str_contains($msg, 'капч') || str_contains($msg, 'Капч')) {
+			return $this->clip($msg);
+		}
+
 		return __('Запрос не выполнен');
+	}
+
+	/**
+	 * При капче в теле — пауза, решение сервисом и один повтор запроса с токеном.
+	 */
+	private function maybeSolveCaptchaAndRetry(
+		string $url,
+		string $body,
+		int    $timeout,
+		int    $maxBytes,
+		string $userAgent,
+		array  $options,
+	): string {
+		if (!empty($options['captcha_skip'])) {
+			return $body;
+		}
+
+		$token = (new CaptchaGate())->resolveIfPresent($body, $url, $options);
+
+		if ($token === NULL || $token === '') {
+			return $body;
+		}
+
+		$retry               = $options;
+		$retry['captcha_token'] = $token;
+		$retry['captcha_skip']  = TRUE;
+		$retry['http_headers']  = $this->headersWithCaptchaToken(
+			(array) ($options['http_headers'] ?? []),
+			$token,
+		);
+
+		return $this->download($url, $timeout, $maxBytes, $userAgent, $retry);
+	}
+
+	/**
+	 * @param   list<string>  $headers
+	 *
+	 * @return list<string>
+	 */
+	private function headersWithCaptchaToken(array $headers, string $token): array {
+		$headers[] = 'g-recaptcha-response: ' . str_replace(["\r", "\n"], '', $token);
+		$headers[] = 'cf-turnstile-response: ' . str_replace(["\r", "\n"], '', $token);
+
+		return $headers;
 	}
 
 	/**

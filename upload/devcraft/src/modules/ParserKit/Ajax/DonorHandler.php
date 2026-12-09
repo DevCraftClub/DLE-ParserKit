@@ -605,6 +605,7 @@ final class DonorHandler implements AjaxHandlerInterface {
 			$stored[$prefix],
 			array_key_exists('search', $request->data) ? trim((string) $request->data['search']) : NULL,
 			$merge,
+			trim((string) ($request->data['captcha_token'] ?? '')),
 		);
 
 		// last_error у способов входа мог обновиться в памяти — без полей схемы.
@@ -672,7 +673,13 @@ final class DonorHandler implements AjaxHandlerInterface {
 			return JsonResponse::fail(__('Ошибка'), __('Схема запроса не найдена'), 'not_found', 404);
 		}
 
-		$draft = $this->buildProbeDraft($item, $schema, $search, $merge);
+		$draft = $this->buildProbeDraft(
+			$item,
+			$schema,
+			$search,
+			$merge,
+			trim((string) ($request->data['captcha_token'] ?? '')),
+		);
 
 		if (($draft['error'] ?? NULL) !== NULL) {
 			// last_error пула мог обновиться даже при неуспехе повторного опроса.
@@ -1008,10 +1015,12 @@ final class DonorHandler implements AjaxHandlerInterface {
 		RequestSchema $schema,
 		?string       $search,
 		string        $schemaMerge = 'keep',
+		string        $captchaToken = '',
 	): array {
 		$coordinator = new DonorProbeCoordinator();
 		$phrase      = $search ?? (string) ($schema->search_default ?? '');
-		$fetched     = $coordinator->fetchSchema($donor, $schema, $phrase);
+		$extra       = $captchaToken !== '' ? ['captcha_token' => $captchaToken] : [];
+		$fetched     = $coordinator->fetchSchema($donor, $schema, $phrase, [], $extra);
 		$probe       = $fetched['probe'];
 		$preview     = DonorProbeCoordinator::maskRequestPreview($fetched['request'] ?? []);
 		$response    = $this->probeResponsePreview($probe);
